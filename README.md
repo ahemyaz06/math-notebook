@@ -12,9 +12,8 @@ NVDA and MathCAT. You can:
 Version 0.9 is a rewrite: Math Notebook moved from Python and Electron to Rust, and is now one
 Windows program. It starts in about half a second and reads PDFs about ten times faster, with the
 same results. Everything runs on your own computer: graphs in pictures are read by a small local
-AI, and nothing is sent online. It is a beta made by one student,
-built first for one calculus course, so read [What has been tested](#what-has-been-tested) before
-relying on it. The [changelog](CHANGELOG.md) lists everything that is new.
+AI, and nothing is sent online. It is a beta made by one student, built first for one calculus
+course, so read [Good to know](#good-to-know) before relying on it. The [changelog](CHANGELOG.md) lists everything that is new.
 
 ## Download
 
@@ -66,22 +65,17 @@ Install Tectonic ([installation](https://tectonic-typesetting.github.io/book/lat
 then put `tectonic.exe` on your PATH or set the environment variable `TECTONIC` to its full path.
 The switch is Tools > Settings > PDFs.
 
-## What has been tested
+## Good to know
 
-- **Automatic tests** drive the real program with key presses, with no window on the screen, and
-  check what it does and says. The PDF reader gives the same results as 0.8.2.2 on every one of 349
-  course pages it was compared on. The tests cannot hear a screen reader.
-- **Used with NVDA and MathCAT** by the author, a blind student, for real coursework.
-- **Only one computer**: Windows 11 with NVDA 2026.3 and MathCAT, in US English. JAWS, Narrator
-  and other languages have not been tried.
-- **Course material**: the PDF reader was built and checked on one calculus course's LaTeX PDFs and
-  a few textbooks. PDFs made other ways (Word, scans) are less sure, and an unusual layout can be
-  read wrongly without a warning.
-- **Graphs in pictures** are read by a small local AI inside the program. Their numbers are
-  estimates, and a graph whose points lie close together says so.
+- It is made for NVDA with MathCAT on Windows. Other screen readers have not been tried yet.
+- PDFs made with LaTeX are read best. PDFs made other ways (Word, scans) are less sure, and an
+  unusual layout can be read wrongly without a warning, so check important equations against the
+  PDF.
+- Numbers of graphs read from pictures are estimates, and a graph whose points lie close together
+  says so.
 
-The full list is in the guide, under
-[What does not work yet, and what is not tested](apps/nb-native/guide/README.md#what-does-not-work-yet-and-what-is-not-tested).
+More in the guide, under
+[What does not work yet](apps/nb-native/guide/README.md#what-does-not-work-yet-and-what-is-not-tested).
 
 ## Not in 0.9 yet
 
