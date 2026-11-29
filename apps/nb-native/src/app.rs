@@ -1292,15 +1292,11 @@ impl NotebookApp {
             Cmd::ImportPdf => self.import_pdf(),
             Cmd::ImportAny => {
                 let Some(p) = rfd::FileDialog::new().add_filter("PDF or LaTeX", &["pdf", "tex", "latex", "ltx"]).pick_file() else { return };
-                if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf")) {
-                    self.import_pdf_path(&p);
-                } else {
-                    self.import_tex(&p);
-                }
+                self.import_file(&p);
             }
             Cmd::ImportTex => {
                 if let Some(p) = rfd::FileDialog::new().add_filter("LaTeX", &["tex", "latex", "ltx"]).pick_file() {
-                    self.import_tex(&p);
+                    self.import_file(&p);
                 }
             }
             Cmd::ExportHtml => self.export_html(),
@@ -1678,6 +1674,33 @@ impl NotebookApp {
     }
 
     /// Import > LaTeX: the .tex file's text, maths and structure (teximport.rs, as tex.js).
+    /// File > Import: a file chosen to bring in, by what it is. The Windows file box lets a name
+    /// be typed whatever the list shows, so a notebook or any other file can arrive here: a
+    /// notebook (.mathnb) is opened as File > Open opens it (before, it was read as LaTeX and its
+    /// inner code came into the document); a file that is neither PDF, LaTeX nor a notebook is
+    /// refused with a reason.
+    pub fn import_file(&mut self, path: &std::path::Path) {
+        let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+        let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        if ext == "pdf" {
+            return self.import_pdf_path(path);
+        }
+        // the first bytes say what it is when the name does not
+        let head: String = std::fs::read(path).map(|b| String::from_utf8_lossy(&b[..b.len().min(4096)]).into_owned()).unwrap_or_default();
+        let is_notebook = ext == "mathnb" || (head.trim_start().starts_with('{') && head.contains("\"math-notebook\""));
+        if is_notebook {
+            if self.confirm_discard() {
+                self.open_path(path.to_path_buf());
+            }
+            return;
+        }
+        let looks_like_latex = ["tex", "latex", "ltx"].contains(&ext.as_str()) || ["\\documentclass", "\\begin{", "\\section", "$"].iter().any(|s| head.contains(s));
+        if looks_like_latex {
+            return self.import_tex(path);
+        }
+        self.say(format!("{name} cannot be imported: File > Import reads PDF and LaTeX files. A notebook opens with File > Open."));
+    }
+
     pub fn import_tex(&mut self, path: &std::path::Path) {
         let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
         let text = match std::fs::read(path) {
@@ -5544,6 +5567,19 @@ impl NotebookApp {
         // as a picture and closes (it works even when the screen is off).
         if let Ok(out) = std::env::var("MATH_NOTEBOOK_SCREENSHOT") {
             ctx.request_repaint();
+            // MATH_NOTEBOOK_SCREENSHOT_GRAPH=1: the picture shows graph mode on the first
+            // equation, as Ctrl+G there would open it
+            if std::env::var_os("MATH_NOTEBOOK_SCREENSHOT_GRAPH").is_some() {
+                if self.frames == 3
+                    && let Some(at) = self.nb.doc.equations().map(|(_, a)| a.start).next()
+                {
+                    self.cursor = (at, at);
+                    self.set_cursor = Some((at, at));
+                }
+                if self.frames == 6 {
+                    self.run(Cmd::ExploreGraph, &ctx);
+                }
+            }
             if self.frames == 30 {
                 ctx.request_screenshot(move |img| {
                     let [w, h] = img.size;

@@ -2,6 +2,13 @@
 
 Earlier versions are also described on the [releases page](https://github.com/ahemyaz06/math-notebook/releases).
 
+## After 0.9.1 (not released yet)
+
+### Fixed
+
+- File > Import with a notebook (.mathnb) opens it as File > Open does. Before, its inner code
+  came into the document as text. A file Import cannot read is refused with a reason.
+
 ## 0.9.1 (beta)
 
 ### Equations are said from the first start
