@@ -1,0 +1,1868 @@
+//! Graphs: functions from an equation's LaTeX, their values, points of interest, and the
+//! description a graph line carries. A port of the core of 0.8.2.2's graphs.js and Sound Lab's
+//! graph-math.js. Numbers are checked against hand-worked maths in the tests.
+
+use crate::equation::{Node, latex_to_plain, parse_plain};
+use serde::{Deserialize, Serialize};
+
+/// One function on a graph, ready to evaluate.
+#[derive(Clone, Debug)]
+pub struct Function {
+    /// What the graph calls it: "y = x^2", "derivative of y = x^2".
+    pub label: String,
+    pub latex: String,
+    body: Node,
+    var: String,
+    /// 0: the function, 1: its derivative, 2: its second derivative.
+    pub order: u8,
+    /// A straight line (tangent, normal, secant): y = m x + c.
+    pub line: Option<(f64, f64)>,
+    /// The difference of two functions (the first minus the second).
+    pub pair: Option<Box<(Function, Function)>>,
+    /// Where it applies (y = sin x on [0, 2pi]): (lo, hi, lo included, hi included).
+    pub domain: Option<(f64, f64, bool, bool)>,
+    /// Drawn by hand (or the exact derivative of a drawing): heights from draw.rs.
+    pub shape: Option<std::sync::Arc<crate::draw::Shape>>,
+    /// Known only by its points (a student copy with its formula hidden, a graph from a PDF).
+    pub sampled: Option<std::sync::Arc<crate::sampled::Sampled>>,
+    /// A function in pieces (\begin{cases}, or one formula on an interval): its rows.
+    pub rows: Option<std::sync::Arc<Vec<Row>>>,
+    /// The dots its pieces' ends make (solid where the end belongs to the piece, open if not).
+    pub dots: Vec<EndDot>,
+    /// Said after its name: "for 0 <= x <= 2 pi", "x^2 when x < 0".
+    pub notes: Vec<String>,
+}
+
+/// Where a row of a function in pieces applies (graphs.js parseCondition).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Range {
+    pub lo: f64,
+    pub lo_closed: bool,
+    pub hi: f64,
+    pub hi_closed: bool,
+    pub not: Vec<f64>,
+    pub otherwise: bool,
+}
+
+/// One row of a function in pieces: its formula, where it applies, and both in words.
+#[derive(Clone, Debug)]
+pub struct Row {
+    pub f: Function,
+    pub range: Range,
+    pub expr: String,
+    pub cond: String,
+}
+
+/// A dot at the end of a piece.
+#[derive(Clone, Debug, PartialEq)]
+pub struct EndDot {
+    pub open: bool,
+    pub x: f64,
+    pub y: f64,
+    pub label: String,
+}
+
+fn near(a: f64, b: f64) -> bool {
+    (a - b).abs() <= 1e-9 * (1.0 + a.abs())
+}
+fn in_range(r: &Range, x: f64) -> bool {
+    if r.otherwise {
+        return true;
+    }
+    if r.not.iter().any(|&v| near(v, x)) {
+        return false;
+    }
+    let above = r.lo == f64::NEG_INFINITY || if near(x, r.lo) { r.lo_closed } else { x > r.lo };
+    let below = r.hi == f64::INFINITY || if near(x, r.hi) { r.hi_closed } else { x < r.hi };
+    above && below
+}
+/// The row in use at x: the first whose condition holds, as when reading the cases top to bottom.
+fn row_at(rows: &[Row], x: f64) -> Option<&Row> {
+    rows.iter().find(|p| !p.range.otherwise && in_range(&p.range, x)).or_else(|| rows.iter().find(|p| p.range.otherwise))
+}
+
+fn comparisons(n: &Node, out: &mut Vec<(Node, String, Node)>) -> Result<(), String> {
+    match n {
+        Node::Rel { op, left, right } => {
+            // a < b < c is read by the parser as (a < b) < c.
+            if let Node::Rel { right: lr, .. } = &**left {
+                comparisons(left, out)?;
+                out.push(((**lr).clone(), op.clone(), (**right).clone()));
+            } else {
+                out.push(((**left).clone(), op.clone(), (**right).clone()));
+            }
+            Ok(())
+        }
+        _ => Err("Each condition compares x with a number, such as x < 2.".into()),
+    }
+}
+
+/// A row's condition: x < 0, 0 <= x < 2, x = 1, x != 3, x in [0, 2pi), otherwise.
+pub fn parse_condition(text: &str, variable: &str) -> Result<Range, String> {
+    let words = crate::re(r"(?i)\b(if|for|when|where)\b").replace_all(text, " ");
+    let words = words.split_whitespace().collect::<Vec<_>>().join(" ");
+    let words = crate::re(r"^\{(.*)\}$").replace(&words, "$1").trim().to_string();
+    let words = crate::equation::interval_condition(&words).ok().flatten().unwrap_or(words);
+    let otherwise = Range { lo: f64::NEG_INFINITY, lo_closed: false, hi: f64::INFINITY, hi_closed: false, not: vec![], otherwise: true };
+    if words.is_empty() || crate::re(r"(?i)^(otherwise|else|elsewhere|all other x)$").is_match(&words) {
+        return Ok(otherwise);
+    }
+    let mut r = Range { otherwise: false, ..otherwise };
+    let mut all = Vec::new();
+    for part in crate::re(r"(?i)\band\b|[,;]").split(&words).map(str::trim).filter(|p| !p.is_empty()) {
+        let tree = parse_plain(part).map_err(|e| e.0)?;
+        comparisons(&tree, &mut all)?;
+    }
+    for (left, raw, right) in all {
+        let is_var = |n: &Node| matches!(n, Node::Var(v) if v == "x" || v == variable);
+        let (other, op) = if is_var(&left) {
+            (right, raw.clone())
+        } else if is_var(&right) {
+            let flip = match raw.as_str() {
+                "<" => ">",
+                ">" => "<",
+                "<=" => ">=",
+                ">=" => "<=",
+                o => o,
+            };
+            (left, flip.to_string())
+        } else {
+            return Err(format!("The condition \"{words}\" does not compare {variable} with a number."));
+        };
+        let mut found = Vec::new();
+        letters(&other, &mut found);
+        let v = eval(&other, "x", 0.0);
+        if !found.is_empty() || !v.is_finite() {
+            return Err("A condition needs a number on one side of x.".into());
+        }
+        match op.as_str() {
+            "<" | "<=" => {
+                if v < r.hi || (v == r.hi && op == "<") {
+                    r.hi = v;
+                    r.hi_closed = op == "<=";
+                }
+            }
+            ">" | ">=" => {
+                if v > r.lo || (v == r.lo && op == ">") {
+                    r.lo = v;
+                    r.lo_closed = op == ">=";
+                }
+            }
+            "=" => {
+                r.lo = v;
+                r.hi = v;
+                r.lo_closed = true;
+                r.hi_closed = true;
+            }
+            "!=" => r.not.push(v),
+            _ => return Err(format!("\"{raw}\" cannot be used in a condition.")),
+        }
+    }
+    if r.lo > r.hi || (r.lo == r.hi && !(r.lo_closed && r.hi_closed)) {
+        return Err(format!("No x satisfies \"{words}\"."));
+    }
+    Ok(r)
+}
+
+/// The rows of a \begin{cases} ... \end{cases}: (the name before it, [(expression, condition)]).
+fn case_rows(latex: &str) -> Option<(String, Vec<(String, String)>)> {
+    let m = crate::re(r"\\begin\{cases\}([\s\S]*?)\\end\{cases\}").captures(latex)?;
+    let before = latex[..m.get(0).unwrap().start()].trim();
+    let before = crate::re(r"\\left\s*\\?\{?$").replace(before, "");
+    let before = before.trim().trim_end_matches('=').trim().to_string();
+    let text_re = crate::re(r"\\text\{([^}]*)\}");
+    let space_re = crate::re(r"\\(quad|qquad|,|;)");
+    let rows = m[1]
+        .split("\\\\")
+        .map(str::trim)
+        .filter(|r| !r.is_empty())
+        .map(|row| {
+            // the first & that is not \&
+            let mut cut = None;
+            let b = row.as_bytes();
+            for i in 0..b.len() {
+                if b[i] == b'&' && (i == 0 || b[i - 1] != b'\\') {
+                    cut = Some(i);
+                    break;
+                }
+            }
+            let (expr, cond) = match cut {
+                Some(i) => (&row[..i], &row[i + 1..]),
+                None => (row, ""),
+            };
+            let cond = text_re.replace_all(cond, " $1 ");
+            let cond = space_re.replace_all(&cond, " ");
+            (expr.trim().to_string(), cond.trim().to_string())
+        })
+        .collect();
+    Some((before, rows))
+}
+
+/// The function side of an equation: (its name, its body, the letter it varies).
+fn function_side(tree: Node, plain: &str) -> Result<(Option<String>, Node, String), String> {
+    let (name, body) = match tree {
+        Node::Rel { op, left, right } if op == "=" => {
+            if is_name(&left) {
+                (Some(*left), *right)
+            } else if is_name(&right) {
+                (Some(*right), *left)
+            } else {
+                return Err(format!("{plain} is not a function to graph: write it as y = ..."));
+            }
+        }
+        Node::Rel { .. } | Node::List(_) => return Err(format!("{plain} is not a function to graph: write it as y = ...")),
+        other => (None, other),
+    };
+    let mut found = Vec::new();
+    letters(&body, &mut found);
+    let var = if found.is_empty() || found.contains(&"x".to_string()) {
+        "x".to_string()
+    } else if found.len() == 1 {
+        found[0].clone()
+    } else {
+        return Err(format!("{plain} has more than one letter that changes ({}).", found.join(", ")));
+    };
+    let name = name.map(|n| latex_to_plain(&crate::equation::to_latex(&n)));
+    // x = ln(x) is an equation to solve, not a function: graphing ln(x) under the name x was
+    // wrong (Version A's graphs.js says this too)
+    if name.as_deref().map(str::trim) == Some(var.as_str()) {
+        if !found.contains(&var) {
+            // x = 3: no x on the other side, so not "both sides" (the owner heard that, 2026-11-28)
+            return Err(format!("{plain} is a vertical line, not a function to graph: every point on it has {plain}."));
+        }
+        return Err(format!("{var} is on both sides of the =, so this is not a function to graph."));
+    }
+    Ok((name, body, var))
+}
+
+/// A point of interest.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Landmark {
+    pub kind: Kind,
+    pub x: f64,
+    pub y: f64,
+    /// Its own words, when the kind's usual words are not enough (the end of a drawing).
+    pub words: Option<String>,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Crosses,
+    Touches,
+    YAxis,
+    Peak,
+    Valley,
+    Inflection,
+    Asymptote,
+    Hole,
+    /// Of a drawing: a sharp corner, an end, a jump, a dot on its own.
+    Corner,
+    End,
+    Jump,
+    Dot,
+}
+impl Kind {
+    pub fn words(self) -> &'static str {
+        match self {
+            Kind::Crosses => "crosses the x-axis",
+            Kind::Touches => "touches the x-axis",
+            Kind::YAxis => "crosses the y-axis",
+            Kind::Peak => "peak",
+            Kind::Valley => "valley",
+            Kind::Inflection => "inflection point",
+            Kind::Asymptote => "vertical asymptote",
+            Kind::Hole => "hole",
+            Kind::Corner => "sharp corner",
+            Kind::End => "end",
+            Kind::Jump => "jump",
+            Kind::Dot => "dot",
+        }
+    }
+}
+
+/// The graph as a .mathnb file keeps it.
+#[derive(Clone, Debug, Serialize, Deserialize, Default, PartialEq)]
+pub struct GraphRecord {
+    #[serde(default)]
+    pub summary: String,
+    pub span: Span,
+    #[serde(default)]
+    pub functions: Vec<FunctionRecord>,
+    #[serde(default)]
+    pub points: Vec<serde_json::Value>,
+    /// Anything else (drawings, curves from a PDF, student settings): kept as it was.
+    #[serde(flatten)]
+    pub rest: serde_json::Map<String, serde_json::Value>,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, Default, PartialEq)]
+pub struct Span {
+    pub x: [f64; 2],
+    pub y: [f64; 2],
+}
+#[derive(Clone, Debug, Serialize, Deserialize, Default, PartialEq)]
+pub struct FunctionRecord {
+    pub latex: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub derivative: Option<u8>,
+    #[serde(flatten)]
+    pub rest: serde_json::Map<String, serde_json::Value>,
+}
+
+fn function_value(name: &str, v: f64) -> f64 {
+    match name {
+        "sin" => v.sin(),
+        "cos" => v.cos(),
+        "tan" => v.tan(),
+        "sec" => 1.0 / v.cos(),
+        "csc" => 1.0 / v.sin(),
+        "cot" => 1.0 / v.tan(),
+        "arcsin" => v.asin(),
+        "arccos" => v.acos(),
+        "arctan" => v.atan(),
+        "arcsec" => (1.0 / v).acos(),
+        "arccsc" => (1.0 / v).asin(),
+        "arccot" => {
+            if v == 0.0 {
+                std::f64::consts::FRAC_PI_2
+            } else {
+                (1.0 / v).atan()
+            }
+        }
+        "sinh" => v.sinh(),
+        "cosh" => v.cosh(),
+        "tanh" => v.tanh(),
+        "sech" => 1.0 / v.cosh(),
+        "csch" => 1.0 / v.sinh(),
+        "coth" => 1.0 / v.tanh(),
+        "asinh" => v.asinh(),
+        "acosh" => v.acosh(),
+        "atanh" => v.atanh(),
+        "ln" => {
+            if v > 0.0 {
+                v.ln()
+            } else {
+                f64::NAN
+            }
+        }
+        "log" => {
+            if v > 0.0 {
+                v.log10()
+            } else {
+                f64::NAN
+            }
+        }
+        "exp" => v.exp(),
+        "sign" => {
+            if v == 0.0 {
+                0.0
+            } else {
+                v.signum()
+            }
+        }
+        _ => f64::NAN,
+    }
+}
+
+/// x^y, with odd roots of negatives real: (-8)^(1/3) is -2, as on paper.
+pub fn power(base: f64, exp: f64) -> f64 {
+    if base < 0.0 && exp.fract() != 0.0 {
+        // an exponent p/q with q odd
+        for q in [3.0, 5.0, 7.0, 9.0, 11.0] {
+            let p = exp * q;
+            if (p - p.round()).abs() < 1e-9 {
+                let r = (-base).powf(1.0 / q);
+                let r = if (q as i64) % 2 == 1 { -r } else { return f64::NAN };
+                return r.powf(p.round());
+            }
+        }
+        return f64::NAN;
+    }
+    base.powf(exp)
+}
+
+fn factorial(v: f64) -> f64 {
+    if v < 0.0 || v.fract() != 0.0 || v > 170.0 {
+        return f64::NAN;
+    }
+    (1..=v as u64).fold(1.0, |a, k| a * k as f64)
+}
+
+/// The value of a parsed expression with `var` = x.
+impl Function {
+    /// The letter it is written in across (t in h(t) = ln(t + t^3)); "x" if that is not one
+    /// plain letter.
+    pub fn across(&self) -> &str {
+        if self.var.chars().count() == 1 && self.var.chars().all(|c| c.is_ascii_alphabetic()) { &self.var } else { "x" }
+    }
+}
+
+pub fn eval(n: &Node, var: &str, x: f64) -> f64 {
+    let e = |m: &Node| eval(m, var, x);
+    match n {
+        Node::Num(v) => v.parse().unwrap_or(f64::NAN),
+        Node::Var(name) => {
+            if name == var {
+                x
+            } else if name == "e" {
+                std::f64::consts::E
+            } else {
+                f64::NAN
+            }
+        }
+        Node::Sym(s) => match s.as_str() {
+            "\\pi" => std::f64::consts::PI,
+            "\\infty" => f64::INFINITY,
+            _ => f64::NAN,
+        },
+        Node::Bin { op, left, right } => match op.as_str() {
+            "+" => e(left) + e(right),
+            "-" => e(left) - e(right),
+            _ => f64::NAN,
+        },
+        Node::Neg(a) => -e(a),
+        Node::Mul { left, right, .. } => e(left) * e(right),
+        Node::Frac { num, den } => {
+            let d = e(den);
+            if d == 0.0 { f64::NAN } else { e(num) / d }
+        }
+        Node::Pow { base, exp } => power(e(base), e(exp)),
+        Node::Paren { inner, .. } => e(inner),
+        Node::Abs(a) => e(a).abs(),
+        Node::Sqrt { arg, index } => {
+            let v = e(arg);
+            match index {
+                None => {
+                    if v < 0.0 {
+                        f64::NAN
+                    } else {
+                        v.sqrt()
+                    }
+                }
+                Some(i) => {
+                    let k = e(i);
+                    if v < 0.0 && (k as i64) % 2 == 1 { -(-v).powf(1.0 / k) } else if v < 0.0 { f64::NAN } else { v.powf(1.0 / k) }
+                }
+            }
+        }
+        Node::Fn { name, power: p, arg, base } => {
+            let v = e(arg);
+            let mut y = if name == "log" && base.is_some() {
+                let bv = e(base.as_ref().unwrap());
+                if v > 0.0 && bv > 0.0 { v.ln() / bv.ln() } else { f64::NAN }
+            } else if let Some(p) = p
+                && matches!(&**p, Node::Neg(one) if matches!(&**one, Node::Num(s) if s == "1"))
+            {
+                // sin^-1 x is arcsin x
+                let inverse = match name.as_str() {
+                    "sin" => "arcsin",
+                    "cos" => "arccos",
+                    "tan" => "arctan",
+                    "sinh" => "asinh",
+                    "cosh" => "acosh",
+                    "tanh" => "atanh",
+                    other => other,
+                };
+                return function_value(inverse, v);
+            } else {
+                function_value(name, v)
+            };
+            if let Some(p) = p {
+                y = power(y, e(p));
+            }
+            y
+        }
+        Node::Fact(a) => factorial(e(a)),
+        Node::Prime(_) | Node::Sub { .. } | Node::List(_) | Node::Rel { .. } | Node::Lim { .. } | Node::Large { .. } => f64::NAN,
+    }
+}
+
+fn letters(n: &Node, out: &mut Vec<String>) {
+    match n {
+        Node::Var(v) => {
+            if v != "e" && !out.contains(v) {
+                out.push(v.clone())
+            }
+        }
+        Node::Num(_) | Node::Sym(_) => {}
+        Node::List(v) => v.iter().for_each(|m| letters(m, out)),
+        Node::Rel { left, right, .. } | Node::Bin { left, right, .. } | Node::Mul { left, right, .. } => {
+            letters(left, out);
+            letters(right, out);
+        }
+        Node::Frac { num, den } => {
+            letters(num, out);
+            letters(den, out);
+        }
+        Node::Pow { base, exp } => {
+            letters(base, out);
+            letters(exp, out);
+        }
+        Node::Neg(a) | Node::Prime(a) | Node::Fact(a) | Node::Abs(a) => letters(a, out),
+        Node::Paren { inner, .. } => letters(inner, out),
+        Node::Sub { base, .. } => letters(base, out),
+        Node::Sqrt { arg, index } => {
+            letters(arg, out);
+            if let Some(i) = index {
+                letters(i, out)
+            }
+        }
+        Node::Fn { arg, power, base, .. } => {
+            letters(arg, out);
+            if let Some(p) = power {
+                letters(p, out)
+            }
+            if let Some(b) = base {
+                letters(b, out)
+            }
+        }
+        Node::Lim { arg, .. } => letters(arg, out),
+        Node::Large { body, .. } => {
+            if let Some(b) = body {
+                letters(b, out)
+            }
+        }
+    }
+}
+
+/// Is the left side the name of what is graphed: y, f(x), g(x), f'(x)?
+fn is_name(n: &Node) -> bool {
+    match n {
+        Node::Var(_) => true,
+        Node::Mul { left, right, explicit: false } => {
+            matches!(&**left, Node::Var(_) | Node::Prime(_)) && matches!(&**right, Node::Paren { .. })
+        }
+        _ => false,
+    }
+}
+
+impl Function {
+    /// A function from an equation's LaTeX: y = ..., f(x) = ..., or an expression in x.
+    pub fn from_latex(latex: &str) -> Result<Function, String> {
+        // floor and ceiling are not worked out yet: graph mode opened and said "no point here" at
+        // every step (found before the owner's test, 2026-11-28)
+        if latex.contains(r"\lfloor") || latex.contains(r"\lceil") {
+            return Err("Floor and ceiling brackets cannot be graphed yet.".into());
+        }
+        let latex_t = crate::re(r"\s*[.,;]\s*$").replace(latex.trim(), "").to_string();
+        if let Some((name, rows)) = case_rows(&latex_t) {
+            return Function::piecewise(&name, &rows, latex);
+        }
+        let plain = latex_to_plain(latex);
+        // "y = sin x, x in [0, 2pi]", "y = x^2 for 0 < x < 1": one row with its condition.
+        if let Ok(Some(d)) = crate::equation::split_domain(&plain) {
+            let tree = parse_plain(&d.main).map_err(|e| e.0)?;
+            let (name, body, _) = function_side(tree, &d.main)?;
+            let expr = latex_to_plain(&crate::equation::to_latex(&body));
+            return Function::piecewise_plain(name.as_deref().unwrap_or(""), &[(expr, d.condition.clone())], latex);
+        }
+        let tree = parse_plain(&plain).map_err(|e| e.0)?;
+        // "y = ln(csc x), 0 < x < pi/2": the comparisons after a comma.
+        if let Node::List(items) = &tree
+            && items.len() >= 2
+            && items[1..].iter().all(|n| matches!(n, Node::Rel { op, .. } if op != "="))
+        {
+            let mut parts = plain.split(',');
+            let first = parts.next().unwrap_or("").to_string();
+            let conditions: Vec<&str> = parts.collect();
+            let (name, body, _) = function_side(parse_plain(&first).map_err(|e| e.0)?, &first)?;
+            let expr = latex_to_plain(&crate::equation::to_latex(&body));
+            return Function::piecewise_plain(name.as_deref().unwrap_or(""), &[(expr, conditions.join(" and "))], latex);
+        }
+        let (name, body, var) = function_side(tree, &plain)?;
+        let label = if name.is_some() { plain } else { format!("y = {plain}") };
+        Ok(Function { label, latex: latex.to_string(), body, var, order: 0, line: None, pair: None, domain: None, shape: None, sampled: None, rows: None, dots: vec![], notes: vec![] })
+    }
+
+    /// A function in pieces from LaTeX rows: (expression, condition).
+    fn piecewise(name: &str, rows: &[(String, String)], latex: &str) -> Result<Function, String> {
+        let plain: Vec<(String, String)> = rows.iter().map(|(e, c)| (latex_to_plain(e), latex_to_plain(c))).collect();
+        Function::piecewise_plain(&latex_to_plain(name), &plain, latex)
+    }
+
+    /// A function in pieces from plain-text rows (graphs.js piecewise).
+    fn piecewise_plain(name: &str, rows: &[(String, String)], latex: &str) -> Result<Function, String> {
+        if rows.is_empty() {
+            return Err("The cases have no rows.".into());
+        }
+        let mut read = Vec::new();
+        for (i, (expr, _)) in rows.iter().enumerate() {
+            let tree = parse_plain(expr).map_err(|e| format!("Row {} ({expr}): {}", i + 1, e.0))?;
+            let (_, body, var) = function_side(tree, expr).map_err(|e| format!("Row {} ({expr}): {e}", i + 1))?;
+            read.push((body, var));
+        }
+        let name_var = crate::re(r"^\s*[A-Za-z]\s*\(\s*([A-Za-z])\s*\)\s*$").captures(name).map(|c| c[1].to_string());
+        // The letter: the one in the name (h(t)), or the one the rows vary; every row the same.
+        // (A row that is a number varies nothing.)
+        let mut letters_used: Vec<String> = Vec::new();
+        for (body, var) in &read {
+            let mut l = Vec::new();
+            letters(body, &mut l);
+            if !l.is_empty() && !letters_used.contains(var) {
+                letters_used.push(var.clone());
+            }
+        }
+        if let Some(v) = &name_var
+            && !letters_used.contains(v)
+        {
+            letters_used.insert(0, v.clone());
+        }
+        if letters_used.len() > 1 {
+            return Err(format!("The rows vary different letters ({}); a function in pieces varies one.", letters_used.join(" and ")));
+        }
+        let variable = letters_used.first().cloned().unwrap_or_else(|| "x".into());
+        let mut pieces = Vec::new();
+        for (i, ((body, _), (expr, cond))) in read.into_iter().zip(rows).enumerate() {
+            let range = parse_condition(cond, &variable).map_err(|e| format!("Row {}, condition \"{cond}\": {e}", i + 1))?;
+            let said = crate::re(r"(?i)\b(if|for|when)\b").replace_all(cond, "").trim().to_string();
+            let said = said.split_whitespace().collect::<Vec<_>>().join(" ");
+            let f = Function { label: expr.clone(), latex: String::new(), body, var: variable.clone(), order: 0, line: None, pair: None, domain: None, shape: None, sampled: None, rows: None, dots: vec![], notes: vec![] };
+            pieces.push(Row { f, cond: if range.otherwise { "otherwise".into() } else { said }, range, expr: expr.clone() });
+        }
+        let single = pieces.len() == 1 && !pieces[0].range.otherwise;
+        let named = crate::re(r"(?i)^([a-z]\([a-z]\)|[a-z])$").is_match(name);
+        let label = if single {
+            format!("{} = {}", if named { name.to_string() } else if variable == "y" { "f(y)".into() } else { "y".into() }, pieces[0].expr)
+        } else {
+            let n = if named {
+                name.to_string()
+            } else if !name.is_empty() {
+                name.split('=').next_back().unwrap_or("").trim().to_string()
+            } else {
+                format!("f({variable})")
+            };
+            format!("{n}, piecewise")
+        };
+        let notes = if single { vec![format!("for {}", pieces[0].cond)] } else { pieces.iter().map(|p| format!("{} when {}", p.expr, p.cond)).collect() };
+        let mut f = Function {
+            label,
+            latex: latex.to_string(),
+            body: Node::Num("0".into()),
+            var: variable,
+            order: 0,
+            line: None,
+            pair: None,
+            domain: None,
+            shape: None,
+            sampled: None,
+            rows: Some(std::sync::Arc::new(pieces)),
+            dots: vec![],
+            notes,
+        };
+        f.dots = piecewise_dots(&f);
+        Ok(f)
+    }
+
+    /// The straight line y = m x + c.
+    pub fn straight(label: &str, m: f64, c: f64) -> Function {
+        Function { label: label.into(), latex: String::new(), body: Node::Num("0".into()), var: "x".into(), order: 0, line: Some((m, c)), pair: None, domain: None, shape: None, sampled: None, rows: None, dots: vec![], notes: vec![] }
+    }
+
+    /// The difference first minus second, as a curve of its own.
+    pub fn difference(first: &Function, second: &Function, label: &str) -> Function {
+        Function {
+            label: label.into(),
+            latex: String::new(),
+            body: Node::Num("0".into()),
+            var: "x".into(),
+            order: 0,
+            line: None,
+            pair: Some(Box::new((first.clone(), second.clone()))),
+            domain: None,
+            shape: None,
+            sampled: None,
+            rows: None,
+            dots: vec![],
+            notes: vec![],
+        }
+    }
+
+    /// A curve known by its points.
+    pub fn sampled(label: &str, s: crate::sampled::Sampled) -> Function {
+        let mut f = Function::straight(label, 0.0, 0.0);
+        f.line = None;
+        f.sampled = Some(std::sync::Arc::new(s));
+        f
+    }
+
+    /// A drawn function (or a drawing's derivative), named as graph mode says it.
+    pub fn drawn(label: &str, shape: crate::draw::Shape) -> Function {
+        Function {
+            label: label.into(),
+            latex: String::new(),
+            body: Node::Num("0".into()),
+            var: "x".into(),
+            order: 0,
+            line: None,
+            pair: None,
+            domain: None,
+            shape: Some(std::sync::Arc::new(shape)),
+            sampled: None,
+            rows: None,
+            dots: vec![],
+            notes: vec![],
+        }
+    }
+
+    pub fn derivative(&self, order: u8) -> Function {
+        if let Some(s) = &self.shape {
+            // exact: every part of a drawing is a polynomial
+            let mut d = s.derivative();
+            if order > 1 {
+                d = d.derivative();
+            }
+            let mut f = Function::drawn("", d);
+            f.order = order;
+            f.label = match order {
+                1 => format!("derivative of {}", self.label.trim_end_matches(", drawn")),
+                _ => format!("second derivative of {}", self.label.trim_end_matches(", drawn")),
+            };
+            return f;
+        }
+        let mut f = self.clone();
+        f.dots = vec![];
+        f.notes = vec![];
+        f.order = order;
+        f.label = match order {
+            1 => format!("derivative of {}", self.label),
+            _ => format!("second derivative of {}", self.label),
+        };
+        f
+    }
+
+    fn base(&self, x: f64) -> f64 {
+        if let Some(rows) = &self.rows {
+            return row_at(rows, x).map_or(f64::NAN, |r| r.f.y(x));
+        }
+        eval(&self.body, &self.var, x)
+    }
+
+    /// The height at x (NaN where it is not defined).
+    pub fn y(&self, x: f64) -> f64 {
+        if let Some(s) = &self.sampled {
+            return s.y(x);
+        }
+        if let Some(s) = &self.shape {
+            let l = s.limit_at(x);
+            return if l.defined { l.y } else { f64::NAN };
+        }
+        if let Some((lo, hi, lc, hc)) = self.domain
+            && (x < lo || x > hi || (x == lo && !lc) || (x == hi && !hc))
+        {
+            return f64::NAN;
+        }
+        if let Some((m, c)) = self.line {
+            return m * x + c;
+        }
+        if let Some(p) = &self.pair {
+            return p.0.y(x) - p.1.y(x);
+        }
+        match self.order {
+            0 => self.base(x),
+            1 => self.slope_of_base(x),
+            _ => {
+                let h = 1e-4 * (1.0 + x.abs());
+                let (a, m, b) = (self.base(x - h), self.base(x), self.base(x + h));
+                let v = (a - 2.0 * m + b) / (h * h);
+                if v.is_finite() { v } else { f64::NAN }
+            }
+        }
+    }
+
+    fn slope_of_base(&self, x: f64) -> f64 {
+        let h = 1e-6 * (1.0 + x.abs());
+        let (a, b) = (self.base(x - h), self.base(x + h));
+        let v = (b - a) / (2.0 * h);
+        if v.is_finite() { v } else { f64::NAN }
+    }
+
+    /// The slope of this function (whatever its order) at x.
+    pub fn slope(&self, x: f64) -> f64 {
+        let h = 1e-5 * (1.0 + x.abs());
+        let (a, b) = (self.y(x - h), self.y(x + h));
+        let v = (b - a) / (2.0 * h);
+        if v.is_finite() { v } else { f64::NAN }
+    }
+
+    /// The limit from one side (dir -1 from the left, +1 from the right): None when it runs off.
+    pub fn side_limit(&self, x: f64, dir: f64) -> Option<f64> {
+        let mut last = f64::NAN;
+        let mut prev_gap = f64::INFINITY;
+        let mut first_gap = f64::NAN;
+        for k in 3..=9 {
+            let h = 10f64.powi(-k);
+            let v = self.y(x + dir * h);
+            if !v.is_finite() {
+                return None;
+            }
+            if last.is_finite() {
+                let gap = (v - last).abs();
+                if gap > prev_gap * 20.0 && gap > 1e-6 {
+                    return None; // growing without end: an asymptote
+                }
+                if first_gap.is_nan() {
+                    first_gap = gap;
+                }
+                prev_gap = gap;
+            }
+            last = v;
+        }
+        // Steps that do not get smaller (ln x at 0 falls 2.3 for every tenth closer) never settle.
+        if prev_gap.is_finite() && first_gap.is_finite() && prev_gap > 0.5 * first_gap && prev_gap > 1e-6 {
+            return None;
+        }
+        // h = 1e-9 leaves an error of about 1e-9 times the slope: round it away.
+        if last.abs() > 1e7 {
+            None
+        } else if last.abs() < 1e-6 {
+            Some(0.0)
+        } else {
+            Some(to_precision(last, 7))
+        }
+    }
+}
+
+pub fn tidy(v: f64) -> f64 {
+    if v.abs() < 1e-9 { 0.0 } else { to_precision(v, 10) }
+}
+fn to_precision(v: f64, digits: i32) -> f64 {
+    if v == 0.0 || !v.is_finite() {
+        return v;
+    }
+    let mag = v.abs().log10().floor() as i32;
+    let scale = 10f64.powi(digits - 1 - mag);
+    (v * scale).round() / scale
+}
+
+/// The simplest nearby number (1 rather than 1.0000000003) when the curve agrees.
+fn nice_x(x: f64, test: impl Fn(f64) -> bool) -> f64 {
+    nice_x_within(x, 1e-8, test)
+}
+fn nice_x_within(x: f64, within: f64, test: impl Fn(f64) -> bool) -> f64 {
+    for digits in 0..=3 {
+        let s = 10f64.powi(digits);
+        let r = (x * s).round() / s;
+        if (r - x).abs() < within * (1.0 + x.abs()) && test(r) {
+            return r;
+        }
+    }
+    tidy(x)
+}
+
+/// A number as JavaScript writes Number(v.toPrecision(6)).
+pub fn format_number(v: f64) -> String {
+    if v.is_nan() {
+        return "undefined".into();
+    }
+    if v.is_infinite() {
+        return if v > 0.0 { "infinity".into() } else { "minus infinity".into() };
+    }
+    let r = to_precision(v, 6);
+    if r == 0.0 {
+        return "0".into();
+    }
+    let abs = r.abs();
+    if !(1e-6..1e21).contains(&abs) {
+        let s = format!("{r:e}");
+        return s.replace("e", "e");
+    }
+    let mut s = format!("{r:.12}");
+    if s.contains('.') {
+        s = s.trim_end_matches('0').trim_end_matches('.').to_string();
+    }
+    s
+}
+
+/// Two decimals, as descriptions are written; a small number that is not 0 keeps two digits.
+pub fn written(v: f64) -> f64 {
+    if !v.is_finite() {
+        return v;
+    }
+    // below a millionth is rounding noise in the sums (an inflection point of y = sin(20x) was
+    // said at "minus 8.7 times 10 to the minus 9" instead of 0)
+    if v.abs() < 1e-6 {
+        return 0.0;
+    }
+    if v.abs() < 0.005 {
+        return to_precision(v, 2);
+    }
+    v.signum() * (v.abs() * 100.0).round() / 100.0
+}
+
+/// A number in words for speech: "minus 2.5".
+pub fn say(v: f64) -> String {
+    let s = format_number(written(v));
+    let s = if let Some((m, e)) = s.split_once('e') { format!("{m} times 10 to the {}", e.trim_start_matches('+')) } else { s };
+    s.replace('-', "minus ")
+}
+
+/// Rounded the way graph mode says heights ('half' style: a half when near one, else a tenth).
+pub fn say_half(v: f64) -> String {
+    if !v.is_finite() {
+        return "undefined".into();
+    }
+    let to = |k: f64| v.signum() * (v.abs() * k).round() / k;
+    let r = if (v - to(2.0)).abs() <= 0.06 + 1e-9 { to(2.0) } else { to(10.0) };
+    format_number(r).replace('-', "minus ")
+}
+
+fn nice(v: f64, up: bool) -> f64 {
+    if v == 0.0 {
+        return 0.0;
+    }
+    let step = 10f64.powf(v.abs().log10().floor()) / 2.0;
+    let k = if up { (v / step).ceil() } else { (v / step).floor() };
+    to_precision(k * step, 12)
+}
+
+const N: usize = 800;
+
+/// Points of interest from x0 to x1.
+pub fn landmarks(f: &Function, x0: f64, x1: f64) -> Vec<Landmark> {
+    if let Some(s) = &f.shape {
+        return drawn_landmarks(s, x0, x1);
+    }
+    if let Some(s) = &f.sampled {
+        return s.marks.iter().filter(|l| l.x >= x0 - 1e-9 && l.x <= x1 + 1e-9).cloned().collect();
+    }
+    if f.rows.is_some() && f.order == 0 {
+        return piecewise_landmarks(f, x0, x1);
+    }
+    let xs: Vec<f64> = (0..=N).map(|i| x0 + (x1 - x0) * i as f64 / N as f64).collect();
+    let ys: Vec<f64> = xs.iter().map(|&x| f.y(x)).collect();
+    let mut out = Vec::new();
+    if !ys.iter().any(|y| y.is_finite()) {
+        return out;
+    }
+    let finite: Vec<f64> = ys.iter().copied().filter(|y| y.is_finite()).collect();
+    let scale = finite.iter().fold(0f64, |a, y| a.max(y.abs())).max(1e-12);
+    // Rounding noise is not a shape: cos^2 + sin^2 is flat.
+    let flat = finite.iter().fold(f64::INFINITY, |a: f64, &y| a.min(y)) > finite.iter().fold(f64::NEG_INFINITY, |a: f64, &y| a.max(y)) - 1e-9 * scale;
+    let step = (x1 - x0) / N as f64;
+    // Continuous between two samples: no big jump at the midpoint.
+    let joined = |a: usize| -> bool {
+        let (ya, yb) = (ys[a], ys[a + 1]);
+        let ym = f.y((xs[a] + xs[a + 1]) / 2.0);
+        if !(ya.is_finite() && yb.is_finite() && ym.is_finite()) {
+            return false;
+        }
+        let lo = ya.min(yb) - (ya - yb).abs() - 1e-9 * scale;
+        let hi = ya.max(yb) + (ya - yb).abs() + 1e-9 * scale;
+        ym >= lo && ym <= hi
+    };
+
+    // vertical asymptotes: the curve runs off between two samples
+    for i in 0..N {
+        let (ya, yb) = (ys[i], ys[i + 1]);
+        let undefined_between = !ya.is_finite() || !yb.is_finite();
+        if joined(i) && !undefined_between {
+            continue;
+        }
+        // bisect to the break
+        let (mut a, mut b) = (xs[i], xs[i + 1]);
+        for _ in 0..60 {
+            let m = (a + b) / 2.0;
+            let (fa, fm) = (f.y(a), f.y(m));
+            if fa.is_finite() && fm.is_finite() && ((fm - fa).abs() < (f.y(b) - fm).abs() || !f.y(b).is_finite()) {
+                a = m;
+            } else {
+                b = m;
+            }
+        }
+        let c = nice_x((a + b) / 2.0, |r| !f.y(r).is_finite() || f.y(r).abs() > 1e6);
+        let left = f.y(c - 1e-7);
+        let right = f.y(c + 1e-7);
+        let big = |v: f64| v.is_finite() && v.abs() > 1e5;
+        if (big(left) || big(right)) && !out.iter().any(|l: &Landmark| l.kind == Kind::Asymptote && (l.x - c).abs() < step) {
+            out.push(Landmark { kind: Kind::Asymptote, x: c, y: f64::NAN, words: None });
+        }
+    }
+    // A sign change between two samples that is not a zero: the curve runs off to infinity
+    // between them (1/(x - 1) with no sample at 1 can look joined: -800, then 320, then 133).
+    for i in 0..N {
+        let (ya, yb) = (ys[i], ys[i + 1]);
+        if !(ya.is_finite() && yb.is_finite()) || ya == 0.0 || yb == 0.0 || ya.signum() == yb.signum() {
+            continue;
+        }
+        let (mut a, mut b) = (xs[i], xs[i + 1]);
+        for _ in 0..80 {
+            let m = (a + b) / 2.0;
+            let fm = f.y(m);
+            if fm.is_finite() && fm.signum() == ya.signum() {
+                a = m;
+            } else {
+                b = m;
+            }
+        }
+        let size = ya.abs().max(yb.abs()).max(1.0);
+        let (fa, fb) = (f.y(a), f.y(b));
+        let blows = |v: f64| !v.is_finite() || v.abs() > 1e4 * size;
+        if blows(fa) && blows(fb) {
+            let c = nice_x((a + b) / 2.0, |r| !f.y(r).is_finite() || f.y(r).abs() > 1e6);
+            if !out.iter().any(|l: &Landmark| l.kind == Kind::Asymptote && (l.x - c).abs() < step) {
+                out.push(Landmark { kind: Kind::Asymptote, x: c, y: f64::NAN, words: None });
+            }
+        }
+    }
+    let near_asymptote = |x: f64, out: &Vec<Landmark>| out.iter().any(|l| l.kind == Kind::Asymptote && (l.x - x).abs() < 2.0 * step);
+    let asymptote_in = |a: f64, b: f64, out: &Vec<Landmark>| out.iter().any(|l| l.kind == Kind::Asymptote && l.x >= a - 1e-12 && l.x <= b + 1e-12);
+
+    // holes: undefined at a single point with the same limit on both sides
+    let mut tries: Vec<f64> = Vec::new();
+    let mut k = (x0 * 2.0).ceil();
+    while k / 2.0 <= x1 {
+        tries.push(k / 2.0);
+        k += 1.0;
+    }
+    for &x in &tries {
+        if f.y(x).is_finite() || near_asymptote(x, &out) {
+            continue;
+        }
+        if let (Some(l), Some(r)) = (f.side_limit(x, -1.0), f.side_limit(x, 1.0))
+            && (l - r).abs() < 1e-5 * (1.0 + l.abs())
+        {
+            out.push(Landmark { kind: Kind::Hole, x, y: tidy(l), words: None });
+        }
+    }
+
+    if !flat {
+        // zeros
+        let mut zeros: Vec<(f64, bool)> = Vec::new();
+        for i in 0..N {
+            let (ya, yb) = (ys[i], ys[i + 1]);
+            if !(ya.is_finite() && yb.is_finite()) || !joined(i) || asymptote_in(xs[i], xs[i + 1], &out) {
+                continue;
+            }
+            if ya == 0.0 {
+                let before = if i > 0 { ys[i - 1] } else { f.y(xs[i] - step) };
+                let touches = before.is_finite() && before.signum() == yb.signum() && yb != 0.0;
+                zeros.push((xs[i], touches));
+            } else if ya.signum() != yb.signum() && yb != 0.0 {
+                let (mut a, mut b) = (xs[i], xs[i + 1]);
+                for _ in 0..80 {
+                    let m = (a + b) / 2.0;
+                    if f.y(m).signum() == f.y(a).signum() {
+                        a = m;
+                    } else {
+                        b = m;
+                    }
+                }
+                zeros.push(((a + b) / 2.0, false));
+            }
+        }
+        if let Some(&yl) = ys.last()
+            && yl == 0.0
+        {
+            let before = ys[N - 1];
+            zeros.push((xs[N], before.is_finite() && before.signum() == f.y(xs[N] + step).signum()));
+        }
+        // touching zeros: |y| dips to (almost) nothing without changing sign
+        for i in 1..N {
+            let (a, m, b) = (ys[i - 1], ys[i], ys[i + 1]);
+            if !(a.is_finite() && m.is_finite() && b.is_finite()) || m == 0.0 {
+                continue;
+            }
+            if m.abs() <= a.abs() && m.abs() <= b.abs() && a.signum() == m.signum() && b.signum() == m.signum() {
+                let x = golden(|x| f.y(x).abs(), xs[i - 1], xs[i + 1]);
+                if f.y(x).abs() < 1e-7 * scale.max(1.0) {
+                    zeros.push((x, true));
+                }
+            }
+        }
+        for (x, touches) in zeros {
+            let x = nice_x(x, |r| f.y(r).abs() < 1e-9 * scale.max(1.0));
+            if out.iter().any(|l: &Landmark| matches!(l.kind, Kind::Crosses | Kind::Touches) && (l.x - x).abs() < step / 2.0) {
+                continue;
+            }
+            out.push(Landmark { kind: if touches { Kind::Touches } else { Kind::Crosses }, x, y: 0.0, words: None });
+        }
+        // peaks and valleys: where the curve turns
+        for i in 1..N {
+            let (a, m, b) = (ys[i - 1], ys[i], ys[i + 1]);
+            if !(a.is_finite() && m.is_finite() && b.is_finite()) || !joined(i - 1) || !joined(i) || asymptote_in(xs[i - 1], xs[i + 1], &out) {
+                continue;
+            }
+            let peak = m >= a && m > b || m > a && m >= b;
+            let valley = m <= a && m < b || m < a && m <= b;
+            if !(peak || valley) || (m - a).abs().max((m - b).abs()) < 1e-12 * scale {
+                continue;
+            }
+            let x = if peak { golden(|x| -f.y(x), xs[i - 1], xs[i + 1]) } else { golden(|x| f.y(x), xs[i - 1], xs[i + 1]) };
+            let y0 = f.y(x);
+            let x = nice_x_within(x, 1e-5, |r| (f.y(r) - y0).abs() < 1e-9 * (1.0 + y0.abs()));
+            if near_asymptote(x, &out) {
+                continue;
+            }
+            let y = tidy(f.y(x));
+            let kind = if peak { Kind::Peak } else { Kind::Valley };
+            if !out.iter().any(|l| l.kind == kind && (l.x - x).abs() < step) {
+                out.push(Landmark { kind, x, y, words: None });
+            }
+        }
+        // sharp corners: the slope jumps (|x| at 0). A tight smooth bend changes its slope over
+        // a stretch, so the jump must stay as the step gets smaller.
+        for i in 1..N {
+            let (a, m, b) = (ys[i - 1], ys[i], ys[i + 1]);
+            if !(a.is_finite() && m.is_finite() && b.is_finite()) || !joined(i - 1) || !joined(i) || asymptote_in(xs[i - 1], xs[i + 1], &out) {
+                continue;
+            }
+            let (sl, sr) = ((m - a) / step, (b - m) / step);
+            if (sr - sl).abs() <= 0.2 * (1.0 + sl.abs().max(sr.abs())) {
+                continue;
+            }
+            let jump = |x: f64, h: f64| {
+                let (l, c, r) = (f.y(x - h), f.y(x), f.y(x + h));
+                ((r - c) / h) - ((c - l) / h)
+            };
+            // the x where the slope jumps: where the slope is halfway between the two sides
+            let half = (sl + sr) / 2.0;
+            let up = sr > sl;
+            let (mut lo, mut hi) = (xs[i - 1], xs[i + 1]);
+            for _ in 0..80 {
+                let x = (lo + hi) / 2.0;
+                let h = 1e-9 * (1.0 + x.abs());
+                let d = (f.y(x + h) - f.y(x - h)) / (2.0 * h);
+                if (d < half) == up {
+                    lo = x;
+                } else {
+                    hi = x;
+                }
+            }
+            let x = nice_x_within((lo + hi) / 2.0, 1e-6, |r| {
+                let h = 1e-6 * (1.0 + r.abs());
+                jump(r, h).abs() > 1e-3
+            });
+            let (j6, j5) = (jump(x, 1e-6 * (1.0 + x.abs())), jump(x, 1e-5 * (1.0 + x.abs())));
+            if !(j6.abs() > 1e-3 * (1.0 + sl.abs().max(sr.abs())) && j6.abs() > 0.5 * j5.abs()) || !f.y(x).is_finite() || near_asymptote(x, &out) {
+                continue;
+            }
+            if !out.iter().any(|l| l.kind == Kind::Corner && (l.x - x).abs() < step) {
+                out.push(Landmark { kind: Kind::Corner, x, y: tidy(f.y(x)), words: None });
+            }
+        }
+        // inflection points: the bend changes sign. A straight piece's bend is rounding noise,
+        // so only samples whose bend is clearly not zero count.
+        let bend: Vec<f64> = xs.iter().map(|&x| second(f, x)).collect();
+        let tiny = 1e-6 * scale / ((x1 - x0) * (x1 - x0)).max(1e-12);
+        let clear: Vec<usize> = (0..=N).filter(|&i| bend[i].is_finite() && bend[i].abs() >= tiny).collect();
+        for w in clear.windows(2) {
+            let (i, j) = (w[0], w[1]);
+            if j - i > 3 || bend[i].signum() == bend[j].signum() || !(i..j).all(|k| joined(k)) || asymptote_in(xs[i], xs[j], &out) {
+                continue;
+            }
+            let (mut a, mut b) = (xs[i], xs[j]);
+            for _ in 0..60 {
+                let m = (a + b) / 2.0;
+                if second(f, m).signum() == bend[i].signum() {
+                    a = m;
+                } else {
+                    b = m;
+                }
+            }
+            let x = nice_x_within((a + b) / 2.0, 1e-6, |r| second(f, r).abs() < 1e-4 * (1.0 + tiny));
+            if near_asymptote(x, &out) {
+                continue;
+            }
+            out.push(Landmark { kind: Kind::Inflection, x, y: tidy(f.y(x)), words: None });
+        }
+    }
+    // the y-axis
+    if x0 <= 0.0 && 0.0 <= x1 {
+        let y = f.y(0.0);
+        if y.is_finite() {
+            out.push(Landmark { kind: Kind::YAxis, x: 0.0, y: tidy(y), words: None });
+        }
+    }
+    out.sort_by(|a, b| a.x.partial_cmp(&b.x).unwrap());
+    out
+}
+
+fn second(f: &Function, x: f64) -> f64 {
+    let h = 1e-3 * (1.0 + x.abs());
+    let (a, m, b) = (f.y(x - h), f.y(x), f.y(x + h));
+    (a - 2.0 * m + b) / (h * h)
+}
+
+/// The x in [a, b] where g is smallest (golden-section search).
+fn golden(g: impl Fn(f64) -> f64, mut a: f64, mut b: f64) -> f64 {
+    let r = (5f64.sqrt() - 1.0) / 2.0;
+    let mut c = b - r * (b - a);
+    let mut d = a + r * (b - a);
+    for _ in 0..100 {
+        if g(c) < g(d) {
+            b = d;
+        } else {
+            a = c;
+        }
+        c = b - r * (b - a);
+        d = a + r * (b - a);
+    }
+    (a + b) / 2.0
+}
+
+/// Horizontal asymptotes: (direction -1/0/+1, height).
+pub fn horizontal_asymptotes(f: &Function, x0: f64, x1: f64) -> Vec<(i8, f64)> {
+    let mut out = Vec::new();
+    for dir in [-1.0, 1.0] {
+        let mut ys = Vec::new();
+        for v in [20.0, 50.0, 100.0, 300.0, 700.0, 1e3, 1e4, 1e6, 1e8, 1e10, 1e12] {
+            let y = f.y(dir * v);
+            if !y.is_finite() {
+                break;
+            }
+            ys.push(y);
+        }
+        if ys.len() < 5 {
+            continue;
+        }
+        let l = *ys.last().unwrap();
+        let off: Vec<f64> = ys.iter().map(|y| (y - l).abs()).collect();
+        let n = ys.len();
+        if !(off[n - 2] < 1e-4 * (1.0 + l.abs()) && off[n - 3] <= off[n - 4] + 1e-12 && off[n - 2] <= off[n - 3] + 1e-12) {
+            continue;
+        }
+        let inside: Vec<f64> = [0.0, 0.1, 0.3, 0.5, 0.7, 0.9, 1.0].iter().map(|t| f.y(x0 + (x1 - x0) * t)).filter(|v| v.is_finite()).collect();
+        if !inside.is_empty() && inside.iter().all(|v| (v - l).abs() <= 1e-9 * (1.0 + l.abs())) {
+            continue;
+        }
+        out.push((dir as i8, if l.abs() < 1e-6 { 0.0 } else { to_precision(l, 6) }));
+    }
+    if out.len() == 2 && out[0].1 == out[1].1 {
+        return vec![(0, out[0].1)];
+    }
+    out
+}
+
+/// Where a row starts or ends at a number, its end is a dot: solid if that x belongs to the row,
+/// open if not. Where the next row carries on at the same height, there is no dot.
+fn piecewise_dots(f: &Function) -> Vec<EndDot> {
+    let Some(rows) = &f.rows else { return vec![] };
+    let limit = |r: Option<&Row>, b: f64| -> Option<f64> {
+        let r = r?;
+        let v = r.f.y(b);
+        if v.is_finite() {
+            return Some(if v.abs() < 1e-12 { 0.0 } else { v });
+        }
+        match (r.f.side_limit(b, -1.0), r.f.side_limit(b, 1.0)) {
+            (Some(a), Some(c)) if (a - c).abs() < 1e-4 * (1.0 + a.abs()) => Some(a),
+            _ => None,
+        }
+    };
+    let mut ends: Vec<f64> = Vec::new();
+    for p in rows.iter().filter(|p| !p.range.otherwise) {
+        for v in [p.range.lo, p.range.hi].into_iter().chain(p.range.not.iter().copied()) {
+            if v.is_finite() && !ends.contains(&v) {
+                ends.push(v);
+            }
+        }
+    }
+    ends.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    let mut dots: Vec<EndDot> = Vec::new();
+    for &b in &ends {
+        let eps = 1e-7 * (1.0 + b.abs());
+        let at = row_at(rows, b).and_then(|r| {
+            let v = r.f.y(b);
+            v.is_finite().then_some(if v.abs() < 1e-12 { 0.0 } else { v })
+        });
+        let heights: Vec<f64> = [row_at(rows, b - eps), row_at(rows, b + eps)].into_iter().filter_map(|r| limit(r, b)).collect();
+        let continuous = at.is_some_and(|a| heights.iter().all(|y| (y - a).abs() < 1e-4 * (1.0 + y.abs())));
+        if continuous && heights.len() == 2 {
+            continue; // a smooth join, no dot
+        }
+        if let Some(a) = at {
+            dots.push(EndDot { open: false, x: b, y: a, label: format!("solid dot at {}, {}", say(b), say(a)) });
+        }
+        let mut seen: Vec<f64> = Vec::new();
+        for h in heights {
+            let y = precision8(h);
+            if seen.contains(&y) {
+                continue;
+            }
+            seen.push(y);
+            if at.is_some_and(|a| (y - a).abs() < 1e-4 * (1.0 + y.abs())) {
+                continue;
+            }
+            dots.push(EndDot { open: true, x: b, y, label: format!("open dot at {}, {}", say(b), say(y)) });
+        }
+    }
+    // Name what happens at each x: a jump when the two sides go to different heights; a hole
+    // when both sides go to the same height but the value there is missing or elsewhere.
+    let xs: Vec<f64> = {
+        let mut v: Vec<f64> = Vec::new();
+        for d in &dots {
+            if !v.contains(&d.x) {
+                v.push(d.x);
+            }
+        }
+        v
+    };
+    for b in xs {
+        let eps = 1e-7 * (1.0 + b.abs());
+        let sides: Vec<f64> = [row_at(rows, b - eps), row_at(rows, b + eps)].into_iter().filter_map(|r| limit(r, b)).collect();
+        let jump = sides.len() == 2 && (sides[0] - sides[1]).abs() >= 1e-4 * (1.0 + sides[0].abs());
+        for d in dots.iter_mut().filter(|d| d.x == b) {
+            if jump {
+                d.label = format!("jump at x = {}: {}", say(b), d.label);
+            } else if sides.len() == 2 && d.open {
+                d.label = format!("hole at {}, {}: both sides go to {}", say(b), say(d.y), say(d.y));
+            } else if sides.len() == 2 {
+                d.label = format!("the value at x = {} is {}, away from the curve", say(b), say(d.y));
+            }
+        }
+    }
+    dots
+}
+fn precision8(v: f64) -> f64 {
+    if v == 0.0 || !v.is_finite() {
+        return v;
+    }
+    let mag = v.abs().log10().floor() as i32;
+    let k = 10f64.powi(7 - mag);
+    (v * k).round() / k
+}
+
+/// A drawing's points of interest and its dots, with the words 0.8.2.2 says for them.
+fn drawn_landmarks(s: &crate::draw::Shape, x0: f64, x1: f64) -> Vec<Landmark> {
+    let mut out = Vec::new();
+    for m in s.landmarks() {
+        let (kind, words) = match m.kind {
+            "x-axis" | "origin" => (if m.touches { Kind::Touches } else { Kind::Crosses }, None),
+            "y-axis" => (Kind::YAxis, None),
+            "maximum" => (Kind::Peak, None),
+            "minimum" => (Kind::Valley, None),
+            "corner" => (Kind::Corner, Some(format!("sharp corner at {}, {}", say(m.x), say(m.y)))),
+            _ => (
+                Kind::End,
+                Some(format!("{} at {}, {}{}", if m.start { "starts" } else { "ends" }, say(m.x), say(m.y), if m.included { "" } else { ", not including that point" })),
+            ),
+        };
+        out.push(Landmark { kind, x: m.x, y: m.y, words });
+        if m.kind == "origin" {
+            out.push(Landmark { kind: Kind::YAxis, x: 0.0, y: 0.0, words: None });
+        }
+    }
+    for d in s.dots() {
+        let (kind, words) = if d.jump {
+            (Kind::Jump, format!("jump at x = {}: {} at {}, {}", say(d.x), d.kind(), say(d.x), say(d.y)))
+        } else if d.hole {
+            (Kind::Hole, format!("hole at {}, {}", say(d.x), say(d.y)))
+        } else if d.away {
+            (Kind::Dot, format!("the value at x = {} is {}, away from the curve", say(d.x), say(d.y)))
+        } else {
+            (Kind::Dot, format!("{} at {}, {}", d.kind(), say(d.x), say(d.y)))
+        };
+        out.push(Landmark { kind, x: d.x, y: d.y, words: Some(words) });
+    }
+    out.retain(|l| l.x >= x0 - 1e-9 && l.x <= x1 + 1e-9);
+    out.sort_by(|a, b| a.x.partial_cmp(&b.x).unwrap());
+    out
+}
+
+/// The words for one function, as graph lines and I (describe) say them.
+pub fn describe(f: &Function, x0: f64, x1: f64) -> Vec<String> {
+    describe_hiding(f, x0, x1, &[])
+}
+
+/// What a teacher can keep back from students (graphs.js HIDEABLE): (key, words, kinds).
+pub const HIDEABLE: [(&str, &str); 6] = [
+    ("zeros", "where it crosses the x-axis (zeros)"),
+    ("yIntercept", "where it crosses the y-axis"),
+    ("extrema", "peaks and valleys"),
+    ("holes", "holes, jumps and dots"),
+    ("asymptotes", "asymptotes"),
+    ("corners", "sharp corners, cusps and where the curve ends"),
+];
+fn hidden_kinds(hide: &[String]) -> Vec<Kind> {
+    let mut out = Vec::new();
+    for h in hide {
+        match h.as_str() {
+            "zeros" => out.extend([Kind::Crosses, Kind::Touches]),
+            "yIntercept" => out.push(Kind::YAxis),
+            "extrema" => out.extend([Kind::Peak, Kind::Valley]),
+            "holes" => out.push(Kind::Hole),
+            "asymptotes" => out.push(Kind::Asymptote),
+            _ => {}
+        }
+    }
+    out
+}
+
+/// The description with some kinds of points left out (a student copy).
+pub fn describe_hiding(f: &Function, x0: f64, x1: f64, hide: &[String]) -> Vec<String> {
+    if let Some(s) = &f.shape {
+        return crate::draw::describe_drawn(s);
+    }
+    if let Some(s) = &f.sampled {
+        return s.marks.iter().filter_map(|l| l.words.clone()).collect();
+    }
+    let hidden = hidden_kinds(hide);
+    let marks: Vec<Landmark> = landmarks(f, x0, x1).into_iter().filter(|l| !hidden.contains(&l.kind)).collect();
+    let mut parts = Vec::new();
+    if !(0..=400).any(|i| f.y(x0 + (x1 - x0) * i as f64 / 400.0).is_finite()) {
+        return vec![format!("is not defined anywhere from x = {} to {}", say(x0), say(x1))];
+    }
+    let crossing: Vec<String> = marks.iter().filter(|l| l.kind == Kind::Crosses).map(|l| say(l.x)).collect();
+    let touching: Vec<String> = marks.iter().filter(|l| l.kind == Kind::Touches).map(|l| say(l.x)).collect();
+    if !crossing.is_empty() {
+        parts.push(format!("crosses the x-axis at x = {}", crossing.join(", ")));
+    }
+    if !touching.is_empty() {
+        parts.push(format!("touches the x-axis at x = {}", touching.join(", ")));
+    }
+    if let Some(l) = marks.iter().find(|l| l.kind == Kind::YAxis) {
+        parts.push(format!("crosses the y-axis at y = {}", say(l.y)));
+    }
+    for l in marks.iter().filter(|l| l.kind == Kind::Peak) {
+        parts.push(format!("peak at {}, {}", say(l.x), say(l.y)));
+    }
+    for l in marks.iter().filter(|l| l.kind == Kind::Valley) {
+        parts.push(format!("valley at {}, {}", say(l.x), say(l.y)));
+    }
+    // (a piece's dots, which carry their own words, are said at the end)
+    for l in marks.iter().filter(|l| l.kind == Kind::Hole && l.words.is_none()) {
+        parts.push(format!("hole at {}, {}", say(l.x), say(l.y)));
+    }
+    for l in marks.iter().filter(|l| l.kind == Kind::Asymptote) {
+        parts.push(format!("vertical asymptote at x = {}", say(l.x)));
+    }
+    for (dir, y) in if hide.iter().any(|h| h == "asymptotes" || h == "beyond") { vec![] } else { horizontal_asymptotes(f, x0, x1) } {
+        let side = match dir {
+            0 => " on both sides",
+            -1 => " as x goes to minus infinity",
+            _ => " as x goes to infinity",
+        };
+        parts.push(format!("horizontal asymptote y = {}{side}", say(y)));
+    }
+    for l in marks.iter().filter(|l| l.kind == Kind::Corner) {
+        parts.push(l.words.clone().unwrap_or_else(|| format!("sharp corner at {}, {}", say(l.x), say(l.y))));
+    }
+    for l in marks.iter().filter(|l| l.kind == Kind::End) {
+        parts.push(l.words.clone().unwrap_or_else(|| format!("end at {}, {}", say(l.x), say(l.y))));
+    }
+    if !hide.iter().any(|h| h == "holes") {
+        parts.extend(f.dots.iter().map(|d| d.label.clone()));
+    }
+    parts
+}
+
+/// The points of interest of a function in pieces: each piece's own, found only where that
+/// piece is the one in use (never across a jump); then what happens where pieces meet or stop:
+/// a peak or valley, a zero, a sharp corner, where the curve starts or ends; then its dots.
+fn piecewise_landmarks(f: &Function, x0: f64, x1: f64) -> Vec<Landmark> {
+    let rows = f.rows.as_ref().unwrap();
+    let mut cuts: Vec<f64> = Vec::new();
+    for p in rows.iter().filter(|p| !p.range.otherwise) {
+        for v in [p.range.lo, p.range.hi].into_iter().chain(p.range.not.iter().copied()) {
+            if v.is_finite() && v > x0 - 1e-9 && v < x1 + 1e-9 && !cuts.iter().any(|c| near(*c, v)) {
+                cuts.push(v);
+            }
+        }
+    }
+    cuts.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    let mut bounds = vec![x0];
+    bounds.extend(cuts.iter().copied().filter(|&c| c > x0 + 1e-9 && c < x1 - 1e-9));
+    bounds.push(x1);
+    let mut out = Vec::new();
+    for w in bounds.windows(2) {
+        let (a, b) = (w[0], w[1]);
+        if b - a < 1e-9 {
+            continue;
+        }
+        let Some(row) = row_at(rows, (a + b) / 2.0) else { continue };
+        let pad = (b - a) * 1e-6;
+        let edge = (b - a) * 1e-3;
+        for l in landmarks(&row.f, a + pad, b - pad) {
+            let inside = (a == x0 || l.x > a + edge) && (b == x1 || l.x < b - edge);
+            if l.kind != Kind::YAxis && inside {
+                out.push(l);
+            }
+        }
+    }
+    let has_dot = |b: f64| f.dots.iter().any(|d| near(d.x, b));
+    for &b in &cuts {
+        let h = 1e-4 * (1.0 + b.abs());
+        let eps = 1e-7 * (1.0 + b.abs());
+        let v = f.y(b);
+        let (l, r) = (f.y(b - h), f.y(b + h));
+        let left_row = row_at(rows, b - eps).is_some();
+        let right_row = row_at(rows, b + eps).is_some();
+        // 0.8.2.2 looks for ends from minus B to B, B the larger end of the window: an end there
+        // is where its search stops, so it is not said.
+        let edge = b.abs() >= x0.abs().max(x1.abs()) - 1e-9;
+        if v.is_finite() {
+            if l.is_finite() && r.is_finite() && v > l && v > r {
+                out.push(Landmark { kind: Kind::Peak, x: b, y: v, words: None });
+            }
+            if l.is_finite() && r.is_finite() && v < l && v < r {
+                out.push(Landmark { kind: Kind::Valley, x: b, y: v, words: None });
+            }
+            if v == 0.0 {
+                let touches = l.is_finite() && r.is_finite() && l != 0.0 && l.signum() == r.signum();
+                out.push(Landmark { kind: if touches { Kind::Touches } else { Kind::Crosses }, x: b, y: 0.0, words: None });
+            }
+            if !has_dot(b) && l.is_finite() && r.is_finite() {
+                let (sl, sr) = ((v - l) / h, (r - v) / h);
+                if (sl - sr).abs() > 1e-3 * (1.0 + sl.abs()) {
+                    out.push(Landmark { kind: Kind::Corner, x: b, y: v, words: Some(format!("sharp corner at {}, {}", say(b), say(v))) });
+                }
+            }
+        }
+        // Where the curve starts or ends (an open end: the point is not on it).
+        let tidy0 = |y: f64| if y.abs() < 1e-9 { 0.0 } else { y };
+        let end = |dir: f64| -> Option<(f64, bool)> {
+            if v.is_finite() {
+                return Some((tidy0(v), true));
+            }
+            row_at(rows, b + dir * eps).and_then(|r| r.f.side_limit(b, dir)).map(|y| (tidy0(y), false))
+        };
+        // The curve runs off beside the end (ln x at 0): a vertical asymptote, not an end.
+        if !v.is_finite() {
+            for dir in [-1.0, 1.0] {
+                let Some(row) = row_at(rows, b + dir * eps) else { continue };
+                let (near_v, far_v) = (row.f.y(b + dir * 1e-9 * (1.0 + b.abs())), row.f.y(b + dir * 1e-3 * (1.0 + b.abs())));
+                if row.f.side_limit(b, dir).is_none() && near_v.is_finite() && far_v.is_finite() && near_v.abs() > far_v.abs() + 1.0 {
+                    if !out.iter().any(|l: &Landmark| l.kind == Kind::Asymptote && near(l.x, b)) {
+                        out.push(Landmark { kind: Kind::Asymptote, x: b, y: f64::NAN, words: None });
+                    }
+                }
+            }
+        }
+        if edge {
+            continue;
+        }
+        if !left_row && right_row && let Some((y, inc)) = end(1.0) {
+            let w = format!("the curve starts at {}, {}{}", say(b), say(y), if inc { "" } else { ", not including that point" });
+            out.push(Landmark { kind: Kind::End, x: b, y, words: Some(w) });
+        }
+        if left_row && !right_row && let Some((y, inc)) = end(-1.0) {
+            let w = format!("the curve ends at {}, {}{}", say(b), say(y), if inc { "" } else { ", not including that point" });
+            out.push(Landmark { kind: Kind::End, x: b, y, words: Some(w) });
+        }
+    }
+    if x0 <= 0.0 && x1 >= 0.0 {
+        let y = f.y(0.0);
+        if y.is_finite() {
+            out.push(Landmark { kind: Kind::YAxis, x: 0.0, y: if y.abs() < 1e-12 { 0.0 } else { y }, words: None });
+        }
+    }
+    for d in f.dots.iter().filter(|d| d.x >= x0 - 1e-9 && d.x <= x1 + 1e-9) {
+        out.push(Landmark { kind: if d.open { Kind::Hole } else { Kind::Dot }, x: d.x, y: d.y, words: Some(d.label.clone()) });
+    }
+    out.sort_by(|a, b| a.x.partial_cmp(&b.x).unwrap());
+    out
+}
+
+/// The window's heights: fitted to the curves (tails near asymptotes left out), as graphs.js.
+pub fn fit_y_range(functions: &[Function], x0: f64, x1: f64) -> [f64; 2] {
+    let mut ys = Vec::new();
+    for f in functions {
+        for i in 0..=400 {
+            let y = f.y(x0 + (x1 - x0) * i as f64 / 400.0);
+            if y.is_finite() {
+                ys.push(y);
+            }
+        }
+    }
+    if ys.is_empty() {
+        return [-5.0, 5.0];
+    }
+    ys.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    let pick = |q: f64| ys[((q * (ys.len() - 1) as f64).round() as usize).min(ys.len() - 1)];
+    let (mut lo, mut hi) = (pick(0.03).min(0.0), pick(0.97).max(0.0));
+    let mut keys = vec![0.0];
+    for f in functions {
+        for l in landmarks(f, x0, x1) {
+            if l.y.is_finite() && l.kind != Kind::Inflection {
+                keys.push(l.y);
+            }
+        }
+    }
+    let kmin = keys.iter().cloned().fold(f64::INFINITY, f64::min);
+    let kmax = keys.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
+    let span = kmax - kmin;
+    if keys.len() > 2 && span > 1e-9 && hi - lo > 25.0 * span.max(1.0) {
+        let room = span.max(1.0) * 1.5;
+        let (zlo, zhi) = (lo.max(kmin - room), hi.min(kmax + room));
+        if ys.iter().filter(|&&y| y >= zlo && y <= zhi).count() as f64 >= 0.4 * ys.len() as f64 {
+            lo = zlo;
+            hi = zhi;
+        }
+    }
+    if hi - lo < 1e-9 {
+        lo -= 1.0;
+        hi += 1.0;
+    }
+    let pad = (hi - lo) * 0.1;
+    [nice(lo - pad, false), nice(hi + pad, true)]
+}
+
+/// The functions a graph record holds (with derivatives when asked for).
+pub fn functions_of(record: &GraphRecord) -> Vec<Function> {
+    base_of(record).0
+}
+
+/// The functions a graph record holds, each with its key: drawn functions first ("drawn:0", its
+/// derivatives "d1:drawn:0"), then equations ("eq:0", "d1:eq:0"), as graph-mode.js has them.
+pub fn base_of(record: &GraphRecord) -> (Vec<Function>, Vec<String>) {
+    let mut out = Vec::new();
+    let mut keys = Vec::new();
+    // Curves known by their points come first (graph-mode.js: read, then made). Vertical lines
+    // are not functions of x (a dashed one may be an asymptote); curves of one colour (and one
+    // name) side by side along x are the pieces of one function (groupCurves).
+    let all: Vec<serde_json::Value> = record.rest.get("curves").and_then(|c| c.as_array()).cloned().unwrap_or_default();
+    let all: Vec<serde_json::Value> = all.into_iter().filter(|c| c.get("samples").or_else(|| c.get("corners")).is_some()).collect();
+    let (verticals, curves): (Vec<&serde_json::Value>, Vec<&serde_json::Value>) = all.iter().partition(|c| is_vertical(c));
+    let dashed: Vec<f64> = verticals.iter().filter(|c| c["dashed"].as_bool() == Some(true)).filter_map(|c| c["corners"][0][0].as_f64()).collect();
+    let dots: Vec<serde_json::Value> = record.points.iter().filter(|p| p.get("function").is_none_or(|v| v.is_null())).cloned().collect();
+    let slack = 0.02 * (record.span.x[1] - record.span.x[0]);
+    let points_of = |c: &serde_json::Value| -> Vec<(f64, f64)> {
+        c.get("corners").or_else(|| c.get("samples")).and_then(|v| v.as_array()).into_iter().flatten().filter_map(|p| Some((p.get(0)?.as_f64()?, p.get(1)?.as_f64()?))).collect()
+    };
+    // (curves, x ranges, colour, dashed, label)
+    type Group<'a> = (Vec<&'a serde_json::Value>, Vec<(f64, f64)>, String, bool, Option<String>);
+    let mut groups: Vec<Group> = Vec::new();
+    for c in &curves {
+        let pts = points_of(c);
+        if pts.is_empty() {
+            continue;
+        }
+        let range = pts.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), p| (a.min(p.0), b.max(p.0)));
+        let colour = c["color"].as_str().unwrap_or("").to_string();
+        let dashed_c = c["dashed"].as_bool().unwrap_or(false);
+        let label = c["label"].as_str().filter(|l| !l.is_empty()).map(String::from);
+        let found = groups.iter_mut().find(|g| {
+            g.2 == colour
+                && g.3 == dashed_c
+                && !colour.is_empty()
+                && (label.is_none() || g.4.is_none() || label == g.4)
+                && g.1.iter().all(|r| range.0 >= r.1 - slack || range.1 <= r.0 + slack)
+        });
+        match found {
+            Some(g) => {
+                g.0.push(c);
+                g.1.push(range);
+                if g.4.is_none() {
+                    g.4 = label;
+                }
+            }
+            None => groups.push((vec![c], vec![range], colour, dashed_c, label)),
+        }
+    }
+    let n = groups.len();
+    let reach = |ranges: &[(f64, f64)], x: f64| ranges.iter().any(|r| x >= r.0 - slack && x <= r.1 + slack);
+    for (i, (members, ranges, _, _, label)) in groups.iter().enumerate() {
+        let label = label.clone().unwrap_or_else(|| if n > 1 { format!("function {}", i + 1) } else { "the function".into() });
+        // its dots: those within its reach along x (a dot no function reaches goes to all)
+        let own: Vec<serde_json::Value> = dots
+            .iter()
+            .filter(|d| {
+                let x = d["coordinate"][0].as_f64().unwrap_or(f64::NAN);
+                reach(ranges, x) || !groups.iter().any(|g| reach(&g.1, x))
+            })
+            .cloned()
+            .collect();
+        // a dashed vertical line it runs off beside
+        let asym: Vec<f64> = dashed.iter().copied().filter(|&a| ranges.iter().any(|r| (r.0 - a).abs() <= slack || (r.1 - a).abs() <= slack)).collect();
+        out.push(Function::sampled(&label, crate::sampled::Sampled::group(members, &own, &asym)));
+        keys.push(format!("curve:{i}"));
+    }
+    for (i, d) in drawings_of(record).iter().enumerate() {
+        if d.pieces.is_empty() {
+            continue;
+        }
+        let f = Function::drawn(&format!("{}(x), drawn", d.name), crate::draw::Shape::drawn(&crate::draw::Drawing { pieces: d.pieces.clone() }));
+        out.push(f.clone());
+        keys.push(format!("drawn:{i}"));
+        for k in 1..=d.derivative.unwrap_or(0).min(2) {
+            out.push(f.derivative(k));
+            keys.push(format!("d{k}:drawn:{i}"));
+        }
+    }
+    for (i, fr) in record.functions.iter().enumerate() {
+        if let Ok(f) = Function::from_latex(&fr.latex) {
+            out.push(f.clone());
+            keys.push(format!("eq:{i}"));
+            for k in 1..=fr.derivative.unwrap_or(0).min(2) {
+                out.push(f.derivative(k));
+                keys.push(format!("d{k}:eq:{i}"));
+            }
+        }
+    }
+    (out, keys)
+}
+
+/// A straight line drawn up and down (two corners at one x): not a function of x.
+pub fn is_vertical(c: &serde_json::Value) -> bool {
+    c["kind"].as_str() != Some("curve")
+        && c["corners"].as_array().is_some_and(|k| k.len() == 2 && k[0][0].as_f64().is_some() && k[0][0].as_f64() == k[1][0].as_f64())
+}
+
+/// A graph's drawn functions: { name, pieces, derivative? }. (The first version kept one, as
+/// graph.drawing.)
+pub fn drawings_of(record: &GraphRecord) -> Vec<crate::draw::Named> {
+    if let Some(v) = record.rest.get("drawings") {
+        return serde_json::from_value(v.clone()).unwrap_or_default();
+    }
+    match record.rest.get("drawing").and_then(|d| d.get("pieces")) {
+        Some(p) => vec![crate::draw::Named { name: "f".into(), pieces: serde_json::from_value(p.clone()).unwrap_or_default(), derivative: None }],
+        None => vec![],
+    }
+}
+
+/// A new graph of equations, with its description (the text the graph line shows).
+pub fn make_graph(latex: &[String], derivatives: u8) -> Result<GraphRecord, String> {
+    make_graph_in(latex, derivatives, None, None)
+}
+
+/// The same, shown for x and y as given (None: x from minus 5 to 5, y fitted to the curves).
+pub fn make_graph_in(latex: &[String], derivatives: u8, x: Option<[f64; 2]>, y: Option<[f64; 2]>) -> Result<GraphRecord, String> {
+    let mut fs = Vec::new();
+    let mut records = Vec::new();
+    for l in latex {
+        let f = Function::from_latex(l)?;
+        records.push(FunctionRecord { latex: l.clone(), derivative: (derivatives > 0).then_some(derivatives), rest: Default::default() });
+        fs.push(f.clone());
+        for k in 1..=derivatives.min(2) {
+            fs.push(f.derivative(k));
+        }
+    }
+    let x = x.unwrap_or([-5.0, 5.0]);
+    let y = y.unwrap_or_else(|| fit_y_range(&fs, x[0], x[1]));
+    // which function's end each dot is
+    let points: Vec<serde_json::Value> = latex
+        .iter()
+        .enumerate()
+        .filter_map(|(i, l)| Function::from_latex(l).ok().map(|f| (i, f)))
+        .flat_map(|(i, f)| {
+            f.dots
+                .iter()
+                .map(|d| serde_json::json!({"kind": if d.open { "open dot" } else { "solid dot" }, "coordinate": [d.x, d.y], "label": d.label, "function": i}))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    let mut record = GraphRecord { summary: String::new(), span: Span { x, y }, functions: records, points, rest: Default::default() };
+    record.summary = summary(&fs, &record.span);
+    Ok(record)
+}
+
+pub fn summary(fs: &[Function], span: &Span) -> String {
+    let pieces: Vec<String> = fs
+        .iter()
+        .map(|f| {
+            let words = describe(f, span.x[0], span.x[1]);
+            let name = if f.notes.is_empty() { f.label.clone() } else { format!("{} ({})", f.label, f.notes.join("; ")) };
+            if words.is_empty() { name } else { format!("{name}: {}", words.join("; ")) }
+        })
+        .collect();
+    format!(
+        "{}. Shown for x from {} to {} and y from {} to {}.",
+        pieces.join(". "),
+        say(span.x[0]),
+        say(span.x[1]),
+        say(span.y[0]),
+        say(span.y[1])
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn f(l: &str) -> Function {
+        Function::from_latex(l).unwrap()
+    }
+    #[test]
+    fn a_letter_on_both_sides_is_not_a_function() {
+        // the owner's first look: x = ln(x) was graphed as y = ln(x)
+        for l in ["x = \\ln(x)", "x = x^{2} - 2", "y = 2y + 1", "t = \\sin(t)"] {
+            let e = Function::from_latex(l).err().unwrap_or_else(|| panic!("{l} was graphed"));
+            assert!(e.contains("is on both sides of the ="), "{l}: {e}");
+        }
+        // other letters still graph: A = 1200 - 4y^2 goes across in y, x = 1/y as before
+        assert_eq!(f("A = 1200 - 4y^{2}").var, "y");
+        assert_eq!(f("x = \\frac{1}{y}").var, "y");
+        assert_eq!(f("y = \\ln(x)").var, "x");
+    }
+
+    fn close(a: f64, b: f64) -> bool {
+        (a - b).abs() < 1e-6
+    }
+
+    #[test]
+    fn values_worked_by_hand() {
+        assert!(close(f("y = x^{2} - 4").y(3.0), 5.0)); // 9 - 4
+        assert!(close(f("f(x) = \\frac{1}{x}").y(4.0), 0.25));
+        assert!(f("y = \\frac{1}{x}").y(0.0).is_nan());
+        assert!(close(f("y = \\sqrt{x + 1}").y(3.0), 2.0));
+        assert!(close(f("y = x\\ln(x^{2} + 1)").y(1.0), 2f64.ln())); // 1 * ln 2 = 0.693147
+        assert!(close(f("y = \\sin(\\pi x)").y(0.5), 1.0));
+        assert!(close(f("y = e^{x}").y(1.0), std::f64::consts::E));
+        assert!(close(f("y = x^{\\frac{1}{3}}").y(-8.0), -2.0)); // odd root of a negative
+        assert!(close(f("y = |x - 3|").y(1.0), 2.0));
+        assert!(close(f("y = 2x^{3} - 3x").slope(1.0), 3.0)); // 6x^2 - 3 at 1
+        assert!(close(f("y = x^{3}").derivative(2).y(2.0), 12.0)); // 6x at 2, to 1e-6? second differences
+    }
+
+    #[test]
+    fn points_of_interest_worked_by_hand() {
+        // x^2 - 4: zeros at -2 and 2, valley (0, -4), y-axis at -4
+        let m = landmarks(&f("y = x^{2} - 4"), -5.0, 5.0);
+        let z: Vec<f64> = m.iter().filter(|l| l.kind == Kind::Crosses).map(|l| l.x).collect();
+        assert_eq!(z, vec![-2.0, 2.0]);
+        assert!(m.iter().any(|l| l.kind == Kind::Valley && l.x == 0.0 && l.y == -4.0));
+        // (x - 1)^2 touches at 1
+        let m = landmarks(&f("y = (x - 1)^{2}"), -5.0, 5.0);
+        assert!(m.iter().any(|l| l.kind == Kind::Touches && l.x == 1.0), "{m:?}");
+        // x^3 - 3x: peak (-1, 2), valley (1, -2), inflection at 0
+        let m = landmarks(&f("y = x^{3} - 3x"), -5.0, 5.0);
+        assert!(m.iter().any(|l| l.kind == Kind::Peak && l.x == -1.0 && l.y == 2.0), "{m:?}");
+        assert!(m.iter().any(|l| l.kind == Kind::Valley && l.x == 1.0 && l.y == -2.0));
+        assert!(m.iter().any(|l| l.kind == Kind::Inflection && l.x == 0.0));
+        // 1/(x - 1): vertical asymptote at 1, horizontal y = 0
+        let g = f("y = \\frac{1}{x - 1}");
+        assert!(landmarks(&g, -5.0, 5.0).iter().any(|l| l.kind == Kind::Asymptote && l.x == 1.0));
+        assert_eq!(horizontal_asymptotes(&g, -5.0, 5.0), vec![(0, 0.0)]);
+        // (x^2 - 4)/(x - 2): a hole at (2, 4)
+        let m = landmarks(&f("y = \\frac{x^{2} - 4}{x - 2}"), -5.0, 5.0);
+        assert!(m.iter().any(|l| l.kind == Kind::Hole && l.x == 2.0 && l.y == 4.0), "{m:?}");
+        assert!(!m.iter().any(|l| l.kind == Kind::Asymptote));
+    }
+
+    #[test]
+    fn descriptions_in_the_old_words() {
+        // From the owner's notebook (0.8.2.2 wrote these): y = ln(x^2 + 1)
+        let g = make_graph(&["y = \\ln(x^{2} + 1)".into()], 0).unwrap();
+        assert_eq!(g.span.y, [-0.35, 4.0]);
+        assert_eq!(
+            g.summary,
+            "y = ln(x^2 + 1): touches the x-axis at x = 0; crosses the y-axis at y = 0; valley at 0, 0. Shown for x from minus 5 to 5 and y from minus 0.35 to 4."
+        );
+        let p = make_graph(&["y = x^{2} - 4".into()], 0).unwrap();
+        assert!(p.summary.starts_with("y = x^2 - 4: crosses the x-axis at x = minus 2, 2; crosses the y-axis at y = minus 4; valley at 0, minus 4."), "{}", p.summary);
+    }
+
+    #[test]
+    fn numbers_said_as_before() {
+        assert_eq!(say(-5.0), "minus 5");
+        assert_eq!(say(0.333333), "0.33");
+        assert_eq!(say(0.004), "0.004");
+        assert_eq!(say_half(2.47), "2.5");
+        assert_eq!(say_half(2.31), "2.3");
+    }
+
+    #[test]
+    fn saved_graph_reads_back() {
+        let j = r#"{"summary":"s","span":{"x":[-5,5],"y":[-0.35,4]},"functions":[{"latex":"y = \\ln(x^{2} + 1)"}],"points":[],"drawing":{"a":1}}"#;
+        let g: GraphRecord = serde_json::from_str(j).unwrap();
+        assert!(g.rest.contains_key("drawing"));
+        assert_eq!(functions_of(&g).len(), 1);
+    }
+
+    #[test]
+    fn a_function_on_its_interval() {
+        // y = sin x on [0, 2pi): no points outside, its values inside
+        let f = Function::from_latex("y = \\sin x, \\quad x \\in [0, 2\\pi)").unwrap();
+        assert!(f.y(-0.1).is_nan() && f.y(7.0).is_nan());
+        assert!(close(f.y(std::f64::consts::FRAC_PI_2), 1.0));
+        assert!(f.y(0.0) == 0.0, "[ includes 0");
+        assert!(f.y(2.0 * std::f64::consts::PI).is_nan(), ") leaves 2pi out");
+    }
+}

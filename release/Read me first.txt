@@ -1,0 +1,60 @@
+Math Notebook 0.9.0 (beta)
+==========================
+
+Math Notebook is a document editor for maths that works like Word and reads well with NVDA and
+MathCAT. You type equations as plain text, explore graphs by sound, open course PDFs and LaTeX
+files, and save Word or PDF files to hand in.
+
+0.9 is Math Notebook rewritten in Rust: one Windows program, with no Python and no Electron.
+
+Starting it
+-----------
+1. Extract all of this zip into a folder you can write to (the Desktop, a USB stick).
+2. Run MathNotebook.exe. Keep it beside the "runtime" folder: that holds the PDF reader and the
+   picture reader.
+3. Windows may say "Windows protected your PC", because the program is not code-signed. Choose
+   More info, then Run anyway.
+
+Nothing is installed.
+
+First, turn on the two reading settings
+---------------------------------------
+In this version two settings are off at first, and NVDA hears equations best with both on:
+1. Press Ctrl+comma. Settings opens on "Say equations when the cursor reaches them".
+2. Press Tab twice, to "NVDA reads equations inside the document, as in Word", and press Space.
+3. Press Tab once, to "The status line speaks its messages", and press Space.
+4. Press Escape. The settings are kept at once.
+NVDA then reads each equation inside the text in MathCAT's words, as in Word, and the program's
+short messages are spoken.
+
+First steps
+-----------
+- F1 lists every key. Help > User guide is the whole guide, with headings (H goes from one to
+  the next).
+- Type y = x^2 - 4 and press Ctrl+Shift+E: it becomes an equation. Ctrl+G opens its graph: Space
+  plays it, J and K step along it, Escape goes back.
+- Help > Sound guide and lessons teaches the graph sounds one at a time.
+
+The NVDA add-on
+---------------
+The file mathNotebook-0.3.1.nvda-addon is an optional NVDA add-on: open it to install it. It only
+makes an empty answer line say just its words, and it acts only in Math Notebook's window.
+
+Your files and settings
+-----------------------
+Settings, unsaved-work drafts and imported PDFs are kept in %LOCALAPPDATA%\MathNotebookRust,
+apart from Math Notebook 0.8.2.2's, so both versions can be used side by side. Notebooks
+(.mathnb) open in both.
+
+Portable: make a folder named "data" beside MathNotebook.exe, and everything is kept there
+instead, so the folder can go with you.
+
+Not in this version
+-------------------
+- Braille (BRF) export: 0.8.2.2 still makes braille files.
+- Copying a graph as LaTeX, and checking for updates. New versions are on the releases page:
+  https://github.com/ahemyaz06/math-notebook/releases
+
+Licences
+--------
+Math Notebook is MIT licensed. The libraries it is built from are listed in licences\THIRD-PARTY.txt.

@@ -1,0 +1,5232 @@
+{
+ "parabola": {
+  "results": [
+   {
+    "ok": true,
+    "piece": 0,
+    "point": 0,
+    "how": "start"
+   },
+   {
+    "ok": true,
+    "piece": 0,
+    "point": 1,
+    "how": "extend"
+   },
+   {
+    "ok": true,
+    "piece": 0,
+    "point": 2,
+    "how": "extend"
+   }
+  ],
+  "drawing": {
+   "pieces": [
+    {
+     "points": [
+      {
+       "x": -2,
+       "y": 4
+      },
+      {
+       "x": 0,
+       "y": 0,
+       "smooth": true
+      },
+      {
+       "x": 2,
+       "y": 4
+      }
+     ]
+    }
+   ]
+  },
+  "drawn": {
+   "landmarks": [
+    {
+     "kind": "endpoint",
+     "x": -2,
+     "y": 4,
+     "included": true,
+     "side": "start"
+    },
+    {
+     "kind": "minimum",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "kind": "origin",
+     "x": 0,
+     "y": 0,
+     "touches": true
+    },
+    {
+     "kind": "endpoint",
+     "x": 2,
+     "y": 4,
+     "included": true,
+     "side": "end"
+    }
+   ],
+   "dots": [],
+   "formulas": [
+    {
+     "kind": "a parabola",
+     "text": "y = x^2",
+     "from": -2,
+     "to": 2,
+     "slope": null
+    }
+   ],
+   "words": [
+    "touches the x-axis at x = 0",
+    "crosses the y-axis at y = 0",
+    "valley at 0, 0",
+    "starts at minus 2, 4",
+    "ends at 2, 4"
+   ],
+   "limits": [
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": true,
+     "y": 4
+    },
+    {
+     "defined": true,
+     "y": 1
+    },
+    {
+     "defined": true,
+     "y": 0.25
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 0.0625
+    },
+    {
+     "defined": true,
+     "y": 0.25
+    },
+    {
+     "defined": true,
+     "y": 1
+    },
+    {
+     "defined": true,
+     "y": 2.25
+    },
+    {
+     "defined": true,
+     "y": 4
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    }
+   ],
+   "lo": -2,
+   "hi": 2,
+   "pieces": [
+    -1,
+    -1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    -1
+   ]
+  },
+  "d1": {
+   "landmarks": [
+    {
+     "kind": "endpoint",
+     "x": -2,
+     "y": -4,
+     "included": false,
+     "side": "start"
+    },
+    {
+     "kind": "origin",
+     "x": 0,
+     "y": 0,
+     "touches": false
+    },
+    {
+     "kind": "endpoint",
+     "x": 2,
+     "y": 4,
+     "included": false,
+     "side": "end"
+    }
+   ],
+   "dots": [
+    {
+     "kind": "open dot",
+     "x": -2,
+     "y": -4,
+     "jump": false,
+     "hole": false,
+     "single": false,
+     "away": false
+    },
+    {
+     "kind": "open dot",
+     "x": 2,
+     "y": 4,
+     "jump": false,
+     "hole": false,
+     "single": false,
+     "away": false
+    }
+   ],
+   "formulas": [
+    {
+     "kind": "a straight line",
+     "text": "y = 2x",
+     "from": -2,
+     "to": 2,
+     "slope": 2
+    }
+   ],
+   "words": [
+    "crosses the x-axis at x = 0",
+    "crosses the y-axis at y = 0",
+    "starts at minus 2, minus 4, not including that point",
+    "ends at 2, 4, not including that point"
+   ],
+   "limits": [
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": true,
+     "y": -2
+    },
+    {
+     "defined": true,
+     "y": -1
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 0.5
+    },
+    {
+     "defined": true,
+     "y": 1
+    },
+    {
+     "defined": true,
+     "y": 2
+    },
+    {
+     "defined": true,
+     "y": 3
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    }
+   ],
+   "lo": -2,
+   "hi": 2,
+   "pieces": [
+    -1,
+    -1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    -1
+   ]
+  },
+  "d2": {
+   "landmarks": [
+    {
+     "kind": "endpoint",
+     "x": -2,
+     "y": 2,
+     "included": false,
+     "side": "start"
+    },
+    {
+     "kind": "y-axis",
+     "x": 0,
+     "y": 2
+    },
+    {
+     "kind": "endpoint",
+     "x": 2,
+     "y": 2,
+     "included": false,
+     "side": "end"
+    }
+   ],
+   "dots": [
+    {
+     "kind": "open dot",
+     "x": -2,
+     "y": 2,
+     "jump": false,
+     "hole": false,
+     "single": false,
+     "away": false
+    },
+    {
+     "kind": "open dot",
+     "x": 2,
+     "y": 2,
+     "jump": false,
+     "hole": false,
+     "single": false,
+     "away": false
+    }
+   ],
+   "formulas": [
+    {
+     "kind": "a flat line",
+     "text": "y = 2",
+     "from": -2,
+     "to": 2,
+     "slope": 0
+    }
+   ],
+   "words": [
+    "crosses the y-axis at y = 2",
+    "starts at minus 2, 2, not including that point",
+    "ends at 2, 2, not including that point"
+   ],
+   "limits": [
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": true,
+     "y": 2
+    },
+    {
+     "defined": true,
+     "y": 2
+    },
+    {
+     "defined": true,
+     "y": 2
+    },
+    {
+     "defined": true,
+     "y": 2
+    },
+    {
+     "defined": true,
+     "y": 2
+    },
+    {
+     "defined": true,
+     "y": 2
+    },
+    {
+     "defined": true,
+     "y": 2
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    }
+   ],
+   "lo": -2,
+   "hi": 2,
+   "pieces": [
+    -1,
+    -1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    -1
+   ]
+  },
+  "slopes": [
+   [
+    {
+     "left": null,
+     "right": -4
+    },
+    {
+     "left": 0,
+     "right": 0
+    },
+    {
+     "left": 4,
+     "right": null
+    }
+   ]
+  ]
+ },
+ "zigzag": {
+  "results": [
+   {
+    "ok": true,
+    "piece": 0,
+    "point": 0,
+    "how": "start"
+   },
+   {
+    "ok": true,
+    "piece": 0,
+    "point": 1,
+    "how": "extend"
+   },
+   {
+    "ok": true,
+    "piece": 0,
+    "point": 2,
+    "how": "extend"
+   },
+   {
+    "ok": true,
+    "piece": 0,
+    "point": 3,
+    "how": "extend"
+   }
+  ],
+  "drawing": {
+   "pieces": [
+    {
+     "points": [
+      {
+       "x": -3,
+       "y": -1
+      },
+      {
+       "x": -1,
+       "y": 2
+      },
+      {
+       "x": 1,
+       "y": -2
+      },
+      {
+       "x": 3,
+       "y": 1
+      }
+     ]
+    }
+   ]
+  },
+  "drawn": {
+   "landmarks": [
+    {
+     "kind": "endpoint",
+     "x": -3,
+     "y": -1,
+     "included": true,
+     "side": "start"
+    },
+    {
+     "kind": "x-axis",
+     "x": -2.33333333333,
+     "y": 0,
+     "touches": false
+    },
+    {
+     "kind": "maximum",
+     "x": -1,
+     "y": 2
+    },
+    {
+     "kind": "corner",
+     "shape": "sharp corner",
+     "x": -1,
+     "y": 2,
+     "slopeLeft": 1.5,
+     "slopeRight": -2
+    },
+    {
+     "kind": "origin",
+     "x": 0,
+     "y": 0,
+     "touches": false
+    },
+    {
+     "kind": "minimum",
+     "x": 1,
+     "y": -2
+    },
+    {
+     "kind": "corner",
+     "shape": "sharp corner",
+     "x": 1,
+     "y": -2,
+     "slopeLeft": -2,
+     "slopeRight": 1.5
+    },
+    {
+     "kind": "x-axis",
+     "x": 2.33333333333,
+     "y": 0,
+     "touches": false
+    },
+    {
+     "kind": "endpoint",
+     "x": 3,
+     "y": 1,
+     "included": true,
+     "side": "end"
+    }
+   ],
+   "dots": [],
+   "formulas": [
+    {
+     "kind": "a straight line",
+     "text": "y = 1.5x + 3.5",
+     "from": -3,
+     "to": -1,
+     "slope": 1.5
+    },
+    {
+     "kind": "a straight line",
+     "text": "y = -2x",
+     "from": -1,
+     "to": 1,
+     "slope": -2
+    },
+    {
+     "kind": "a straight line",
+     "text": "y = 1.5x - 3.5",
+     "from": 1,
+     "to": 3,
+     "slope": 1.5
+    }
+   ],
+   "words": [
+    "crosses the x-axis at x = minus 2.33, 0, 2.33",
+    "crosses the y-axis at y = 0",
+    "peak at minus 1, 2",
+    "valley at 1, minus 2",
+    "sharp corner at minus 1, 2",
+    "sharp corner at 1, minus 2",
+    "starts at minus 3, minus 1",
+    "ends at 3, 1"
+   ],
+   "limits": [
+    {
+     "defined": true,
+     "y": -1
+    },
+    {
+     "defined": true,
+     "y": -0.25
+    },
+    {
+     "defined": true,
+     "y": 0.5
+    },
+    {
+     "defined": true,
+     "y": 2
+    },
+    {
+     "defined": true,
+     "y": 1
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": -0.5
+    },
+    {
+     "defined": true,
+     "y": -1
+    },
+    {
+     "defined": true,
+     "y": -2
+    },
+    {
+     "defined": true,
+     "y": -1.25
+    },
+    {
+     "defined": true,
+     "y": -0.5
+    },
+    {
+     "defined": true,
+     "y": 1
+    }
+   ],
+   "lo": -3,
+   "hi": 3,
+   "pieces": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  "d1": {
+   "landmarks": [
+    {
+     "kind": "endpoint",
+     "x": -3,
+     "y": 1.5,
+     "included": false,
+     "side": "start"
+    },
+    {
+     "kind": "y-axis",
+     "x": 0,
+     "y": -2
+    },
+    {
+     "kind": "endpoint",
+     "x": 3,
+     "y": 1.5,
+     "included": false,
+     "side": "end"
+    }
+   ],
+   "dots": [
+    {
+     "kind": "open dot",
+     "x": -3,
+     "y": 1.5,
+     "jump": false,
+     "hole": false,
+     "single": false,
+     "away": false
+    },
+    {
+     "kind": "open dot",
+     "x": -1,
+     "y": 1.5,
+     "jump": true,
+     "hole": false,
+     "single": false,
+     "away": false
+    },
+    {
+     "kind": "open dot",
+     "x": -1,
+     "y": -2,
+     "jump": true,
+     "hole": false,
+     "single": false,
+     "away": false
+    },
+    {
+     "kind": "open dot",
+     "x": 1,
+     "y": -2,
+     "jump": true,
+     "hole": false,
+     "single": false,
+     "away": false
+    },
+    {
+     "kind": "open dot",
+     "x": 1,
+     "y": 1.5,
+     "jump": true,
+     "hole": false,
+     "single": false,
+     "away": false
+    },
+    {
+     "kind": "open dot",
+     "x": 3,
+     "y": 1.5,
+     "jump": false,
+     "hole": false,
+     "single": false,
+     "away": false
+    }
+   ],
+   "formulas": [
+    {
+     "kind": "a flat line",
+     "text": "y = 1.5",
+     "from": -3,
+     "to": -1,
+     "slope": 0
+    },
+    {
+     "kind": "a flat line",
+     "text": "y = -2",
+     "from": -1,
+     "to": 1,
+     "slope": 0
+    },
+    {
+     "kind": "a flat line",
+     "text": "y = 1.5",
+     "from": 1,
+     "to": 3,
+     "slope": 0
+    }
+   ],
+   "words": [
+    "crosses the y-axis at y = minus 2",
+    "jump at x = minus 1",
+    "jump at x = 1",
+    "starts at minus 3, 1.5, not including that point",
+    "ends at 3, 1.5, not including that point"
+   ],
+   "limits": [
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": true,
+     "y": 1.5
+    },
+    {
+     "defined": true,
+     "y": 1.5
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": true,
+     "y": -2
+    },
+    {
+     "defined": true,
+     "y": -2
+    },
+    {
+     "defined": true,
+     "y": -2
+    },
+    {
+     "defined": true,
+     "y": -2
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": true,
+     "y": 1.5
+    },
+    {
+     "defined": true,
+     "y": 1.5
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    }
+   ],
+   "lo": -3,
+   "hi": 3,
+   "pieces": [
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    1,
+    1,
+    1,
+    2,
+    2,
+    2
+   ]
+  },
+  "d2": {
+   "landmarks": [
+    {
+     "kind": "endpoint",
+     "x": -3,
+     "y": 0,
+     "included": false,
+     "side": "start"
+    },
+    {
+     "kind": "endpoint",
+     "x": 3,
+     "y": 0,
+     "included": false,
+     "side": "end"
+    }
+   ],
+   "dots": [
+    {
+     "kind": "open dot",
+     "x": -3,
+     "y": 0,
+     "jump": false,
+     "hole": false,
+     "single": false,
+     "away": false
+    },
+    {
+     "kind": "open dot",
+     "x": -1,
+     "y": 0,
+     "jump": false,
+     "hole": true,
+     "single": false,
+     "away": false
+    },
+    {
+     "kind": "open dot",
+     "x": 1,
+     "y": 0,
+     "jump": false,
+     "hole": true,
+     "single": false,
+     "away": false
+    },
+    {
+     "kind": "open dot",
+     "x": 3,
+     "y": 0,
+     "jump": false,
+     "hole": false,
+     "single": false,
+     "away": false
+    }
+   ],
+   "formulas": [
+    {
+     "kind": "a flat line",
+     "text": "y = 0",
+     "from": -3,
+     "to": 3,
+     "slope": 0
+    }
+   ],
+   "words": [
+    "hole at minus 1, 0",
+    "hole at 1, 0",
+    "starts at minus 3, 0, not including that point",
+    "ends at 3, 0, not including that point"
+   ],
+   "limits": [
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": false,
+     "hole": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": false,
+     "hole": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    }
+   ],
+   "lo": -3,
+   "hi": 3,
+   "pieces": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  "slopes": [
+   [
+    {
+     "left": null,
+     "right": 1.5
+    },
+    {
+     "left": 1.5,
+     "right": -2
+    },
+    {
+     "left": -2,
+     "right": 1.5
+    },
+    {
+     "left": 1.5,
+     "right": null
+    }
+   ]
+  ]
+ },
+ "jump": {
+  "results": [
+   {
+    "ok": true,
+    "piece": 0,
+    "point": 0,
+    "how": "start"
+   },
+   {
+    "ok": true,
+    "piece": 0,
+    "point": 1,
+    "how": "extend"
+   },
+   {
+    "ok": true,
+    "piece": 1,
+    "point": 0,
+    "how": "start"
+   },
+   {
+    "ok": true,
+    "piece": 1,
+    "point": 1,
+    "how": "extend"
+   }
+  ],
+  "drawing": {
+   "pieces": [
+    {
+     "points": [
+      {
+       "x": -2,
+       "y": 1
+      },
+      {
+       "x": 0,
+       "y": 1
+      }
+     ]
+    },
+    {
+     "points": [
+      {
+       "x": 0,
+       "y": 3,
+       "open": true
+      },
+      {
+       "x": 2,
+       "y": 3
+      }
+     ]
+    }
+   ]
+  },
+  "drawn": {
+   "landmarks": [
+    {
+     "kind": "endpoint",
+     "x": -2,
+     "y": 1,
+     "included": true,
+     "side": "start"
+    },
+    {
+     "kind": "y-axis",
+     "x": 0,
+     "y": 1
+    },
+    {
+     "kind": "endpoint",
+     "x": 2,
+     "y": 3,
+     "included": true,
+     "side": "end"
+    }
+   ],
+   "dots": [
+    {
+     "kind": "solid dot",
+     "x": 0,
+     "y": 1,
+     "jump": true,
+     "single": false,
+     "away": false
+    },
+    {
+     "kind": "open dot",
+     "x": 0,
+     "y": 3,
+     "jump": true,
+     "hole": false,
+     "single": false,
+     "away": false
+    }
+   ],
+   "formulas": [
+    {
+     "kind": "a flat line",
+     "text": "y = 1",
+     "from": -2,
+     "to": 0,
+     "slope": 0
+    },
+    {
+     "kind": "a flat line",
+     "text": "y = 3",
+     "from": 0,
+     "to": 2,
+     "slope": 0
+    }
+   ],
+   "words": [
+    "crosses the y-axis at y = 1",
+    "jump at x = 0",
+    "starts at minus 2, 1",
+    "ends at 2, 3"
+   ],
+   "limits": [
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": true,
+     "y": 1
+    },
+    {
+     "defined": true,
+     "y": 1
+    },
+    {
+     "defined": true,
+     "y": 1
+    },
+    {
+     "defined": true,
+     "y": 1
+    },
+    {
+     "defined": true,
+     "y": 3
+    },
+    {
+     "defined": true,
+     "y": 3
+    },
+    {
+     "defined": true,
+     "y": 3
+    },
+    {
+     "defined": true,
+     "y": 3
+    },
+    {
+     "defined": true,
+     "y": 3
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    }
+   ],
+   "lo": -2,
+   "hi": 2,
+   "pieces": [
+    -1,
+    -1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    1,
+    1,
+    1,
+    -1
+   ]
+  },
+  "d1": {
+   "landmarks": [
+    {
+     "kind": "endpoint",
+     "x": -2,
+     "y": 0,
+     "included": false,
+     "side": "start"
+    },
+    {
+     "kind": "endpoint",
+     "x": 2,
+     "y": 0,
+     "included": false,
+     "side": "end"
+    }
+   ],
+   "dots": [
+    {
+     "kind": "open dot",
+     "x": -2,
+     "y": 0,
+     "jump": false,
+     "hole": false,
+     "single": false,
+     "away": false
+    },
+    {
+     "kind": "open dot",
+     "x": 0,
+     "y": 0,
+     "jump": false,
+     "hole": true,
+     "single": false,
+     "away": false
+    },
+    {
+     "kind": "open dot",
+     "x": 2,
+     "y": 0,
+     "jump": false,
+     "hole": false,
+     "single": false,
+     "away": false
+    }
+   ],
+   "formulas": [
+    {
+     "kind": "a flat line",
+     "text": "y = 0",
+     "from": -2,
+     "to": 2,
+     "slope": 0
+    }
+   ],
+   "words": [
+    "hole at 0, 0",
+    "starts at minus 2, 0, not including that point",
+    "ends at 2, 0, not including that point"
+   ],
+   "limits": [
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": false,
+     "hole": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    }
+   ],
+   "lo": -2,
+   "hi": 2,
+   "pieces": [
+    -1,
+    -1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    -1
+   ]
+  },
+  "d2": {
+   "landmarks": [
+    {
+     "kind": "endpoint",
+     "x": -2,
+     "y": 0,
+     "included": false,
+     "side": "start"
+    },
+    {
+     "kind": "endpoint",
+     "x": 2,
+     "y": 0,
+     "included": false,
+     "side": "end"
+    }
+   ],
+   "dots": [
+    {
+     "kind": "open dot",
+     "x": -2,
+     "y": 0,
+     "jump": false,
+     "hole": false,
+     "single": false,
+     "away": false
+    },
+    {
+     "kind": "open dot",
+     "x": 0,
+     "y": 0,
+     "jump": false,
+     "hole": true,
+     "single": false,
+     "away": false
+    },
+    {
+     "kind": "open dot",
+     "x": 2,
+     "y": 0,
+     "jump": false,
+     "hole": false,
+     "single": false,
+     "away": false
+    }
+   ],
+   "formulas": [
+    {
+     "kind": "a flat line",
+     "text": "y = 0",
+     "from": -2,
+     "to": 2,
+     "slope": 0
+    }
+   ],
+   "words": [
+    "hole at 0, 0",
+    "starts at minus 2, 0, not including that point",
+    "ends at 2, 0, not including that point"
+   ],
+   "limits": [
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": false,
+     "hole": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    }
+   ],
+   "lo": -2,
+   "hi": 2,
+   "pieces": [
+    -1,
+    -1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    -1
+   ]
+  },
+  "slopes": [
+   [
+    {
+     "left": null,
+     "right": 0
+    },
+    {
+     "left": 0,
+     "right": null
+    }
+   ],
+   [
+    {
+     "left": null,
+     "right": 0
+    },
+    {
+     "left": 0,
+     "right": null
+    }
+   ]
+  ]
+ },
+ "hole": {
+  "results": [
+   {
+    "ok": true,
+    "piece": 0,
+    "point": 0,
+    "how": "start"
+   },
+   {
+    "ok": true,
+    "piece": 0,
+    "point": 1,
+    "how": "extend"
+   },
+   {
+    "ok": true,
+    "piece": 0,
+    "point": 2,
+    "how": "extend"
+   },
+   {
+    "ok": true,
+    "piece": 0,
+    "point": 1,
+    "open": true,
+    "swapped": null
+   }
+  ],
+  "drawing": {
+   "pieces": [
+    {
+     "points": [
+      {
+       "x": -2,
+       "y": -2
+      },
+      {
+       "x": 0,
+       "y": 0,
+       "open": true
+      },
+      {
+       "x": 2,
+       "y": 2
+      }
+     ]
+    }
+   ]
+  },
+  "drawn": {
+   "landmarks": [
+    {
+     "kind": "endpoint",
+     "x": -2,
+     "y": -2,
+     "included": true,
+     "side": "start"
+    },
+    {
+     "kind": "endpoint",
+     "x": 2,
+     "y": 2,
+     "included": true,
+     "side": "end"
+    }
+   ],
+   "dots": [
+    {
+     "kind": "open dot",
+     "x": 0,
+     "y": 0,
+     "jump": false,
+     "hole": true,
+     "single": false,
+     "away": false
+    }
+   ],
+   "formulas": [
+    {
+     "kind": "a straight line",
+     "text": "y = x",
+     "from": -2,
+     "to": 2,
+     "slope": 1
+    }
+   ],
+   "words": [
+    "hole at 0, 0",
+    "starts at minus 2, minus 2",
+    "ends at 2, 2"
+   ],
+   "limits": [
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": true,
+     "y": -2
+    },
+    {
+     "defined": true,
+     "y": -1
+    },
+    {
+     "defined": true,
+     "y": -0.5
+    },
+    {
+     "defined": false,
+     "hole": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 0.25
+    },
+    {
+     "defined": true,
+     "y": 0.5
+    },
+    {
+     "defined": true,
+     "y": 1
+    },
+    {
+     "defined": true,
+     "y": 1.5
+    },
+    {
+     "defined": true,
+     "y": 2
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    }
+   ],
+   "lo": -2,
+   "hi": 2,
+   "pieces": [
+    -1,
+    -1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    -1
+   ]
+  },
+  "d1": {
+   "landmarks": [
+    {
+     "kind": "endpoint",
+     "x": -2,
+     "y": 1,
+     "included": false,
+     "side": "start"
+    },
+    {
+     "kind": "endpoint",
+     "x": 2,
+     "y": 1,
+     "included": false,
+     "side": "end"
+    }
+   ],
+   "dots": [
+    {
+     "kind": "open dot",
+     "x": -2,
+     "y": 1,
+     "jump": false,
+     "hole": false,
+     "single": false,
+     "away": false
+    },
+    {
+     "kind": "open dot",
+     "x": 0,
+     "y": 1,
+     "jump": false,
+     "hole": true,
+     "single": false,
+     "away": false
+    },
+    {
+     "kind": "open dot",
+     "x": 2,
+     "y": 1,
+     "jump": false,
+     "hole": false,
+     "single": false,
+     "away": false
+    }
+   ],
+   "formulas": [
+    {
+     "kind": "a flat line",
+     "text": "y = 1",
+     "from": -2,
+     "to": 2,
+     "slope": 0
+    }
+   ],
+   "words": [
+    "hole at 0, 1",
+    "starts at minus 2, 1, not including that point",
+    "ends at 2, 1, not including that point"
+   ],
+   "limits": [
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": true,
+     "y": 1
+    },
+    {
+     "defined": true,
+     "y": 1
+    },
+    {
+     "defined": false,
+     "hole": true,
+     "y": 1
+    },
+    {
+     "defined": true,
+     "y": 1
+    },
+    {
+     "defined": true,
+     "y": 1
+    },
+    {
+     "defined": true,
+     "y": 1
+    },
+    {
+     "defined": true,
+     "y": 1
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    }
+   ],
+   "lo": -2,
+   "hi": 2,
+   "pieces": [
+    -1,
+    -1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    -1
+   ]
+  },
+  "d2": {
+   "landmarks": [
+    {
+     "kind": "endpoint",
+     "x": -2,
+     "y": 0,
+     "included": false,
+     "side": "start"
+    },
+    {
+     "kind": "endpoint",
+     "x": 2,
+     "y": 0,
+     "included": false,
+     "side": "end"
+    }
+   ],
+   "dots": [
+    {
+     "kind": "open dot",
+     "x": -2,
+     "y": 0,
+     "jump": false,
+     "hole": false,
+     "single": false,
+     "away": false
+    },
+    {
+     "kind": "open dot",
+     "x": 0,
+     "y": 0,
+     "jump": false,
+     "hole": true,
+     "single": false,
+     "away": false
+    },
+    {
+     "kind": "open dot",
+     "x": 2,
+     "y": 0,
+     "jump": false,
+     "hole": false,
+     "single": false,
+     "away": false
+    }
+   ],
+   "formulas": [
+    {
+     "kind": "a flat line",
+     "text": "y = 0",
+     "from": -2,
+     "to": 2,
+     "slope": 0
+    }
+   ],
+   "words": [
+    "hole at 0, 0",
+    "starts at minus 2, 0, not including that point",
+    "ends at 2, 0, not including that point"
+   ],
+   "limits": [
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": false,
+     "hole": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    }
+   ],
+   "lo": -2,
+   "hi": 2,
+   "pieces": [
+    -1,
+    -1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    -1
+   ]
+  },
+  "slopes": [
+   [
+    {
+     "left": null,
+     "right": 1
+    },
+    {
+     "left": 1,
+     "right": 1
+    },
+    {
+     "left": 1,
+     "right": null
+    }
+   ]
+  ]
+ },
+ "refusals": {
+  "results": [
+   {
+    "ok": true,
+    "piece": 0,
+    "point": 0,
+    "how": "start"
+   },
+   {
+    "ok": true,
+    "piece": 0,
+    "point": 1,
+    "how": "extend"
+   },
+   {
+    "ok": true,
+    "piece": 0,
+    "point": 1,
+    "how": "bend"
+   },
+   {
+    "ok": false,
+    "reason": "there is already a point at x = 1, at height 5. A function has only one height at each x. Move left or right, or move that point instead"
+   },
+   {
+    "ok": false,
+    "reason": "the point cannot pass the point after it, at x = 2"
+   },
+   {
+    "ok": false,
+    "reason": "this is an end of the piece. Smooth or sharp is for a point with the curve on both sides"
+   },
+   {
+    "ok": true,
+    "piece": 0,
+    "point": 1,
+    "smooth": true
+   },
+   {
+    "ok": false,
+    "reason": "the graph already has a height at x = 1.5. A function has only one height at each x"
+   },
+   {
+    "ok": true,
+    "piece": 0,
+    "point": 0,
+    "how": "extend"
+   },
+   {
+    "ok": true,
+    "piece": 0
+   }
+  ],
+  "drawing": {
+   "pieces": [
+    {
+     "points": [
+      {
+       "x": -1,
+       "y": 0
+      },
+      {
+       "x": 0,
+       "y": 1
+      },
+      {
+       "x": 2,
+       "y": 1
+      }
+     ]
+    }
+   ]
+  },
+  "drawn": {
+   "landmarks": [
+    {
+     "kind": "endpoint",
+     "x": -1,
+     "y": 0,
+     "included": true,
+     "side": "start"
+    },
+    {
+     "kind": "x-axis",
+     "x": -1,
+     "y": 0,
+     "touches": false
+    },
+    {
+     "kind": "corner",
+     "shape": "sharp corner",
+     "x": 0,
+     "y": 1,
+     "slopeLeft": 1,
+     "slopeRight": 0
+    },
+    {
+     "kind": "y-axis",
+     "x": 0,
+     "y": 1
+    },
+    {
+     "kind": "endpoint",
+     "x": 2,
+     "y": 1,
+     "included": true,
+     "side": "end"
+    }
+   ],
+   "dots": [],
+   "formulas": [
+    {
+     "kind": "a straight line",
+     "text": "y = x + 1",
+     "from": -1,
+     "to": 0,
+     "slope": 1
+    },
+    {
+     "kind": "a flat line",
+     "text": "y = 1",
+     "from": 0,
+     "to": 2,
+     "slope": 0
+    }
+   ],
+   "words": [
+    "crosses the x-axis at x = minus 1",
+    "crosses the y-axis at y = 1",
+    "sharp corner at 0, 1",
+    "starts at minus 1, 0",
+    "ends at 2, 1"
+   ],
+   "limits": [
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 0.5
+    },
+    {
+     "defined": true,
+     "y": 1
+    },
+    {
+     "defined": true,
+     "y": 1
+    },
+    {
+     "defined": true,
+     "y": 1
+    },
+    {
+     "defined": true,
+     "y": 1
+    },
+    {
+     "defined": true,
+     "y": 1
+    },
+    {
+     "defined": true,
+     "y": 1
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    }
+   ],
+   "lo": -1,
+   "hi": 2,
+   "pieces": [
+    -1,
+    -1,
+    -1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    -1
+   ]
+  },
+  "d1": {
+   "landmarks": [
+    {
+     "kind": "endpoint",
+     "x": -1,
+     "y": 1,
+     "included": false,
+     "side": "start"
+    },
+    {
+     "kind": "endpoint",
+     "x": 2,
+     "y": 0,
+     "included": false,
+     "side": "end"
+    }
+   ],
+   "dots": [
+    {
+     "kind": "open dot",
+     "x": -1,
+     "y": 1,
+     "jump": false,
+     "hole": false,
+     "single": false,
+     "away": false
+    },
+    {
+     "kind": "open dot",
+     "x": 0,
+     "y": 1,
+     "jump": true,
+     "hole": false,
+     "single": false,
+     "away": false
+    },
+    {
+     "kind": "open dot",
+     "x": 0,
+     "y": 0,
+     "jump": true,
+     "hole": false,
+     "single": false,
+     "away": false
+    },
+    {
+     "kind": "open dot",
+     "x": 2,
+     "y": 0,
+     "jump": false,
+     "hole": false,
+     "single": false,
+     "away": false
+    }
+   ],
+   "formulas": [
+    {
+     "kind": "a flat line",
+     "text": "y = 1",
+     "from": -1,
+     "to": 0,
+     "slope": 0
+    },
+    {
+     "kind": "a flat line",
+     "text": "y = 0",
+     "from": 0,
+     "to": 2,
+     "slope": 0
+    }
+   ],
+   "words": [
+    "jump at x = 0",
+    "starts at minus 1, 1, not including that point",
+    "ends at 2, 0, not including that point"
+   ],
+   "limits": [
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": true,
+     "y": 1
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    }
+   ],
+   "lo": -1,
+   "hi": 2,
+   "pieces": [
+    -1,
+    -1,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    1,
+    1,
+    1,
+    1,
+    -1
+   ]
+  },
+  "d2": {
+   "landmarks": [
+    {
+     "kind": "endpoint",
+     "x": -1,
+     "y": 0,
+     "included": false,
+     "side": "start"
+    },
+    {
+     "kind": "endpoint",
+     "x": 2,
+     "y": 0,
+     "included": false,
+     "side": "end"
+    }
+   ],
+   "dots": [
+    {
+     "kind": "open dot",
+     "x": -1,
+     "y": 0,
+     "jump": false,
+     "hole": false,
+     "single": false,
+     "away": false
+    },
+    {
+     "kind": "open dot",
+     "x": 0,
+     "y": 0,
+     "jump": false,
+     "hole": true,
+     "single": false,
+     "away": false
+    },
+    {
+     "kind": "open dot",
+     "x": 2,
+     "y": 0,
+     "jump": false,
+     "hole": false,
+     "single": false,
+     "away": false
+    }
+   ],
+   "formulas": [
+    {
+     "kind": "a flat line",
+     "text": "y = 0",
+     "from": -1,
+     "to": 2,
+     "slope": 0
+    }
+   ],
+   "words": [
+    "hole at 0, 0",
+    "starts at minus 1, 0, not including that point",
+    "ends at 2, 0, not including that point"
+   ],
+   "limits": [
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": false,
+     "hole": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    }
+   ],
+   "lo": -1,
+   "hi": 2,
+   "pieces": [
+    -1,
+    -1,
+    -1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    -1
+   ]
+  },
+  "slopes": [
+   [
+    {
+     "left": null,
+     "right": 1
+    },
+    {
+     "left": 1,
+     "right": 0
+    },
+    {
+     "left": 0,
+     "right": null
+    }
+   ]
+  ]
+ },
+ "smooth": {
+  "results": [
+   {
+    "ok": true,
+    "piece": 0,
+    "point": 0,
+    "how": "start"
+   },
+   {
+    "ok": true,
+    "piece": 0,
+    "point": 1,
+    "how": "extend"
+   },
+   {
+    "ok": true,
+    "piece": 0,
+    "point": 2,
+    "how": "extend"
+   },
+   {
+    "ok": true,
+    "piece": 0,
+    "point": 3,
+    "how": "extend"
+   }
+  ],
+  "drawing": {
+   "pieces": [
+    {
+     "points": [
+      {
+       "x": -3,
+       "y": 0
+      },
+      {
+       "x": -1,
+       "y": 2,
+       "smooth": true
+      },
+      {
+       "x": 1,
+       "y": -1,
+       "smooth": true
+      },
+      {
+       "x": 3,
+       "y": 1
+      }
+     ]
+    }
+   ]
+  },
+  "drawn": {
+   "landmarks": [
+    {
+     "kind": "endpoint",
+     "x": -3,
+     "y": 0,
+     "included": true,
+     "side": "start"
+    },
+    {
+     "kind": "x-axis",
+     "x": -3,
+     "y": 0,
+     "touches": false
+    },
+    {
+     "kind": "maximum",
+     "x": -1,
+     "y": 2
+    },
+    {
+     "kind": "y-axis",
+     "x": 0,
+     "y": 0.5
+    },
+    {
+     "kind": "x-axis",
+     "x": 0.226073713789,
+     "y": 0,
+     "touches": false
+    },
+    {
+     "kind": "minimum",
+     "x": 1,
+     "y": -1
+    },
+    {
+     "kind": "x-axis",
+     "x": 2.41421356237,
+     "y": 0,
+     "touches": false
+    },
+    {
+     "kind": "endpoint",
+     "x": 3,
+     "y": 1,
+     "included": true,
+     "side": "end"
+    }
+   ],
+   "dots": [],
+   "formulas": [
+    {
+     "kind": "a parabola",
+     "text": "y = -0.5x^2 - x + 1.5",
+     "from": -3,
+     "to": -1,
+     "slope": null
+    },
+    {
+     "kind": "a cubic curve",
+     "text": "y = 0.75x^3 - 2.25x + 0.5",
+     "from": -1,
+     "to": 1,
+     "slope": null
+    },
+    {
+     "kind": "a parabola",
+     "text": "y = 0.5x^2 - x - 0.5",
+     "from": 1,
+     "to": 3,
+     "slope": null
+    }
+   ],
+   "words": [
+    "crosses the x-axis at x = minus 3, 0.23, 2.41",
+    "crosses the y-axis at y = 0.5",
+    "peak at minus 1, 2",
+    "valley at 1, minus 1",
+    "starts at minus 3, 0",
+    "ends at 3, 1"
+   ],
+   "limits": [
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 0.875
+    },
+    {
+     "defined": true,
+     "y": 1.5
+    },
+    {
+     "defined": true,
+     "y": 2
+    },
+    {
+     "defined": true,
+     "y": 1.53125
+    },
+    {
+     "defined": true,
+     "y": 0.5
+    },
+    {
+     "defined": true,
+     "y": -0.05078125
+    },
+    {
+     "defined": true,
+     "y": -0.53125
+    },
+    {
+     "defined": true,
+     "y": -1
+    },
+    {
+     "defined": true,
+     "y": -0.875
+    },
+    {
+     "defined": true,
+     "y": -0.5
+    },
+    {
+     "defined": true,
+     "y": 1
+    }
+   ],
+   "lo": -3,
+   "hi": 3,
+   "pieces": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  "d1": {
+   "landmarks": [
+    {
+     "kind": "endpoint",
+     "x": -3,
+     "y": 2,
+     "included": false,
+     "side": "start"
+    },
+    {
+     "kind": "corner",
+     "shape": "sharp corner",
+     "x": -1,
+     "y": 0,
+     "slopeLeft": -1,
+     "slopeRight": -4.5
+    },
+    {
+     "kind": "x-axis",
+     "x": -1,
+     "y": 0,
+     "touches": false
+    },
+    {
+     "kind": "minimum",
+     "x": 0,
+     "y": -2.25
+    },
+    {
+     "kind": "y-axis",
+     "x": 0,
+     "y": -2.25
+    },
+    {
+     "kind": "corner",
+     "shape": "sharp corner",
+     "x": 1,
+     "y": 0,
+     "slopeLeft": 4.5,
+     "slopeRight": 1
+    },
+    {
+     "kind": "x-axis",
+     "x": 1,
+     "y": 0,
+     "touches": false
+    },
+    {
+     "kind": "endpoint",
+     "x": 3,
+     "y": 2,
+     "included": false,
+     "side": "end"
+    }
+   ],
+   "dots": [
+    {
+     "kind": "open dot",
+     "x": -3,
+     "y": 2,
+     "jump": false,
+     "hole": false,
+     "single": false,
+     "away": false
+    },
+    {
+     "kind": "open dot",
+     "x": 3,
+     "y": 2,
+     "jump": false,
+     "hole": false,
+     "single": false,
+     "away": false
+    }
+   ],
+   "formulas": [
+    {
+     "kind": "a straight line",
+     "text": "y = -x - 1",
+     "from": -3,
+     "to": -1,
+     "slope": -1
+    },
+    {
+     "kind": "a parabola",
+     "text": "y = 2.25x^2 - 2.25",
+     "from": -1,
+     "to": 1,
+     "slope": null
+    },
+    {
+     "kind": "a straight line",
+     "text": "y = x - 1",
+     "from": 1,
+     "to": 3,
+     "slope": 1
+    }
+   ],
+   "words": [
+    "crosses the x-axis at x = minus 1, 1",
+    "crosses the y-axis at y = minus 2.25",
+    "valley at 0, minus 2.25",
+    "sharp corner at minus 1, 0",
+    "sharp corner at 1, 0",
+    "starts at minus 3, 2, not including that point",
+    "ends at 3, 2, not including that point"
+   ],
+   "limits": [
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": true,
+     "y": 1.5
+    },
+    {
+     "defined": true,
+     "y": 1
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": -1.6875
+    },
+    {
+     "defined": true,
+     "y": -2.25
+    },
+    {
+     "defined": true,
+     "y": -2.109375
+    },
+    {
+     "defined": true,
+     "y": -1.6875
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 0.5
+    },
+    {
+     "defined": true,
+     "y": 1
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    }
+   ],
+   "lo": -3,
+   "hi": 3,
+   "pieces": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  "d2": {
+   "landmarks": [
+    {
+     "kind": "endpoint",
+     "x": -3,
+     "y": -1,
+     "included": false,
+     "side": "start"
+    },
+    {
+     "kind": "origin",
+     "x": 0,
+     "y": 0,
+     "touches": false
+    },
+    {
+     "kind": "endpoint",
+     "x": 3,
+     "y": 1,
+     "included": false,
+     "side": "end"
+    }
+   ],
+   "dots": [
+    {
+     "kind": "open dot",
+     "x": -3,
+     "y": -1,
+     "jump": false,
+     "hole": false,
+     "single": false,
+     "away": false
+    },
+    {
+     "kind": "open dot",
+     "x": -1,
+     "y": -1,
+     "jump": true,
+     "hole": false,
+     "single": false,
+     "away": false
+    },
+    {
+     "kind": "open dot",
+     "x": -1,
+     "y": -4.5,
+     "jump": true,
+     "hole": false,
+     "single": false,
+     "away": false
+    },
+    {
+     "kind": "open dot",
+     "x": 1,
+     "y": 4.5,
+     "jump": true,
+     "hole": false,
+     "single": false,
+     "away": false
+    },
+    {
+     "kind": "open dot",
+     "x": 1,
+     "y": 1,
+     "jump": true,
+     "hole": false,
+     "single": false,
+     "away": false
+    },
+    {
+     "kind": "open dot",
+     "x": 3,
+     "y": 1,
+     "jump": false,
+     "hole": false,
+     "single": false,
+     "away": false
+    }
+   ],
+   "formulas": [
+    {
+     "kind": "a flat line",
+     "text": "y = -1",
+     "from": -3,
+     "to": -1,
+     "slope": 0
+    },
+    {
+     "kind": "a straight line",
+     "text": "y = 4.5x",
+     "from": -1,
+     "to": 1,
+     "slope": 4.5
+    },
+    {
+     "kind": "a flat line",
+     "text": "y = 1",
+     "from": 1,
+     "to": 3,
+     "slope": 0
+    }
+   ],
+   "words": [
+    "crosses the x-axis at x = 0",
+    "crosses the y-axis at y = 0",
+    "jump at x = minus 1",
+    "jump at x = 1",
+    "starts at minus 3, minus 1, not including that point",
+    "ends at 3, 1, not including that point"
+   ],
+   "limits": [
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": true,
+     "y": -1
+    },
+    {
+     "defined": true,
+     "y": -1
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": true,
+     "y": -2.25
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 1.125
+    },
+    {
+     "defined": true,
+     "y": 2.25
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": true,
+     "y": 1
+    },
+    {
+     "defined": true,
+     "y": 1
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    }
+   ],
+   "lo": -3,
+   "hi": 3,
+   "pieces": [
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    1,
+    1,
+    1,
+    2,
+    2,
+    2
+   ]
+  },
+  "slopes": [
+   [
+    {
+     "left": null,
+     "right": 2
+    },
+    {
+     "left": 0,
+     "right": 0
+    },
+    {
+     "left": 0,
+     "right": 0
+    },
+    {
+     "left": 2,
+     "right": null
+    }
+   ]
+  ]
+ },
+ "connect": {
+  "results": [
+   {
+    "ok": true,
+    "piece": 0,
+    "point": 0,
+    "how": "start"
+   },
+   {
+    "ok": true,
+    "piece": 0,
+    "point": 1,
+    "how": "extend"
+   },
+   {
+    "ok": true,
+    "piece": 1,
+    "point": 0,
+    "how": "start"
+   },
+   {
+    "ok": true,
+    "piece": 1,
+    "point": 1,
+    "how": "extend"
+   },
+   {
+    "ok": true,
+    "piece": 0,
+    "from": {
+     "x": -1,
+     "y": 1
+    },
+    "to": {
+     "x": 1,
+     "y": 1
+    }
+   }
+  ],
+  "drawing": {
+   "pieces": [
+    {
+     "points": [
+      {
+       "x": -2,
+       "y": 0
+      },
+      {
+       "x": -1,
+       "y": 1
+      },
+      {
+       "x": 1,
+       "y": 1
+      },
+      {
+       "x": 2,
+       "y": 0
+      }
+     ]
+    }
+   ]
+  },
+  "drawn": {
+   "landmarks": [
+    {
+     "kind": "endpoint",
+     "x": -2,
+     "y": 0,
+     "included": true,
+     "side": "start"
+    },
+    {
+     "kind": "x-axis",
+     "x": -2,
+     "y": 0,
+     "touches": false
+    },
+    {
+     "kind": "corner",
+     "shape": "sharp corner",
+     "x": -1,
+     "y": 1,
+     "slopeLeft": 1,
+     "slopeRight": 0
+    },
+    {
+     "kind": "y-axis",
+     "x": 0,
+     "y": 1
+    },
+    {
+     "kind": "corner",
+     "shape": "sharp corner",
+     "x": 1,
+     "y": 1,
+     "slopeLeft": 0,
+     "slopeRight": -1
+    },
+    {
+     "kind": "endpoint",
+     "x": 2,
+     "y": 0,
+     "included": true,
+     "side": "end"
+    },
+    {
+     "kind": "x-axis",
+     "x": 2,
+     "y": 0,
+     "touches": false
+    }
+   ],
+   "dots": [],
+   "formulas": [
+    {
+     "kind": "a straight line",
+     "text": "y = x + 2",
+     "from": -2,
+     "to": -1,
+     "slope": 1
+    },
+    {
+     "kind": "a flat line",
+     "text": "y = 1",
+     "from": -1,
+     "to": 1,
+     "slope": 0
+    },
+    {
+     "kind": "a straight line",
+     "text": "y = -x + 2",
+     "from": 1,
+     "to": 2,
+     "slope": -1
+    }
+   ],
+   "words": [
+    "crosses the x-axis at x = minus 2, 2",
+    "crosses the y-axis at y = 1",
+    "sharp corner at minus 1, 1",
+    "sharp corner at 1, 1",
+    "starts at minus 2, 0",
+    "ends at 2, 0"
+   ],
+   "limits": [
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 1
+    },
+    {
+     "defined": true,
+     "y": 1
+    },
+    {
+     "defined": true,
+     "y": 1
+    },
+    {
+     "defined": true,
+     "y": 1
+    },
+    {
+     "defined": true,
+     "y": 1
+    },
+    {
+     "defined": true,
+     "y": 1
+    },
+    {
+     "defined": true,
+     "y": 0.5
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    }
+   ],
+   "lo": -2,
+   "hi": 2,
+   "pieces": [
+    -1,
+    -1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    -1
+   ]
+  },
+  "d1": {
+   "landmarks": [
+    {
+     "kind": "endpoint",
+     "x": -2,
+     "y": 1,
+     "included": false,
+     "side": "start"
+    },
+    {
+     "kind": "endpoint",
+     "x": 2,
+     "y": -1,
+     "included": false,
+     "side": "end"
+    }
+   ],
+   "dots": [
+    {
+     "kind": "open dot",
+     "x": -2,
+     "y": 1,
+     "jump": false,
+     "hole": false,
+     "single": false,
+     "away": false
+    },
+    {
+     "kind": "open dot",
+     "x": -1,
+     "y": 1,
+     "jump": true,
+     "hole": false,
+     "single": false,
+     "away": false
+    },
+    {
+     "kind": "open dot",
+     "x": -1,
+     "y": 0,
+     "jump": true,
+     "hole": false,
+     "single": false,
+     "away": false
+    },
+    {
+     "kind": "open dot",
+     "x": 1,
+     "y": 0,
+     "jump": true,
+     "hole": false,
+     "single": false,
+     "away": false
+    },
+    {
+     "kind": "open dot",
+     "x": 1,
+     "y": -1,
+     "jump": true,
+     "hole": false,
+     "single": false,
+     "away": false
+    },
+    {
+     "kind": "open dot",
+     "x": 2,
+     "y": -1,
+     "jump": false,
+     "hole": false,
+     "single": false,
+     "away": false
+    }
+   ],
+   "formulas": [
+    {
+     "kind": "a flat line",
+     "text": "y = 1",
+     "from": -2,
+     "to": -1,
+     "slope": 0
+    },
+    {
+     "kind": "a flat line",
+     "text": "y = 0",
+     "from": -1,
+     "to": 1,
+     "slope": 0
+    },
+    {
+     "kind": "a flat line",
+     "text": "y = -1",
+     "from": 1,
+     "to": 2,
+     "slope": 0
+    }
+   ],
+   "words": [
+    "jump at x = minus 1",
+    "jump at x = 1",
+    "starts at minus 2, 1, not including that point",
+    "ends at 2, minus 1, not including that point"
+   ],
+   "limits": [
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": true,
+     "y": -1
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    }
+   ],
+   "lo": -2,
+   "hi": 2,
+   "pieces": [
+    -1,
+    -1,
+    0,
+    0,
+    1,
+    1,
+    1,
+    1,
+    1,
+    2,
+    2,
+    -1
+   ]
+  },
+  "d2": {
+   "landmarks": [
+    {
+     "kind": "endpoint",
+     "x": -2,
+     "y": 0,
+     "included": false,
+     "side": "start"
+    },
+    {
+     "kind": "endpoint",
+     "x": 2,
+     "y": 0,
+     "included": false,
+     "side": "end"
+    }
+   ],
+   "dots": [
+    {
+     "kind": "open dot",
+     "x": -2,
+     "y": 0,
+     "jump": false,
+     "hole": false,
+     "single": false,
+     "away": false
+    },
+    {
+     "kind": "open dot",
+     "x": -1,
+     "y": 0,
+     "jump": false,
+     "hole": true,
+     "single": false,
+     "away": false
+    },
+    {
+     "kind": "open dot",
+     "x": 1,
+     "y": 0,
+     "jump": false,
+     "hole": true,
+     "single": false,
+     "away": false
+    },
+    {
+     "kind": "open dot",
+     "x": 2,
+     "y": 0,
+     "jump": false,
+     "hole": false,
+     "single": false,
+     "away": false
+    }
+   ],
+   "formulas": [
+    {
+     "kind": "a flat line",
+     "text": "y = 0",
+     "from": -2,
+     "to": 2,
+     "slope": 0
+    }
+   ],
+   "words": [
+    "hole at minus 1, 0",
+    "hole at 1, 0",
+    "starts at minus 2, 0, not including that point",
+    "ends at 2, 0, not including that point"
+   ],
+   "limits": [
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": false,
+     "hole": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    }
+   ],
+   "lo": -2,
+   "hi": 2,
+   "pieces": [
+    -1,
+    -1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    -1
+   ]
+  },
+  "slopes": [
+   [
+    {
+     "left": null,
+     "right": 1
+    },
+    {
+     "left": 1,
+     "right": 0
+    },
+    {
+     "left": 0,
+     "right": -1
+    },
+    {
+     "left": -1,
+     "right": null
+    }
+   ]
+  ]
+ },
+ "connectjump": {
+  "results": [
+   {
+    "ok": true,
+    "piece": 0,
+    "point": 0,
+    "how": "start"
+   },
+   {
+    "ok": true,
+    "piece": 0,
+    "point": 1,
+    "how": "extend"
+   },
+   {
+    "ok": true,
+    "piece": 1,
+    "point": 0,
+    "how": "start"
+   },
+   {
+    "ok": true,
+    "piece": 1,
+    "point": 1,
+    "how": "extend"
+   },
+   {
+    "ok": false,
+    "reason": "the two pieces meet at x = 0 at different heights: that is a jump. A line joining them would be vertical, and a function cannot have one"
+   },
+   {
+    "ok": true,
+    "piece": 1,
+    "point": 0,
+    "open": false,
+    "swapped": {
+     "x": 0,
+     "y": 1
+    }
+   },
+   {
+    "ok": true,
+    "piece": 0,
+    "point": 1,
+    "open": false,
+    "swapped": {
+     "x": 0,
+     "y": 2
+    }
+   }
+  ],
+  "drawing": {
+   "pieces": [
+    {
+     "points": [
+      {
+       "x": -2,
+       "y": 0
+      },
+      {
+       "x": 0,
+       "y": 1
+      }
+     ]
+    },
+    {
+     "points": [
+      {
+       "x": 0,
+       "y": 2,
+       "open": true
+      },
+      {
+       "x": 2,
+       "y": 0
+      }
+     ]
+    }
+   ]
+  },
+  "drawn": {
+   "landmarks": [
+    {
+     "kind": "endpoint",
+     "x": -2,
+     "y": 0,
+     "included": true,
+     "side": "start"
+    },
+    {
+     "kind": "x-axis",
+     "x": -2,
+     "y": 0,
+     "touches": false
+    },
+    {
+     "kind": "y-axis",
+     "x": 0,
+     "y": 1
+    },
+    {
+     "kind": "endpoint",
+     "x": 2,
+     "y": 0,
+     "included": true,
+     "side": "end"
+    },
+    {
+     "kind": "x-axis",
+     "x": 2,
+     "y": 0,
+     "touches": false
+    }
+   ],
+   "dots": [
+    {
+     "kind": "solid dot",
+     "x": 0,
+     "y": 1,
+     "jump": true,
+     "single": false,
+     "away": false
+    },
+    {
+     "kind": "open dot",
+     "x": 0,
+     "y": 2,
+     "jump": true,
+     "hole": false,
+     "single": false,
+     "away": false
+    }
+   ],
+   "formulas": [
+    {
+     "kind": "a straight line",
+     "text": "y = 0.5x + 1",
+     "from": -2,
+     "to": 0,
+     "slope": 0.5
+    },
+    {
+     "kind": "a straight line",
+     "text": "y = -x + 2",
+     "from": 0,
+     "to": 2,
+     "slope": -1
+    }
+   ],
+   "words": [
+    "crosses the x-axis at x = minus 2, 2",
+    "crosses the y-axis at y = 1",
+    "jump at x = 0",
+    "starts at minus 2, 0",
+    "ends at 2, 0"
+   ],
+   "limits": [
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 0.5
+    },
+    {
+     "defined": true,
+     "y": 0.75
+    },
+    {
+     "defined": true,
+     "y": 1
+    },
+    {
+     "defined": true,
+     "y": 1.75
+    },
+    {
+     "defined": true,
+     "y": 1.5
+    },
+    {
+     "defined": true,
+     "y": 1
+    },
+    {
+     "defined": true,
+     "y": 0.5
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    }
+   ],
+   "lo": -2,
+   "hi": 2,
+   "pieces": [
+    -1,
+    -1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    1,
+    1,
+    1,
+    -1
+   ]
+  },
+  "d1": {
+   "landmarks": [
+    {
+     "kind": "endpoint",
+     "x": -2,
+     "y": 0.5,
+     "included": false,
+     "side": "start"
+    },
+    {
+     "kind": "endpoint",
+     "x": 2,
+     "y": -1,
+     "included": false,
+     "side": "end"
+    }
+   ],
+   "dots": [
+    {
+     "kind": "open dot",
+     "x": -2,
+     "y": 0.5,
+     "jump": false,
+     "hole": false,
+     "single": false,
+     "away": false
+    },
+    {
+     "kind": "open dot",
+     "x": 0,
+     "y": 0.5,
+     "jump": true,
+     "hole": false,
+     "single": false,
+     "away": false
+    },
+    {
+     "kind": "open dot",
+     "x": 0,
+     "y": -1,
+     "jump": true,
+     "hole": false,
+     "single": false,
+     "away": false
+    },
+    {
+     "kind": "open dot",
+     "x": 2,
+     "y": -1,
+     "jump": false,
+     "hole": false,
+     "single": false,
+     "away": false
+    }
+   ],
+   "formulas": [
+    {
+     "kind": "a flat line",
+     "text": "y = 0.5",
+     "from": -2,
+     "to": 0,
+     "slope": 0
+    },
+    {
+     "kind": "a flat line",
+     "text": "y = -1",
+     "from": 0,
+     "to": 2,
+     "slope": 0
+    }
+   ],
+   "words": [
+    "jump at x = 0",
+    "starts at minus 2, 0.5, not including that point",
+    "ends at 2, minus 1, not including that point"
+   ],
+   "limits": [
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": true,
+     "y": 0.5
+    },
+    {
+     "defined": true,
+     "y": 0.5
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": true,
+     "y": -1
+    },
+    {
+     "defined": true,
+     "y": -1
+    },
+    {
+     "defined": true,
+     "y": -1
+    },
+    {
+     "defined": true,
+     "y": -1
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    }
+   ],
+   "lo": -2,
+   "hi": 2,
+   "pieces": [
+    -1,
+    -1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    1,
+    1,
+    1,
+    -1
+   ]
+  },
+  "d2": {
+   "landmarks": [
+    {
+     "kind": "endpoint",
+     "x": -2,
+     "y": 0,
+     "included": false,
+     "side": "start"
+    },
+    {
+     "kind": "endpoint",
+     "x": 2,
+     "y": 0,
+     "included": false,
+     "side": "end"
+    }
+   ],
+   "dots": [
+    {
+     "kind": "open dot",
+     "x": -2,
+     "y": 0,
+     "jump": false,
+     "hole": false,
+     "single": false,
+     "away": false
+    },
+    {
+     "kind": "open dot",
+     "x": 0,
+     "y": 0,
+     "jump": false,
+     "hole": true,
+     "single": false,
+     "away": false
+    },
+    {
+     "kind": "open dot",
+     "x": 2,
+     "y": 0,
+     "jump": false,
+     "hole": false,
+     "single": false,
+     "away": false
+    }
+   ],
+   "formulas": [
+    {
+     "kind": "a flat line",
+     "text": "y = 0",
+     "from": -2,
+     "to": 2,
+     "slope": 0
+    }
+   ],
+   "words": [
+    "hole at 0, 0",
+    "starts at minus 2, 0, not including that point",
+    "ends at 2, 0, not including that point"
+   ],
+   "limits": [
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": false,
+     "hole": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    }
+   ],
+   "lo": -2,
+   "hi": 2,
+   "pieces": [
+    -1,
+    -1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    -1
+   ]
+  },
+  "slopes": [
+   [
+    {
+     "left": null,
+     "right": 0.5
+    },
+    {
+     "left": 0.5,
+     "right": null
+    }
+   ],
+   [
+    {
+     "left": null,
+     "right": -1
+    },
+    {
+     "left": -1,
+     "right": null
+    }
+   ]
+  ]
+ },
+ "away": {
+  "results": [
+   {
+    "ok": true,
+    "piece": 0,
+    "point": 0,
+    "how": "start"
+   },
+   {
+    "ok": true,
+    "piece": 0,
+    "point": 1,
+    "how": "extend"
+   },
+   {
+    "ok": true,
+    "piece": 0,
+    "point": 2,
+    "how": "extend"
+   },
+   {
+    "ok": true,
+    "piece": 0,
+    "point": 1,
+    "open": true,
+    "swapped": null
+   },
+   {
+    "ok": true,
+    "piece": 1,
+    "point": 0,
+    "how": "start"
+   }
+  ],
+  "drawing": {
+   "pieces": [
+    {
+     "points": [
+      {
+       "x": -2,
+       "y": 1
+      },
+      {
+       "x": 0,
+       "y": 1,
+       "open": true
+      },
+      {
+       "x": 2,
+       "y": 1
+      }
+     ]
+    },
+    {
+     "points": [
+      {
+       "x": 0,
+       "y": 3
+      }
+     ]
+    }
+   ]
+  },
+  "drawn": {
+   "landmarks": [
+    {
+     "kind": "endpoint",
+     "x": -2,
+     "y": 1,
+     "included": true,
+     "side": "start"
+    },
+    {
+     "kind": "y-axis",
+     "x": 0,
+     "y": 3
+    },
+    {
+     "kind": "endpoint",
+     "x": 2,
+     "y": 1,
+     "included": true,
+     "side": "end"
+    }
+   ],
+   "dots": [
+    {
+     "kind": "open dot",
+     "x": 0,
+     "y": 1,
+     "jump": false,
+     "hole": true,
+     "single": false,
+     "away": false
+    },
+    {
+     "kind": "solid dot",
+     "x": 0,
+     "y": 3,
+     "jump": false,
+     "single": true,
+     "away": true
+    }
+   ],
+   "formulas": [
+    {
+     "kind": "a flat line",
+     "text": "y = 1",
+     "from": -2,
+     "to": 2,
+     "slope": 0
+    }
+   ],
+   "words": [
+    "crosses the y-axis at y = 3",
+    "hole at 0, 1",
+    "starts at minus 2, 1",
+    "ends at 2, 1",
+    "solid dot at 0, 3"
+   ],
+   "limits": [
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": true,
+     "y": 1
+    },
+    {
+     "defined": true,
+     "y": 1
+    },
+    {
+     "defined": true,
+     "y": 1
+    },
+    {
+     "defined": true,
+     "y": 3
+    },
+    {
+     "defined": true,
+     "y": 1
+    },
+    {
+     "defined": true,
+     "y": 1
+    },
+    {
+     "defined": true,
+     "y": 1
+    },
+    {
+     "defined": true,
+     "y": 1
+    },
+    {
+     "defined": true,
+     "y": 1
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    }
+   ],
+   "lo": -2,
+   "hi": 2,
+   "pieces": [
+    -1,
+    -1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    -1
+   ]
+  },
+  "d1": {
+   "landmarks": [
+    {
+     "kind": "endpoint",
+     "x": -2,
+     "y": 0,
+     "included": false,
+     "side": "start"
+    },
+    {
+     "kind": "endpoint",
+     "x": 2,
+     "y": 0,
+     "included": false,
+     "side": "end"
+    }
+   ],
+   "dots": [
+    {
+     "kind": "open dot",
+     "x": -2,
+     "y": 0,
+     "jump": false,
+     "hole": false,
+     "single": false,
+     "away": false
+    },
+    {
+     "kind": "open dot",
+     "x": 0,
+     "y": 0,
+     "jump": false,
+     "hole": true,
+     "single": false,
+     "away": false
+    },
+    {
+     "kind": "open dot",
+     "x": 2,
+     "y": 0,
+     "jump": false,
+     "hole": false,
+     "single": false,
+     "away": false
+    }
+   ],
+   "formulas": [
+    {
+     "kind": "a flat line",
+     "text": "y = 0",
+     "from": -2,
+     "to": 2,
+     "slope": 0
+    }
+   ],
+   "words": [
+    "hole at 0, 0",
+    "starts at minus 2, 0, not including that point",
+    "ends at 2, 0, not including that point"
+   ],
+   "limits": [
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": false,
+     "hole": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    }
+   ],
+   "lo": -2,
+   "hi": 2,
+   "pieces": [
+    -1,
+    -1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    -1
+   ]
+  },
+  "d2": {
+   "landmarks": [
+    {
+     "kind": "endpoint",
+     "x": -2,
+     "y": 0,
+     "included": false,
+     "side": "start"
+    },
+    {
+     "kind": "endpoint",
+     "x": 2,
+     "y": 0,
+     "included": false,
+     "side": "end"
+    }
+   ],
+   "dots": [
+    {
+     "kind": "open dot",
+     "x": -2,
+     "y": 0,
+     "jump": false,
+     "hole": false,
+     "single": false,
+     "away": false
+    },
+    {
+     "kind": "open dot",
+     "x": 0,
+     "y": 0,
+     "jump": false,
+     "hole": true,
+     "single": false,
+     "away": false
+    },
+    {
+     "kind": "open dot",
+     "x": 2,
+     "y": 0,
+     "jump": false,
+     "hole": false,
+     "single": false,
+     "away": false
+    }
+   ],
+   "formulas": [
+    {
+     "kind": "a flat line",
+     "text": "y = 0",
+     "from": -2,
+     "to": 2,
+     "slope": 0
+    }
+   ],
+   "words": [
+    "hole at 0, 0",
+    "starts at minus 2, 0, not including that point",
+    "ends at 2, 0, not including that point"
+   ],
+   "limits": [
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": false,
+     "hole": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    }
+   ],
+   "lo": -2,
+   "hi": 2,
+   "pieces": [
+    -1,
+    -1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    -1
+   ]
+  },
+  "slopes": [
+   [
+    {
+     "left": null,
+     "right": 0
+    },
+    {
+     "left": 0,
+     "right": 0
+    },
+    {
+     "left": 0,
+     "right": null
+    }
+   ],
+   [
+    {
+     "left": null,
+     "right": null
+    }
+   ]
+  ]
+ },
+ "cubicish": {
+  "results": [
+   {
+    "ok": true,
+    "piece": 0,
+    "point": 0,
+    "how": "start"
+   },
+   {
+    "ok": true,
+    "piece": 0,
+    "point": 1,
+    "how": "extend"
+   },
+   {
+    "ok": true,
+    "piece": 0,
+    "point": 2,
+    "how": "extend"
+   },
+   {
+    "ok": true,
+    "piece": 0,
+    "point": 3,
+    "how": "extend"
+   },
+   {
+    "ok": true,
+    "piece": 0,
+    "point": 2
+   }
+  ],
+  "drawing": {
+   "pieces": [
+    {
+     "points": [
+      {
+       "x": -2,
+       "y": -3,
+       "smooth": true
+      },
+      {
+       "x": -1,
+       "y": 1,
+       "smooth": true
+      },
+      {
+       "x": 0.5,
+       "y": -0.5,
+       "smooth": true
+      },
+      {
+       "x": 2,
+       "y": 2,
+       "smooth": true
+      }
+     ]
+    }
+   ]
+  },
+  "drawn": {
+   "landmarks": [
+    {
+     "kind": "endpoint",
+     "x": -2,
+     "y": -3,
+     "included": true,
+     "side": "start"
+    },
+    {
+     "kind": "x-axis",
+     "x": -1.5,
+     "y": 0,
+     "touches": false
+    },
+    {
+     "kind": "maximum",
+     "x": -1,
+     "y": 1
+    },
+    {
+     "kind": "x-axis",
+     "x": -0.0804447146581,
+     "y": 0,
+     "touches": false
+    },
+    {
+     "kind": "y-axis",
+     "x": 0,
+     "y": -0.11111111111111116
+    },
+    {
+     "kind": "minimum",
+     "x": 0.5,
+     "y": -0.5
+    },
+    {
+     "kind": "x-axis",
+     "x": 1.17082039325,
+     "y": 0,
+     "touches": false
+    },
+    {
+     "kind": "endpoint",
+     "x": 2,
+     "y": 2,
+     "included": true,
+     "side": "end"
+    }
+   ],
+   "dots": [],
+   "formulas": [
+    {
+     "kind": "a parabola",
+     "text": "y = -4x^2 - 8x - 3",
+     "from": -2,
+     "to": -1,
+     "slope": null
+    },
+    {
+     "kind": "a cubic curve",
+     "text": "y = 0.8889x^3 + 0.6667x^2 - 1.3333x - 0.1111",
+     "from": -1,
+     "to": 0.5,
+     "slope": null
+    },
+    {
+     "kind": "a parabola",
+     "text": "y = 1.1111x^2 - 1.1111x - 0.2222",
+     "from": 0.5,
+     "to": 2,
+     "slope": null
+    }
+   ],
+   "words": [
+    "crosses the x-axis at x = minus 1.5, minus 0.08, 1.17",
+    "crosses the y-axis at y = minus 0.11",
+    "peak at minus 1, 1",
+    "valley at 0.5, minus 0.5",
+    "starts at minus 2, minus 3",
+    "ends at 2, 2"
+   ],
+   "limits": [
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": true,
+     "y": -3
+    },
+    {
+     "defined": true,
+     "y": 1
+    },
+    {
+     "defined": true,
+     "y": 0.6111111111111112
+    },
+    {
+     "defined": true,
+     "y": -0.11111111111111116
+    },
+    {
+     "defined": true,
+     "y": -0.38888888888888884
+    },
+    {
+     "defined": true,
+     "y": -0.5
+    },
+    {
+     "defined": true,
+     "y": -0.22222222222222227
+    },
+    {
+     "defined": true,
+     "y": 0.6111111111111109
+    },
+    {
+     "defined": true,
+     "y": 2
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    }
+   ],
+   "lo": -2,
+   "hi": 2,
+   "pieces": [
+    -1,
+    -1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    -1
+   ]
+  },
+  "d1": {
+   "landmarks": [
+    {
+     "kind": "endpoint",
+     "x": -2,
+     "y": 8,
+     "included": false,
+     "side": "start"
+    },
+    {
+     "kind": "corner",
+     "shape": "sharp corner",
+     "x": -1,
+     "y": 0,
+     "slopeLeft": -8,
+     "slopeRight": -4
+    },
+    {
+     "kind": "x-axis",
+     "x": -1,
+     "y": 0,
+     "touches": false
+    },
+    {
+     "kind": "minimum",
+     "x": -0.25,
+     "y": -1.5
+    },
+    {
+     "kind": "y-axis",
+     "x": 0,
+     "y": -1.33333333333
+    },
+    {
+     "kind": "corner",
+     "shape": "sharp corner",
+     "x": 0.5,
+     "y": 0,
+     "slopeLeft": 4,
+     "slopeRight": 2.22222
+    },
+    {
+     "kind": "x-axis",
+     "x": 0.5,
+     "y": 0,
+     "touches": false
+    },
+    {
+     "kind": "endpoint",
+     "x": 2,
+     "y": 3.33333333333,
+     "included": false,
+     "side": "end"
+    }
+   ],
+   "dots": [
+    {
+     "kind": "open dot",
+     "x": -2,
+     "y": 8,
+     "jump": false,
+     "hole": false,
+     "single": false,
+     "away": false
+    },
+    {
+     "kind": "open dot",
+     "x": 2,
+     "y": 3.33333333333,
+     "jump": false,
+     "hole": false,
+     "single": false,
+     "away": false
+    }
+   ],
+   "formulas": [
+    {
+     "kind": "a straight line",
+     "text": "y = -8x - 8",
+     "from": -2,
+     "to": -1,
+     "slope": -8
+    },
+    {
+     "kind": "a parabola",
+     "text": "y = 2.6667x^2 + 1.3333x - 1.3333",
+     "from": -1,
+     "to": 0.5,
+     "slope": null
+    },
+    {
+     "kind": "a straight line",
+     "text": "y = 2.2222x - 1.1111",
+     "from": 0.5,
+     "to": 2,
+     "slope": 2.2222
+    }
+   ],
+   "words": [
+    "crosses the x-axis at x = minus 1, 0.5",
+    "crosses the y-axis at y = minus 1.33",
+    "valley at minus 0.25, minus 1.5",
+    "sharp corner at minus 1, 0",
+    "sharp corner at 0.5, 0",
+    "starts at minus 2, 8, not including that point",
+    "ends at 2, 3.33, not including that point"
+   ],
+   "limits": [
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": -1.33333333333
+    },
+    {
+     "defined": true,
+     "y": -1.33333333333
+    },
+    {
+     "defined": true,
+     "y": -0.833333333333
+    },
+    {
+     "defined": true,
+     "y": 0
+    },
+    {
+     "defined": true,
+     "y": 1.11111111111
+    },
+    {
+     "defined": true,
+     "y": 2.22222222222
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    }
+   ],
+   "lo": -2,
+   "hi": 2,
+   "pieces": [
+    -1,
+    -1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    -1
+   ]
+  },
+  "d2": {
+   "landmarks": [
+    {
+     "kind": "endpoint",
+     "x": -2,
+     "y": -8,
+     "included": false,
+     "side": "start"
+    },
+    {
+     "kind": "x-axis",
+     "x": -0.25,
+     "y": 0,
+     "touches": false
+    },
+    {
+     "kind": "y-axis",
+     "x": 0,
+     "y": 1.33333333333
+    },
+    {
+     "kind": "endpoint",
+     "x": 2,
+     "y": 2.22222222222,
+     "included": false,
+     "side": "end"
+    }
+   ],
+   "dots": [
+    {
+     "kind": "open dot",
+     "x": -2,
+     "y": -8,
+     "jump": false,
+     "hole": false,
+     "single": false,
+     "away": false
+    },
+    {
+     "kind": "open dot",
+     "x": -1,
+     "y": -8,
+     "jump": true,
+     "hole": false,
+     "single": false,
+     "away": false
+    },
+    {
+     "kind": "open dot",
+     "x": -1,
+     "y": -4,
+     "jump": true,
+     "hole": false,
+     "single": false,
+     "away": false
+    },
+    {
+     "kind": "open dot",
+     "x": 0.5,
+     "y": 4,
+     "jump": true,
+     "hole": false,
+     "single": false,
+     "away": false
+    },
+    {
+     "kind": "open dot",
+     "x": 0.5,
+     "y": 2.22222222222,
+     "jump": true,
+     "hole": false,
+     "single": false,
+     "away": false
+    },
+    {
+     "kind": "open dot",
+     "x": 2,
+     "y": 2.22222222222,
+     "jump": false,
+     "hole": false,
+     "single": false,
+     "away": false
+    }
+   ],
+   "formulas": [
+    {
+     "kind": "a flat line",
+     "text": "y = -8",
+     "from": -2,
+     "to": -1,
+     "slope": 0
+    },
+    {
+     "kind": "a straight line",
+     "text": "y = 5.3333x + 1.3333",
+     "from": -1,
+     "to": 0.5,
+     "slope": 5.3333
+    },
+    {
+     "kind": "a flat line",
+     "text": "y = 2.2222",
+     "from": 0.5,
+     "to": 2,
+     "slope": 0
+    }
+   ],
+   "words": [
+    "crosses the x-axis at x = minus 0.25",
+    "crosses the y-axis at y = 1.33",
+    "jump at x = minus 1",
+    "jump at x = 0.5",
+    "starts at minus 2, minus 8, not including that point",
+    "ends at 2, 2.22, not including that point"
+   ],
+   "limits": [
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": true,
+     "y": -1.33333333333
+    },
+    {
+     "defined": true,
+     "y": 1.33333333333
+    },
+    {
+     "defined": true,
+     "y": 2.66666666667
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": true,
+     "y": 2.22222222222
+    },
+    {
+     "defined": true,
+     "y": 2.22222222222
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    },
+    {
+     "defined": false,
+     "hole": false,
+     "y": null
+    }
+   ],
+   "lo": -2,
+   "hi": 2,
+   "pieces": [
+    -1,
+    -1,
+    0,
+    0,
+    1,
+    1,
+    1,
+    1,
+    2,
+    2,
+    2,
+    -1
+   ]
+  },
+  "slopes": [
+   [
+    {
+     "left": null,
+     "right": 8
+    },
+    {
+     "left": 0,
+     "right": 0
+    },
+    {
+     "left": 0,
+     "right": 0
+    },
+    {
+     "left": 3.3333333333333335,
+     "right": null
+    }
+   ]
+  ]
+ },
+ "numbers": [
+  {
+   "t": "y = 2x^2 - 3x + 1",
+   "n": [
+    {
+     "value": 2,
+     "start": 4,
+     "end": 5
+    },
+    {
+     "value": 2,
+     "start": 7,
+     "end": 8
+    },
+    {
+     "value": 3,
+     "start": 11,
+     "end": 12
+    },
+    {
+     "value": 1,
+     "start": 16,
+     "end": 17
+    }
+   ],
+   "set": "y = (-1.25)x^2 - 3x + 1",
+   "set2": "y = 2x^4 - 3x + 1"
+  },
+  {
+   "t": "y = (-2)x + 0.5",
+   "n": [
+    {
+     "value": -2,
+     "start": 4,
+     "end": 8
+    },
+    {
+     "value": 0.5,
+     "start": 12,
+     "end": 15
+    }
+   ],
+   "set": "y = (-1.25)x + 0.5",
+   "set2": "y = (-2)x + 4"
+  },
+  {
+   "t": "sin(3x) + 10",
+   "n": [
+    {
+     "value": 3,
+     "start": 4,
+     "end": 5
+    },
+    {
+     "value": 10,
+     "start": 10,
+     "end": 12
+    }
+   ],
+   "set": "sin((-1.25)x) + 10",
+   "set2": "sin(3x) + 4"
+  }
+ ],
+ "names": [
+  "f",
+  "g",
+  "p",
+  "f11"
+ ]
+}

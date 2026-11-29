@@ -6,37 +6,39 @@ NVDA and MathCAT. You can:
 - write notes and homework, typing equations as plain text, such as `(x^2 - 4)/(x - 2)`;
 - check each step of your work against the line above (it never gives the answer);
 - explore graphs by sound, and draw your own graphs with the keyboard;
-- open course PDFs and LaTeX files as real, readable maths;
-- hand in your work as Word, PDF or braille.
+- open course PDFs and LaTeX files as real, readable maths, and explore the graphs in them;
+- hand in your work as Word or PDF.
 
-Everything runs on your own computer, without AI unless you add it. It is a beta made by one
-student, built first for one calculus course, so read [What has been tested](#what-has-been-tested)
-before relying on it. The [changelog](notebook/CHANGELOG.md) lists what is new in 0.8.2.2.
+Version 0.9 is a rewrite: Math Notebook moved from Python and Electron to Rust, and is now one
+Windows program. It starts in about half a second and reads PDFs about ten times faster, with the
+same results. Everything runs on your own computer: graphs in pictures are read by a small local
+AI, and nothing is sent online. It is a beta made by one student,
+built first for one calculus course, so read [What has been tested](#what-has-been-tested) before
+relying on it. The [changelog](CHANGELOG.md) lists everything that is new.
 
 ## Download
 
-Get it from the [Releases page](https://github.com/ahemyaz06/math-notebook/releases), for 64-bit
-Windows 10 or 11. There are two versions; both read course PDFs made with LaTeX without any AI.
+Get **MathNotebook-0.9.0.zip** from the [Releases page](https://github.com/ahemyaz06/math-notebook/releases),
+for 64-bit Windows 10 or 11.
 
-- **Math-Notebook-Setup.exe** installs it, with a Start menu shortcut and an uninstaller. It
-  installs for you only (no administrator needed) unless you choose all users. A newer setup
-  installs over the old one and keeps your settings.
-- **Math-Notebook-portable.zip** needs no install. Extract it anywhere, even a USB stick, and run
-  `Math Notebook.exe`. Your settings stay in a `data` folder beside it.
+1. Extract all of the zip into a folder you can write to (the Desktop, a USB stick).
+2. Run **MathNotebook.exe**. Keep it beside the `runtime` folder, which holds the PDF reader and
+   the picture reader. Nothing is installed, and nothing else is needed.
+3. The program is not code-signed, so Windows may say "Windows protected your PC": choose
+   **More info**, then **Run anyway**.
 
-The app is not code-signed, so Windows may warn you:
+`SHA256SUMS.txt` in the release lets you check that the zip is the one published. To update,
+extract the new zip into a new folder (and copy your `data` folder into it, if you made one).
 
-- "Windows protected your PC": choose **More info**, then **Run anyway**.
-- "The publisher could not be verified": choose **Run**.
-
-`SHA256SUMS.txt` in each release lets you check that the files are the ones published.
-
-Updates are never installed by themselves. Help > Check for updates tells you when a newer version
-is out and opens its download page; Help > Settings > Writing can check at every start.
+**First, turn on the two reading settings.** In 0.9.0 they are off at first, and NVDA hears
+equations best with both on. Press **Ctrl+comma**; Settings opens. Press **Tab** twice, to "NVDA
+reads equations inside the document, as in Word", and press **Space**. Press **Tab** once, to "The
+status line speaks its messages", and press **Space**. Press **Escape**: they are kept at once.
 
 ## Your first ten minutes
 
-1. Open Math Notebook. The cursor is in an empty document, and NVDA stays in focus mode, as in Word.
+1. Open MathNotebook.exe. The cursor is in an empty document, and NVDA stays in focus mode, as in
+   Word.
 2. Type `y = x^2 - 4` and press **Ctrl+Shift+E**. It becomes a real equation.
 3. Press **Ctrl+G** on it. Graph mode opens: **Space** plays the curve, **J** and **K** step along
    it, **I** describes it, **Escape** goes back.
@@ -46,113 +48,90 @@ is out and opens its download page; Help > Settings > Writing can check at every
 6. Open **Help > Sound guide and lessons** to learn the graph sounds, one idea at a time.
 
 **F1** lists every key. Every command is also in the menus (press **Alt**). The full guide is in
-the app under Help > User guide, and here: [notebook/README.md](notebook/README.md).
+the program under Help > User guide, and here: [apps/nb-native/guide/README.md](apps/nb-native/guide/README.md).
 
-## Optional extras
+## With NVDA
 
-None of these are needed. Each is installed separately.
+- With the reading settings above on, NVDA reads each equation inside the text in MathCAT's words,
+  as it does in Word, with no add-on. Browse mode works too (NVDA+Space, H for headings).
+- The status line speaks short messages; F6 goes to it and NVDA+End reads it.
+- The NVDA add-on, attached to each release, is optional: it only makes an empty answer line say
+  just its words, and it acts only in Math Notebook's window.
 
-### The AI add-on (not in the portable version)
+## Optional: checking PDF equations with Tectonic
 
-It describes pictures and reads pages whose maths is not stored as text (scans, and textbooks that
-draw their formulas). It can misread details, so what it writes is checked against the PDF's own
-text where possible. It needs a graphics card with about 8 GB of memory, and the model is loaded
-only while it is needed.
-
-When running from source (below), the first command gets the runner and the Qwen3-VL-8B model. The
-second is optional and adds Qwen3.5-9B (about 6.6 GB):
-
-```
-.\recognition-lab\.venv\Scripts\python.exe recognition-lab\download_vlm.py
-.\recognition-lab\.venv\Scripts\python.exe recognition-lab\download_qwen35_9b.py
-```
-
-Then choose the model in Help > Settings > AI add-on.
-
-### Checking PDF equations with Tectonic
-
-For PDF pages read without AI, the notebook can use [Tectonic](https://tectonic-typesetting.github.io/)
-to typeset each equation again and compare it with the page, which catches and corrects some
-misreadings. Install Tectonic
-([installation](https://tectonic-typesetting.github.io/book/latest/installation/), or the Windows
-zip from its [releases page](https://github.com/tectonic-typesetting/tectonic/releases)), then put
-`tectonic.exe` on your PATH or set the environment variable `TECTONIC` to its full path. The switch
-is Help > Settings > Reading PDFs > Check each equation.
-[More in the guide](notebook/README.md#checking-pdf-equations-with-tectonic-optional).
-
-### Braille
-
-File > Save as > Braille (BRF) makes a braille ready file with
-[BrailleBlaster](https://www.brailleblaster.org/) (free, from the American Printing House). Every
-equation goes to it as MathML. For Nemeth maths, choose UEB with Nemeth in BrailleBlaster's
-Translation settings. The approach follows Owen Petronick's Braille Check.
+The notebook can use [Tectonic](https://tectonic-typesetting.github.io/) to typeset each equation
+read from a PDF again and compare it with the page, which catches and corrects some misreadings.
+Install Tectonic ([installation](https://tectonic-typesetting.github.io/book/latest/installation/)),
+then put `tectonic.exe` on your PATH or set the environment variable `TECTONIC` to its full path.
+The switch is Tools > Settings > PDFs.
 
 ## What has been tested
 
-- **Automatic tests** drive the real app with key presses and check what it does and says. They
-  also check the maths conversions, graphs, Word equations, PDF reading, and the portable and
-  installed copies. They cannot hear a screen reader.
-- **Used every day with NVDA and MathCAT** by the author, a blind student, for real coursework.
-- **Only one computer**: Windows 11 with NVDA, MathCAT and Access8Math, in US English. JAWS,
-  Narrator, other languages, macOS and Linux have not been tried.
-- **Course material**: the PDF reader was built and checked on one calculus course's LaTeX PDFs and a
-  few textbooks. PDFs made other ways (Word, scans) are less sure, and an unusual layout can be read
-  wrongly without a warning.
-- **Tectonic check**: tried with Tectonic 0.17.0 on 868 equations from one course (863 matched,
-  1 corrected, 4 misreadings caught but not corrected). It does not help with PDFs made by Word or
-  scanned.
-- **Braille**: tried with BrailleBlaster 3.2.5. It has been read back by a program, not yet by a
-  braille reader.
+- **Automatic tests** drive the real program with key presses, with no window on the screen, and
+  check what it does and says. The PDF reader gives the same results as 0.8.2.2 on every one of 349
+  course pages it was compared on. The tests cannot hear a screen reader.
+- **Used with NVDA and MathCAT** by the author, a blind student, for real coursework.
+- **Only one computer**: Windows 11 with NVDA 2026.3 and MathCAT, in US English. JAWS, Narrator
+  and other languages have not been tried.
+- **Course material**: the PDF reader was built and checked on one calculus course's LaTeX PDFs and
+  a few textbooks. PDFs made other ways (Word, scans) are less sure, and an unusual layout can be
+  read wrongly without a warning.
+- **Graphs in pictures** are read by a small local AI inside the program. Their numbers are
+  estimates, and a graph whose points lie close together says so.
 
 The full list is in the guide, under
-[What does not work yet, and what is not tested](notebook/README.md#what-does-not-work-yet-and-what-is-not-tested).
+[What does not work yet, and what is not tested](apps/nb-native/guide/README.md#what-does-not-work-yet-and-what-is-not-tested).
+
+## Not in 0.9 yet
+
+- Braille (BRF) export: 0.8.2.2 (below) still makes braille files.
+- Copying a graph as LaTeX, and checking for updates. New versions are on the Releases page.
 
 ## Privacy
 
-- Nothing about you or your documents leaves your computer.
-- The app goes online only to check for a newer version, when you choose Help > Check for updates
-  or at each start if you turned that on. It asks GitHub's public "latest release" address once.
+- Nothing about you or your documents leaves your computer. The program does not go online.
 - If you install Tectonic, Tectonic itself downloads the TeX packages it needs the first time it
   runs. Your equations are typeset on your computer.
-- The app listens only on this computer (127.0.0.1) and refuses requests from websites. Imported
-  documents and pasted text are filtered before they reach the editor.
 - Spelling uses Windows' own spell checker; Add to dictionary adds the word to your Windows
   dictionary, which Word and Edge use too.
-- Settings and imported PDFs are kept in `%LOCALAPPDATA%\MathNotebook` (installed, or running from
-  source), or in the `data` folder beside the portable copy's exe.
+- Settings, drafts and imported PDFs are kept in `%LOCALAPPDATA%\MathNotebookRust`, or in a `data`
+  folder beside MathNotebook.exe if you make one.
 
 ## What is in this repository
 
-- [`notebook/`](notebook/README.md): **Math Notebook**, the app itself.
-- [`sound-lab/`](sound-lab/README.md): **Sound Lab**, the graph sounds on their own, for trying and
-  tuning them. The notebook uses its sound engine.
-- [`recognition-lab/`](recognition-lab/README.txt): **Recognition Lab**, which reads graphs from
-  pictures and PDF pages. The notebook uses its PDF reading.
+- [`apps/nb-native/`](apps/nb-native): **Math Notebook 0.9**, the program.
+- [`crates/nb-core/`](crates/nb-core): its core: PDF reading, the picture reader, MathCAT speech,
+  LaTeX to MathML.
+- [`crates/accessible-doc/`](crates/accessible-doc/README.md): the document NVDA reads like Word,
+  with equations inside the text. A library of its own.
+- [`nvda-addon/`](nvda-addon): the optional NVDA add-on.
+- [`notebook/`](notebook/README.md): Math Notebook 0.8.2.2, the older Python and Electron version.
+- [`sound-lab/`](sound-lab/README.md) and [`recognition-lab/`](recognition-lab/README.txt): the
+  labs 0.8.2.2 was built with.
 
-The notebook needs the other two folders, so keep them together.
+## Building from source
 
-## Running from source (Windows)
+Install [Rust](https://rustup.rs/), then in this folder:
 
-1. Install [Node.js](https://nodejs.org/) (22.12 or newer) and [Python 3.12](https://www.python.org/).
-2. Open a terminal in this folder and run:
+```
+cargo build --release -p nb-native
+```
 
-   ```
-   npm ci
-   py -3.12 -m venv recognition-lab\.venv
-   .\recognition-lab\.venv\Scripts\python.exe -m pip install -r recognition-lab\requirements.txt
-   ```
+The program is `target\release\MathNotebook.exe`; it needs PDFium, ONNX Runtime and the picture
+models beside it in a `runtime` folder (they are in the release zip). `bash build-release.sh` (in
+Git Bash) makes the release zip. `cargo test -p nb-native -- --test-threads 1`, with
+`MATH_NOTEBOOK_TEST=1` set, runs the tests silently.
 
-3. Start the notebook with `notebook\Start Math Notebook.cmd`. Sound Lab is
-   `sound-lab\Start Sound Lab.cmd` (needs only Node.js), and Recognition Lab is
-   `recognition-lab\Start Recognition Lab.cmd`.
+## The older version, 0.8.2.2
 
-To build both Windows packages, install [Inno Setup 7](https://jrsoftware.org/isinfo.php) and run
-`.\recognition-lab\.venv\Scripts\python.exe notebook\build_release.py`. The installer, portable zip
-and checksums go into `dist`.
-
-Your own file locations (model files, a PDF folder) can go in `local-paths.json` in this folder;
-git leaves that file out.
+0.8.2.2 is the last Python and Electron version, kept for its braille export. Its installer and
+portable zip are on the [0.8.2.2 release](https://github.com/ahemyaz06/math-notebook/releases/tag/v0.8.2.2),
+its guide is [notebook/README.md](notebook/README.md), and its changes are in
+[notebook/CHANGELOG.md](notebook/CHANGELOG.md). It gets no new features.
 
 ## Licence
 
-MIT, see [LICENSE](LICENSE). Third-party parts are listed in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
+MIT, see [LICENSE](LICENSE). The libraries 0.9 is built from are listed in
+`licences/THIRD-PARTY.txt` inside the release zip; 0.8.2.2's third-party parts are in
+[THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).

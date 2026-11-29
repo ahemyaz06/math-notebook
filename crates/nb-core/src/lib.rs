@@ -1,0 +1,22 @@
+//! Math Notebook's core: everything that is not the user interface. Shared by both apps.
+pub mod attachments;
+pub mod clock;
+pub mod graph_reader;
+pub mod imageops;
+pub mod inspect;
+pub mod paths;
+pub mod pdf;
+pub mod pilresize;
+pub mod pipeline;
+pub mod plumb;
+pub mod pyjson;
+pub mod reader;
+pub mod search;
+pub mod recovery;
+pub mod settings;
+pub mod speech;
+pub mod spelling;
+pub mod store;
+pub mod tex;
+pub mod text_reader;
+pub mod vector_graph;

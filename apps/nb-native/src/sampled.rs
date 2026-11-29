@@ -1,0 +1,177 @@
+//! A curve known only by its points: a student copy whose formula is hidden (its `curves`, made
+//! by teacher.rs as 0.8.2.2's studentGraph does), or a graph read from a PDF. Heights between
+//! two points are on the straight line between them; a null in the samples is a break (a jump,
+//! an asymptote, a gap). The points of interest are the ones the record names, with the words
+//! graph-mode.js sampledFunction says for them.
+
+use crate::graph::{Kind, Landmark, say};
+use serde_json::Value;
+
+#[derive(Clone, Debug)]
+pub struct Sampled {
+    /// Unbroken runs of points, each in order of x.
+    runs: Vec<Vec<(f64, f64)>>,
+    pub marks: Vec<Landmark>,
+}
+
+fn pair(v: &Value) -> Option<(f64, f64)> {
+    Some((v.get(0)?.as_f64()?, v.get(1)?.as_f64()?))
+}
+fn numbers(v: Option<&Value>) -> Vec<f64> {
+    v.and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_f64).collect()).unwrap_or_default()
+}
+
+impl Sampled {
+    /// From one curve of a record, and the record's dots (holes, single points).
+    pub fn new(curve: &Value, dots: &[Value]) -> Sampled {
+        let mut runs: Vec<Vec<(f64, f64)>> = vec![vec![]];
+        let points = curve.get("samples").or_else(|| curve.get("corners")).and_then(Value::as_array).cloned().unwrap_or_default();
+        for p in &points {
+            match pair(p) {
+                Some(xy) => runs.last_mut().unwrap().push(xy),
+                None => {
+                    if !runs.last().unwrap().is_empty() {
+                        runs.push(vec![]);
+                    }
+                }
+            }
+        }
+        runs.retain(|r| !r.is_empty());
+        for r in &mut runs {
+            r.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+        }
+        let mut s = Sampled { runs, marks: vec![] };
+        let mut out = Vec::new();
+        for t in curve.get("turning_points").and_then(Value::as_array).into_iter().flatten() {
+            let Some((x, y)) = t.get("at").and_then(pair) else { continue };
+            let peak = t.get("kind").and_then(Value::as_str) == Some("peak");
+            out.push(Landmark { kind: if peak { Kind::Peak } else { Kind::Valley }, x, y, words: Some(format!("{} at {}, {}", if peak { "peak" } else { "valley" }, say(x), say(y))) });
+        }
+        let mut roots: Vec<(f64, bool)> = numbers(curve.get("crosses_x_axis_at")).into_iter().map(|x| (x, false)).collect();
+        roots.extend(numbers(curve.get("touches_x_axis_at")).into_iter().map(|x| (x, true)));
+        for &(x, touches) in &roots {
+            out.push(Landmark {
+                kind: if touches { Kind::Touches } else { Kind::Crosses },
+                x,
+                y: 0.0,
+                words: Some(format!("{} the x-axis at {}", if touches { "touches" } else { "crosses" }, say(x))),
+            });
+        }
+        let y_axis = curve.get("crosses_y_axis_at").and_then(Value::as_f64);
+        if let Some(y) = y_axis
+            && !roots.iter().any(|r| r.0 == 0.0)
+        {
+            out.push(Landmark { kind: Kind::YAxis, x: 0.0, y, words: Some(format!("crosses the y-axis at {}", say(y))) });
+        }
+        for sh in curve.get("shapes").and_then(Value::as_array).into_iter().flatten() {
+            let Some((x, y)) = sh.get("at").and_then(pair) else { continue };
+            let corner = sh.get("kind").and_then(Value::as_str) == Some("corner");
+            let words = sh.get("label").and_then(Value::as_str).map(String::from).unwrap_or_else(|| format!("{} at {}, {}", if corner { "corner" } else { "end" }, say(x), say(y)));
+            out.push(Landmark { kind: if corner { Kind::Corner } else { Kind::End }, x, y, words: Some(words) });
+        }
+        // Where it crosses the y-axis, when the record does not say.
+        if !out.iter().any(|l| l.kind == Kind::YAxis || (l.x == 0.0 && matches!(l.kind, Kind::Crosses | Kind::Touches))) {
+            let y = s.y(0.0);
+            if y.is_finite() {
+                let y = (y * 100.0).round() / 100.0 + 0.0;
+                out.push(if y == 0.0 {
+                    Landmark { kind: Kind::Crosses, x: 0.0, y: 0.0, words: Some("crosses the x-axis at 0".into()) }
+                } else {
+                    Landmark { kind: Kind::YAxis, x: 0.0, y, words: Some(format!("crosses the y-axis at {}", say(y))) }
+                });
+            }
+        }
+        for a in numbers(curve.get("asymptotes")) {
+            out.push(Landmark { kind: Kind::Asymptote, x: a, y: f64::NAN, words: Some(format!("vertical asymptote at x = {}", say(a))) });
+        }
+        for d in dots {
+            let Some((x, y)) = d.get("coordinate").and_then(pair) else { continue };
+            let kind = d.get("kind").and_then(Value::as_str).unwrap_or("solid dot");
+            let words = d.get("label").and_then(Value::as_str).map(String::from).unwrap_or_else(|| format!("{kind} at {}, {}", say(x), say(y)));
+            out.push(Landmark { kind: if kind == "open dot" { Kind::Hole } else { Kind::Dot }, x, y, words: Some(words) });
+        }
+        out.sort_by(|a, b| a.x.partial_cmp(&b.x).unwrap());
+        s.marks = out;
+        s
+    }
+
+    /// The curves of one function (pieces of one colour drawn side by side along x), its dots,
+    /// and the dashed vertical lines it runs off beside (its asymptotes).
+    pub fn group(curves: &[&Value], dots: &[Value], asymptotes: &[f64]) -> Sampled {
+        let mut runs = Vec::new();
+        let mut marks = Vec::new();
+        for c in curves {
+            let one = Sampled::new(c, &[]);
+            runs.extend(one.runs);
+            marks.extend(one.marks);
+        }
+        // a y-axis crossing is said once
+        let mut seen_y = false;
+        marks.retain(|m: &Landmark| {
+            if m.kind == Kind::YAxis {
+                if seen_y {
+                    return false;
+                }
+                seen_y = true;
+            }
+            true
+        });
+        for &a in asymptotes {
+            if !marks.iter().any(|m| m.kind == Kind::Asymptote && (m.x - a).abs() < 1e-9) {
+                marks.push(Landmark { kind: Kind::Asymptote, x: a, y: f64::NAN, words: Some(format!("vertical asymptote at x = {}", say(a))) });
+            }
+        }
+        for d in dots {
+            let Some((x, y)) = d.get("coordinate").and_then(pair) else { continue };
+            let kind = d.get("kind").and_then(Value::as_str).unwrap_or("solid dot");
+            let words = d.get("label").and_then(Value::as_str).map(String::from).unwrap_or_else(|| format!("{kind} at {}, {}", say(x), say(y)));
+            marks.push(Landmark { kind: if kind == "open dot" { Kind::Hole } else { Kind::Dot }, x, y, words: Some(words) });
+        }
+        marks.sort_by(|a, b| a.x.partial_cmp(&b.x).unwrap());
+        Sampled { runs, marks }
+    }
+
+    /// The height at x: on the line between the two points around it (NaN off the curve).
+    pub fn y(&self, x: f64) -> f64 {
+        for r in &self.runs {
+            let (a, b) = (r[0].0, r[r.len() - 1].0);
+            if x < a - 1e-9 || x > b + 1e-9 {
+                continue;
+            }
+            if r.len() == 1 {
+                return r[0].1;
+            }
+            let i = r.partition_point(|p| p.0 < x).clamp(1, r.len() - 1);
+            let (p, q) = (r[i - 1], r[i]);
+            if (q.0 - p.0).abs() < 1e-12 {
+                return q.1;
+            }
+            let t = ((x - p.0) / (q.0 - p.0)).clamp(0.0, 1.0);
+            return p.1 + t * (q.1 - p.1);
+        }
+        f64::NAN
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_curve_from_its_points() {
+        // y = x^2 at -2, -1, 0, 1, 2; a break; then (3, 1), (4, 1)
+        let c = serde_json::json!({
+            "kind": "curve", "label": "the function",
+            "samples": [[-2, 4], [-1, 1], [0, 0], [1, 1], [2, 4], null, [3, 1], [4, 1]],
+            "turning_points": [{"kind": "valley", "at": [0, 0]}], "crosses_x_axis_at": [], "touches_x_axis_at": [0],
+            "crosses_y_axis_at": null, "asymptotes": [], "shapes": []
+        });
+        let s = Sampled::new(&c, &[]);
+        assert_eq!(s.y(0.5), 0.5, "halfway between (0, 0) and (1, 1)");
+        assert_eq!(s.y(-1.5), 2.5);
+        assert!(s.y(2.5).is_nan(), "the break");
+        assert_eq!(s.y(3.5), 1.0);
+        let words: Vec<String> = s.marks.iter().map(|m| m.words.clone().unwrap()).collect();
+        assert_eq!(words, ["valley at 0, 0", "touches the x-axis at 0"], "turning points first, as graph-mode.js lists them");
+    }
+}

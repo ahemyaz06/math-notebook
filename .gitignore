@@ -6,6 +6,8 @@ dist/
 *.log
 *.pid
 local-paths.json
+target/
+runtime/
 recognition-lab/models/
 recognition-lab/bin/
 recognition-lab/outputs/
