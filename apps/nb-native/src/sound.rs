@@ -428,7 +428,7 @@ impl Engine {
     /// The line check's ding (a line that does not follow from the one above): two soft bell
     /// notes falling a fourth, 988 Hz then 740 Hz 0.12 s later, each a sine with a fainter fifth
     /// above, a 15 ms rise and an exponential fall over 0.45 s, in the centre. A falling pair
-    /// says "something to look at" more than a single note does (the owner asked for a more
+    /// says "something to look at" more than a single note does (the author asked for a more
     /// warning-like ding, 2026-11-27); still quiet, and nothing is spoken. Our own sound.
     pub fn ding(&mut self) {
         self.dings += 1;

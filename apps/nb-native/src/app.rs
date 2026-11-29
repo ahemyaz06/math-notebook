@@ -45,6 +45,11 @@ enum Dialog {
     Spelling { m: Mistake, to: String, selected: usize, first: bool },
     Table { cols: String, rows: String, header: bool, error: String, first: bool },
     Interval { eq: usize, main: String, text: String, error: String, first: bool },
+    /// Insert > Graph from equations: the functions typed, one on each line, and the line the
+    /// graph goes under.
+    GraphBox { text: String, line: usize, error: String, first: bool },
+    /// Help > Check for updates found a newer version: its number and its page on GitHub.
+    Update { version: String, page: String, first: bool },
     Convert { input: String, from: usize, to: usize, output: String, latex: String, error: String, note: String, first: bool },
     Ask { title: String, prompt: String, text: String, first: bool, error: String },
     /// Tools > Search all PDFs: the words, what was found ({id, name, page, line, text}), the
@@ -53,7 +58,7 @@ enum Dialog {
     /// Help > User guide: the guide or the changelog as lines; jump: put the caret on this line.
     Guide { file: String, lines: Vec<crate::guide::Line>, text: String, jump: Option<usize>, first: bool },
     /// Help > Sound guide: the lessons (where they are, the right answer), the sounds, the quiz.
-    SoundGuide { lesson: usize, lesson_on: bool, answer: Option<&'static str>, played: bool, result: String, quiz: Option<&'static str>, quiz_result: String, first: bool },
+    SoundGuide { lesson: usize, lesson_on: bool, answer: Option<&'static str>, heard: Option<&'static str>, played: bool, result: String, quiz: Option<&'static str>, quiz_result: String, first: bool },
 }
 
 /// A spelling mistake in the document, in characters of the document's text.
@@ -167,6 +172,10 @@ pub struct NotebookApp {
     /// the text itself, so Ctrl+Shift+E turns that piece back, not the whole sentence around it.
     from_equation: Option<(usize, usize, String)>,
     pending_announce: Option<(Instant, String)>,
+    /// A check for a newer version on its way (Help > Check for updates, or at start): whether
+    /// the user asked for it (then every outcome is said, else only a newer version), and where
+    /// its outcome arrives.
+    update_check: Option<(bool, std::sync::mpsc::Receiver<crate::update::Outcome>)>,
     prefetched_rev: u64,
     timed_out_asked: Option<Instant>,
     /// A thread is fetching equations' words now (one at a time: a thread per change piled up
@@ -259,6 +268,7 @@ impl NotebookApp {
             announced_eq: None,
             from_equation: None,
             pending_announce: None,
+            update_check: None,
             prefetched_rev: u64::MAX,
             timed_out_asked: None,
             prefetching: Default::default(),
@@ -623,6 +633,40 @@ impl NotebookApp {
         });
     }
 
+    /// The first word in typed maths: a run of four or more letters that is not a maths name
+    /// and does not start with one (sinx, sqrtx, thetax and dxdy are maths). LaTeX commands
+    /// and the words inside 	ext{...} are not counted.
+    fn word_in(text: &str) -> Option<String> {
+        const NAMES: &[&str] = &[
+            "sqrt", "cbrt", "root", "floor", "ceil", "cases", "otherwise", "when", "then", "else", "infinity", "infty",
+            "prod", "approx", "times", "cdot", "abs", "sum", "int",
+        ];
+        let text = crate::re(r"\\(?:text|textrm|textit|textbf|mathrm|mathit|mathbf|operatorname|mbox)\s*\{[^{}]*\}").replace_all(text, " ");
+        let known = |w: &str| {
+            let l = w.to_lowercase();
+            let names = crate::equation::FUNCTIONS.iter().chain(crate::equation::GREEK).chain(NAMES).chain(["dx", "dy", "dz", "dt", "du", "dr", "ds", "pi", "e"].iter());
+            names.clone().any(|n| l == n.to_lowercase()) || names.filter(|n| n.len() >= 2).any(|n| l.starts_with(&n.to_lowercase()))
+        };
+        let chars: Vec<char> = text.chars().collect();
+        let mut i = 0;
+        while i < chars.len() {
+            if chars[i].is_ascii_alphabetic() {
+                let start = i;
+                while i < chars.len() && chars[i].is_ascii_alphabetic() {
+                    i += 1;
+                }
+                let run: String = chars[start..i].iter().collect();
+                let command = start > 0 && chars[start - 1] == '\\';
+                if !command && run.len() >= 4 && !known(&run) {
+                    return Some(run);
+                }
+            } else {
+                i += 1;
+            }
+        }
+        None
+    }
+
     fn looks_latex(text: &str) -> bool {
         crate::re(r"\\|[_^]\{").is_match(text)
     }
@@ -640,6 +684,12 @@ impl NotebookApp {
     /// Ctrl+Shift+E's text to LaTeX. A whole line of LaTeX must also read back as maths, so a
     /// sentence with LaTeX in it ("Two in a row: a^{2} + b^{2}") does not become one equation.
     fn line_to_latex(text: &str, whole_line: bool) -> Result<String, String> {
+        // A sentence is not maths: "Find the zeros of the function." became the equation
+        // F i n d t h e z e r o s ... (0.9.0 review, 2026-11-29). Faking an equation is the
+        // worst thing the notebook can do, so a line with words stays text and says why.
+        if let Some(w) = Self::word_in(&Self::code_of(text)) {
+            return Err(format!("\"{w}\" is a word, not maths. To multiply letters, put spaces or * between them."));
+        }
         let latex = Self::to_latex(text)?;
         if whole_line && Self::looks_latex(text) {
             plain_to_latex(&latex_to_plain(&latex)).map_err(|e| e.0)?;
@@ -699,17 +749,49 @@ impl NotebookApp {
             return;
         };
         let AtomKind::Equation { latex, .. } = self.nb.doc.atoms[i].kind.clone() else { return };
-        let rec = match graph::make_graph(&[latex], 0) {
-            Ok(r) => r,
-            Err(e) => {
-                self.say(e);
-                return;
+        let line = self.nb.doc.line_of(self.nb.doc.atoms[i].start);
+        if let Err(e) = self.put_graph(&[latex], line, explore) {
+            self.say(e);
+        }
+    }
+
+    /// Insert > Graph from equations: a box for one function on each line (the equations on
+    /// this line are in it to start with). Until 2026-11-29 this item graphed only the equation
+    /// at the cursor, so a graph of two functions could not be made from the menu.
+    fn open_graph_box(&mut self) {
+        let line = self.caret_line();
+        let text = self.line_equations(line).iter().map(|l| latex_to_plain(l)).collect::<Vec<_>>().join("
+");
+        self.say("Graph from equations. Type one function on each line, for example y = x^2 and y = 2x + 3, then Control+Enter.");
+        self.dialog = Some(Dialog::GraphBox { text, line, error: String::new(), first: true });
+    }
+
+    /// The box's lines as LaTeX: each line typed maths or LaTeX (a comment after # is left out).
+    fn graph_box_latex(text: &str) -> Result<Vec<String>, String> {
+        let mut out = Vec::new();
+        for (k, raw) in text.lines().enumerate() {
+            let line = Self::code_of(raw);
+            if line.trim().is_empty() {
+                continue;
             }
-        };
+            match Self::to_latex(line.trim()) {
+                Ok(l) if !l.is_empty() => out.push(l),
+                Ok(_) => {}
+                Err(e) => return Err(format!("Line {}: {e}", k + 1)),
+            }
+        }
+        if out.is_empty() {
+            return Err("Type at least one function, for example y = x^2.".into());
+        }
+        Ok(out)
+    }
+
+    /// A graph of these functions in a new line under `line`; graph mode opens when `explore`.
+    fn put_graph(&mut self, latexes: &[String], line: usize, explore: bool) -> Result<(), String> {
+        let rec = graph::make_graph(latexes, 0)?;
         let id = self.nb.new_graph_id();
         self.nb.set_graph(&id, &rec);
         self.begin_step();
-        let line = self.nb.doc.line_of(self.nb.doc.atoms[i].start);
         let (_, le) = self.nb.doc.line_range(line);
         self.nb.doc.insert(le, "\n");
         let new_line = line + 1;
@@ -728,6 +810,7 @@ impl NotebookApp {
         } else {
             self.say(text);
         }
+        Ok(())
     }
 
     fn explore(&mut self, id: &str) {
@@ -824,14 +907,14 @@ impl NotebookApp {
     pub fn run(&mut self, cmd: Cmd, ctx: &egui::Context) {
         let line = self.caret_line();
         // In graph mode, the commands that change the document's text or formatting would act on
-        // the hidden document under the graph (Ctrl+I said "Italic on" there, the owner heard it).
+        // the hidden document under the graph (Ctrl+I said "Italic on" there, the author heard it).
         let changes_document = matches!(
             cmd,
             Cmd::Bold | Cmd::Italic | Cmd::Underline | Cmd::Heading1 | Cmd::Heading2 | Cmd::Heading3 | Cmd::NormalText
                 | Cmd::BulletList | Cmd::NumberedList | Cmd::InsertTable | Cmd::TableAddRow | Cmd::TableAddColumn
                 | Cmd::TableDeleteRow | Cmd::TableDeleteColumn | Cmd::TableDelete | Cmd::PageBreak | Cmd::EditEquation
                 | Cmd::ToEquation | Cmd::ToPlainText | Cmd::ToLatexText | Cmd::ConvertMath | Cmd::CopyEquationDown
-                | Cmd::InsertEquation
+                | Cmd::InsertEquation | Cmd::InsertGraph
         );
         if self.graph.is_some() && (changes_document || cmd == Cmd::CheckLine) {
             self.say("That is for the document. Press Escape to go back to it first.");
@@ -840,6 +923,13 @@ impl NotebookApp {
         // The student preview cannot be edited (it says so): its commands that would change it
         // are refused here, as typing is (formatting, equations and tables changed it before).
         if self.nb.doc.read_only && changes_document {
+            self.say(crate::doc::READ_ONLY);
+            return;
+        }
+        // Undo and redo hold the teacher's document: in the preview they put it back in place of
+        // the student copy, hidden answers and all, editable, and typing there was lost on leaving
+        // the preview (found in the 0.9.0 review, 2026-11-29).
+        if self.preview.is_some() && matches!(cmd, Cmd::Undo | Cmd::Redo) {
             self.say(crate::doc::READ_ONLY);
             return;
         }
@@ -932,7 +1022,7 @@ impl NotebookApp {
             },
             Cmd::ToEquation => {
                 // Ctrl+Shift+E goes both ways, and says only what the line is now, in short words:
-                // "Equation." or "Plain text." (the owner pressed it many times and could not tell
+                // "Equation." or "Plain text." (the author pressed it many times and could not tell
                 // which way it had gone, 2026-11-28). NVDA reads the line itself.
                 //
                 // Which piece it works on, first match wins:
@@ -965,6 +1055,10 @@ impl NotebookApp {
                     self.say("Nothing to convert on this line.");
                     return;
                 }
+                // a comment (# or // to the end) stays words beside the equation, as the guide
+                // says ("Unexpected #" before, 0.9.0 review 2026-11-29)
+                let code = Self::code_of(&text);
+                let (b, text) = if !code.trim().is_empty() && code.chars().count() < text.chars().count() { (a + code.chars().count(), code) } else { (b, text) };
                 let only_equation = self.nb.doc.atoms.iter().position(|x| {
                     matches!(x.kind, AtomKind::Equation { .. }) && text.trim() == self.nb.doc.text.chars().skip(x.start).take(x.end() - x.start).collect::<String>().trim() && a <= x.start && x.end() <= b
                 });
@@ -1002,30 +1096,18 @@ impl NotebookApp {
                 };
                 let AtomKind::Equation { latex, .. } = a.kind else { return };
                 self.begin_step();
-                let (_, le) = self.nb.doc.line_range(line);
-                self.nb.doc.insert(le, "\n");
-                self.cursor = (le + 1, le + 1);
+                let (ls, le) = self.nb.doc.line_range(line);
+                if self.is_blank_line(line) {
+                    // onto this line when it is empty, as the guide says (it made another line)
+                    self.cursor = (ls, ls);
+                } else {
+                    self.nb.doc.insert(le, "\n");
+                    self.cursor = (le + 1, le + 1);
+                }
                 self.open_equation_dialog(None, Some(latex_to_plain(&latex)));
             }
             Cmd::ReadLine => {
-                let (s, e) = self.nb.doc.line_range(line);
-                let mut out = String::new();
-                let chars: Vec<char> = self.nb.doc.text.chars().collect();
-                let mut p = s;
-                while p < e {
-                    if let Some(a) = self.nb.doc.atoms.iter().find(|a| a.start == p) {
-                        if let AtomKind::Equation { latex, display, .. } = &a.kind {
-                            out.push_str(&format!(" {} ", self.equation_words(latex, *display)));
-                        } else {
-                            out.extend(&chars[a.start..a.end().min(chars.len())]);
-                        }
-                        p = a.end().max(p + 1);
-                    } else {
-                        out.push(chars[p]);
-                        p += 1;
-                    }
-                }
-                let out = out.split_whitespace().collect::<Vec<_>>().join(" ");
+                let out = self.line_spoken(line);
                 self.say(if out.is_empty() { "Blank line.".to_string() } else { out });
             }
             Cmd::Bold | Cmd::Italic | Cmd::Underline => {
@@ -1091,7 +1173,7 @@ impl NotebookApp {
                 self.set_cursor = Some((start + text.len() + 1, start + text.len() + 1));
                 self.say("Page break.");
             }
-            Cmd::InsertGraph => self.insert_graph(false),
+            Cmd::InsertGraph => self.open_graph_box(),
             Cmd::ExploreGraph => match self.graph_line_at(line) {
                 Some(id) => self.explore(&id),
                 None if self.equation_at_caret().is_some() => self.insert_graph(true),
@@ -1276,14 +1358,54 @@ impl NotebookApp {
             Cmd::ExportStudentPdf => self.export_pdf(true),
             Cmd::UserGuide => self.open_guide("README.md", None),
             Cmd::SoundGuide => self.open_sound_guide(),
-            Cmd::CheckUpdates => {
-                self.dialog = Some(Dialog::Message {
-                    title: "Check for updates".into(),
-                    text: "Checking for updates is not in Math Notebook 0.9. New versions are on the releases page: https://github.com/ahemyaz06/math-notebook/releases".into(),
-                    first: true,
-                })
+            Cmd::CheckUpdates => self.start_update_check(true, ctx),
+        }
+    }
+
+    /// A line as words, with its equations in their spoken words (Ctrl+Shift+R, and Q in graph mode).
+    fn line_spoken(&self, line: usize) -> String {
+        let (s, e) = self.nb.doc.line_range(line);
+        let mut out = String::new();
+        let chars: Vec<char> = self.nb.doc.text.chars().collect();
+        let mut p = s;
+        while p < e {
+            if let Some(a) = self.nb.doc.atoms.iter().find(|a| a.start == p) {
+                if let AtomKind::Equation { latex, display, .. } = &a.kind {
+                    out.push_str(&format!(" {} ", self.equation_words(latex, *display)));
+                } else {
+                    out.extend(&chars[a.start..a.end().min(chars.len())]);
+                }
+                p = a.end().max(p + 1);
+            } else {
+                out.push(chars[p]);
+                p += 1;
             }
         }
+        out.split_whitespace().collect::<Vec<_>>().join(" ")
+    }
+
+    /// Q in graph mode: the question the graph belongs to, the nearest line with words above
+    /// its graph line (Ctrl+G puts the graph under the equation, so it is the line above that).
+    /// The guide promised Q, as in 0.8.2.2, but 0.9.0 had no Q (review, 2026-11-29).
+    fn graph_question(&self) -> String {
+        let Some(id) = self.graph.as_ref().map(|g| g.graph_id.clone()) else { return String::new() };
+        let Some(at) = self.nb.doc.blocks.iter().position(|b| b.attr("data-graph-id") == Some(id.as_str())) else {
+            return "This graph has no question above it.".into();
+        };
+        for l in (0..at).rev() {
+            if self.graph_line_at(l).is_some() {
+                continue;
+            }
+            let (s, e) = self.nb.doc.line_range(l);
+            let words: String = self.nb.doc.text.chars().enumerate().skip(s).take(e - s)
+                .filter(|(p, _)| !self.nb.doc.atoms.iter().any(|a| matches!(a.kind, AtomKind::Equation { .. }) && a.start <= *p && *p < a.end()))
+                .map(|(_, c)| c)
+                .collect();
+            if words.split(|c: char| !c.is_alphabetic()).any(|w| w.chars().count() >= 2) {
+                return format!("Question: {}", self.line_spoken(l));
+            }
+        }
+        "This graph has no question above it.".into()
     }
 
     /// Tools, Teacher, Preview student copy: exactly what students get, not editable; again: back.
@@ -1451,7 +1573,7 @@ impl NotebookApp {
             return;
         }
         // coming to a line that does not follow from the line above: the ding again, each time,
-        // so a mistake is not missed (the owner's wish, 2026-11-27)
+        // so a mistake is not missed (the author's wish, 2026-11-27)
         let mut ding = false;
         if let Some(l) = arrived.filter(|l| !self.live_lines.contains(l)) {
             self.live_check_line(l);
@@ -2638,6 +2760,93 @@ impl NotebookApp {
 
     /// The message about pictures that ran out of time, for any PDF with such a line in the
     /// document (also when none of its pictures is still waiting). Once for each picture.
+    /// Help > Check for updates (`asked`), or the check at start: asks GitHub on a thread of its
+    /// own (crate::update), so the window never waits for the network.
+    fn start_update_check(&mut self, asked: bool, ctx: &egui::Context) {
+        if self.update_check.is_some() {
+            if asked {
+                self.say("Already checking for a newer version.");
+            }
+            return;
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(crate::update::check(env!("CARGO_PKG_VERSION")));
+            ctx.request_repaint(); // the window looks for the outcome at its next frame
+        });
+        self.update_check = Some((asked, rx));
+        if asked {
+            self.say("Checking for a newer version.");
+        }
+    }
+
+    /// The outcome of a check for a newer version, once it has arrived. A newer version is
+    /// always told; that there is none, or that GitHub could not be asked, only when the user
+    /// asked (a check at start stays quiet then, as in 0.8.2.2).
+    fn poll_update(&mut self, ctx: &egui::Context) {
+        let Some((asked, rx)) = &self.update_check else { return };
+        let asked = *asked;
+        let outcome = match rx.try_recv() {
+            Ok(o) => o,
+            Err(std::sync::mpsc::TryRecvError::Empty) => {
+                ctx.request_repaint_after(Duration::from_millis(250));
+                return;
+            }
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => crate::update::Outcome::Failed("The check stopped.".into()),
+        };
+        self.update_check = None;
+        let message = |text: String| Dialog::Message { title: "Check for updates".into(), text, first: true };
+        match outcome {
+            crate::update::Outcome::Newer(r) if self.dialog.is_none() || asked => {
+                self.dialog = Some(Dialog::Update { version: r.version, page: r.page, first: true });
+            }
+            crate::update::Outcome::Newer(_) => {} // a dialog is open at start: not now
+            crate::update::Outcome::Newest if asked => {
+                self.dialog = Some(message(format!("You have the newest version, {}.", env!("CARGO_PKG_VERSION"))));
+            }
+            crate::update::Outcome::Failed(why) if asked => {
+                self.dialog = Some(message(format!("Could not check for a newer version. {why}")));
+            }
+            _ => {}
+        }
+    }
+
+    /// What the newer-version box says.
+    fn update_words(version: &str) -> String {
+        format!(
+            "Math Notebook {version} is available. You have {}. Open its download page in your browser? To update, download the zip, extract it into a new folder, and copy your data folder into it if you made one.",
+            env!("CARGO_PKG_VERSION")
+        )
+    }
+
+    /// Opens a web page in the user's browser.
+    fn open_web_page(url: &str) {
+        #[cfg(windows)]
+        {
+            use windows_sys::Win32::UI::Shell::ShellExecuteW;
+            let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
+            let (verb, url) = (wide("open"), wide(url));
+            unsafe { ShellExecuteW(std::ptr::null_mut(), verb.as_ptr(), url.as_ptr(), std::ptr::null(), std::ptr::null(), 1) };
+        }
+        #[cfg(not(windows))]
+        let _ = url;
+    }
+
+    /// For tests: the words of the open message box or newer-version box.
+    pub fn dialog_words(&self) -> Option<String> {
+        match &self.dialog {
+            Some(Dialog::Message { text, .. }) => Some(text.clone()),
+            Some(Dialog::Update { version, .. }) => Some(Self::update_words(version)),
+            _ => None,
+        }
+    }
+
+    /// For tests: a check for a newer version is on its way.
+    pub fn update_checking(&self) -> bool {
+        self.update_check.is_some()
+    }
+
     fn ask_timed_out(&mut self) {
         if self.dialog.is_some() || self.reader.is_none() {
             return;
@@ -2897,6 +3106,11 @@ impl NotebookApp {
     }
 
     fn graph_key(&mut self, k: GKey) {
+        if k == GKey::Question {
+            let words = self.graph_question();
+            self.say(words);
+            return;
+        }
         let Some(g) = self.graph.as_mut() else { return };
         let out = g.key(k, &mut self.engine);
         self.graph_outs(out);
@@ -2909,7 +3123,7 @@ impl NotebookApp {
     fn keep_uia_document(&mut self, ctx: &egui::Context) {
         // (MATH_NOTEBOOK_UIA_DOCUMENT=1 turns it on too, for testing before the setting is in nb-core)
         let by_env = std::env::var("MATH_NOTEBOOK_UIA_DOCUMENT").as_deref() == Ok("1");
-        let wanted = (by_env || setting_bool(&self.settings, "uia_document", false)) && self.hwnd.is_some();
+        let wanted = (by_env || setting_bool(&self.settings, "uia_document", true)) && self.hwnd.is_some();
         if wanted && self.uia.is_none() {
             self.uia = crate::uiadoc::UiaDoc::create(self.hwnd.unwrap(), ctx.clone());
             self.uia_built = (u64::MAX, false, None);
@@ -3000,7 +3214,19 @@ impl NotebookApp {
                 .collect();
             let u = self.uia.as_mut().unwrap();
             let objects = named.into_iter().map(|(s0, e0, latex, display, name)| crate::uiadoc::object(s0..e0, u.mathml(&latex, display), name)).collect();
-            content = Some(accessible_doc::Content { text: self.nb.doc.text.clone(), objects, headings, selection: selection.clone() });
+            // the tables: each row's cells (split by tabs), rows of one table together. NVDA then
+            // says "table with 3 rows and 2 columns" and "row 2, column 1" itself, as in Word.
+            let mut tables: Vec<(u32, Vec<Vec<std::ops::Range<usize>>>)> = Vec::new();
+            for (line, b) in self.nb.doc.blocks.iter().enumerate() {
+                let Some(row) = &b.row else { continue };
+                let cells = self.nb.doc.cell_bounds(line).into_iter().map(|(a, b)| a..b).collect();
+                match tables.last_mut() {
+                    Some((id, rows)) if *id == row.table_id => rows.push(cells),
+                    _ => tables.push((row.table_id, vec![cells])),
+                }
+            }
+            let tables = tables.into_iter().map(|(_, rows)| accessible_doc::Table { rows }).collect();
+            content = Some(accessible_doc::Content { text: self.nb.doc.text.clone(), objects, headings, selection: selection.clone(), tables, ..Default::default() });
             self.uia_built = (rev, missing, Some(Instant::now()));
         }
         let u = self.uia.as_mut().unwrap();
@@ -3092,7 +3318,7 @@ impl NotebookApp {
 
     fn open_sound_guide(&mut self) {
         self.say("Sound guide. The lessons teach the sounds one at a time; then every sound of graph mode, each with a Play button; then Test yourself plays mystery sounds. Escape closes.");
-        self.dialog = Some(Dialog::SoundGuide { lesson: 0, lesson_on: false, answer: None, played: false, result: String::new(), quiz: None, quiz_result: String::new(), first: true });
+        self.dialog = Some(Dialog::SoundGuide { lesson: 0, lesson_on: false, answer: None, heard: None, played: false, result: String::new(), quiz: None, quiz_result: String::new(), first: true });
     }
 
     /// Plays a sound guide script (on the guide's own window of minus 4 to 4 and minus 6 to 6).
@@ -3260,6 +3486,11 @@ impl NotebookApp {
                             return false;
                         }
                     }
+                    // Ctrl+Shift+Z: redo, as well as Ctrl+Y (as in Word; the guide names both)
+                    if *key == Key::Z && modifiers.ctrl && modifiers.shift && !modifiers.alt {
+                        found.push(Cmd::Redo);
+                        return false;
+                    }
                     // Shift+Enter: copy the equation above down (as F11)
                     if *key == Key::Enter && modifiers.shift && !modifiers.ctrl && !modifiers.alt {
                         found.push(Cmd::CopyEquationDown);
@@ -3279,7 +3510,7 @@ impl NotebookApp {
 
     /// Enter and Down where the line asks for more than a new line:
     /// - Enter on a graph line opens graph mode (the line says "Press Enter to explore it by
-    ///   sound"; before, Enter split the line and the graph was not opened: the owner, Exam 2);
+    ///   sound"; before, Enter split the line and the graph was not opened: the author, Exam 2);
     /// - Down on a graph line that is the last line makes a new line after it (as after a table
     ///   in Word), so the caret is never stuck at a graph;
     /// - Enter on an empty list item ends the list there, as in Word.
@@ -3364,6 +3595,7 @@ impl NotebookApp {
                         Key::F => Some(if s { GKey::ShiftF } else { GKey::F }),
                         Key::W => Some(if s { GKey::ShiftW } else { GKey::W }),
                         Key::C => Some(GKey::C),
+                        Key::Q => Some(GKey::Question),
                         Key::Home => Some(GKey::Home),
                         Key::End => Some(GKey::End),
                         Key::H | Key::Questionmark | Key::F1 => Some(GKey::Help),
@@ -3602,12 +3834,13 @@ impl NotebookApp {
         out
     }
 
-    /// Whether the status line says its messages out loud. Off unless asked for (Settings, or
-    /// MATH_NOTEBOOK_STATUS_SPEAKS=1): the owner reads the status line when he wants to (F6,
-    /// NVDA+End). Graph mode always speaks: its words are how it says where you are.
+    /// Whether the status line says its messages out loud. On unless turned off in Settings
+    /// (since 2026-11-29: off by default, a new user heard nothing of equations, headings, table
+    /// cells or the sound lessons). Off, it is read with F6 or NVDA+End. Graph mode always
+    /// speaks: its words are how it says where you are.
     fn status_speaks(&self) -> bool {
         self.graph.is_some()
-            || setting_bool(&self.settings, "status_speaks", false)
+            || setting_bool(&self.settings, "status_speaks", true)
             || std::env::var("MATH_NOTEBOOK_STATUS_SPEAKS").as_deref() == Ok("1")
     }
 
@@ -3734,7 +3967,7 @@ impl NotebookApp {
                 // word rule (accessible-doc's text units), so Ctrl+Right goes to the start of the
                 // next such word and Ctrl+Left to the start of this one or the one before. egui's
                 // own steps stop at word ends and on both sides of punctuation, and NVDA then said
-                // "space", a comma twice, or the line break (the owner, 2026-11-28).
+                // "space", a comma twice, or the line break (the author, 2026-11-28).
                 let to = self.doc_word_step(before_word_step.0, word_step);
                 let other = if word_shift { before_word_step.1 } else { to };
                 self.set_cursor = Some((to, other));
@@ -3926,7 +4159,8 @@ impl NotebookApp {
             self.live_arrived = Some(line);
             let k = self.nb.doc.blocks.get(line).map(|b| b.kind_words()).unwrap_or_default();
             let before = self.nb.doc.blocks.get(self.last_line).map(|b| b.kind_words()).unwrap_or_default();
-            let said_by_document = self.uia_active() && k.starts_with("heading");
+            // (headings and tables are said by NVDA itself from the accessible document)
+            let said_by_document = self.uia_active() && (k.starts_with("heading") || k == "table row");
             if !k.is_empty() && k != before && !said_by_document {
                 words.push(k);
             }
@@ -3938,9 +4172,10 @@ impl NotebookApp {
             self.last_line = line;
         }
         // In a table: which cell, as NVDA says it in Word ("row 2, column 1"), and its text.
+        // (With the accessible document NVDA says the row and column itself.)
         let cell = self.nb.doc.cell_at(self.caret());
         if cell != self.last_cell {
-            if let Some((l, c)) = cell {
+            if let Some((l, c)) = cell.filter(|_| !self.uia_active()) {
                 let row = self.nb.doc.table_lines(l).iter().position(|&x| x == l).unwrap_or(0) + 1;
                 let (a, b) = self.nb.doc.cell_bounds(l)[c];
                 let t: String = self.nb.doc.text.chars().skip(a).take(b - a).collect();
@@ -4046,7 +4281,30 @@ impl NotebookApp {
         let mut retry: Option<(String, String, Vec<(u64, i64, String)>)> = None;
         let mut paste_again: Option<Vec<u8>> = None;
         let mut paste_as_is: Option<(Vec<u8>, serde_json::Value)> = None;
+        let mut open_page: Option<String> = None;
         match &mut d {
+            Dialog::Update { version, page, first } => {
+                let words = Self::update_words(version);
+                egui::Modal::new(egui::Id::unique("update")).show(ctx, |ui| {
+                    ui.heading("A newer version");
+                    // the words take the focus first, so NVDA reads them; Tab goes to the buttons
+                    let said = ui.add(egui::Label::new(words.as_str()).sense(egui::Sense::focusable_noninteractive()));
+                    let open = ui.button("Open the download page");
+                    let later = ui.button("Not now");
+                    if *first {
+                        said.request_focus();
+                        *first = false;
+                        self.say(words.clone());
+                    }
+                    if open.clicked() {
+                        open_page = Some(page.clone());
+                        keep = false;
+                    }
+                    if later.clicked() {
+                        keep = false;
+                    }
+                });
+            }
             Dialog::PasteTimedOut { bytes, numbers, first } => {
                 let words = "The pasted picture could not be read in time. Try again, with more time, or keep it as it is?";
                 egui::Modal::new(egui::Id::unique("paste-timed-out")).show(ctx, |ui| {
@@ -4397,7 +4655,7 @@ impl NotebookApp {
                     }
                 }
             }
-            Dialog::SoundGuide { lesson, lesson_on, answer, played, result, quiz, quiz_result, first } => {
+            Dialog::SoundGuide { lesson, lesson_on, answer, heard, played, result, quiz, quiz_result, first } => {
                 use crate::soundguide::{LESSONS, QUIZ, guide, lesson as lesson_sound, sounds};
                 let mut play: Option<crate::soundguide::Script> = None;
                 let mut words: Option<String> = None;
@@ -4422,16 +4680,33 @@ impl NotebookApp {
                             if r.clicked() {
                                 *lesson_on = true;
                                 *answer = Some(answers[pick(answers.len())].0);
+                                *heard = None;
                                 *played = false;
+                                *first = true; // the Play button takes the focus (the Start button is gone)
                                 result.clear();
                                 words = Some(format!("Lesson {} of {}: {ltitle}. {teach} Press Play, then answer: {ask}", *lesson + 1, LESSONS.len()));
                             }
                         } else {
                             ui.label(format!("Lesson {} of {}: {ltitle}. {teach}", *lesson + 1, LESSONS.len()));
                             ui.label(ask);
-                            if ui.button(if *played { "Play it again" } else { "Play" }).clicked() {
-                                play = Some(lesson_sound(name, answer.unwrap_or(answers[0].0)));
+                            // (after a right answer the answer is taken away; Play it again plays
+                            // the sound that was heard, not the first answer's: review 2026-11-29)
+                            let play_button = ui.button(if *played { "Play it again" } else { "Play" });
+                            if play_button.clicked() {
+                                let v = answer.or(*heard).unwrap_or(answers[0].0);
+                                *heard = Some(v);
+                                play = Some(lesson_sound(name, v));
                                 *played = true;
+                            }
+                            // where the focus goes when the button it was on has gone
+                            let mut focus_next = false;
+                            if *first {
+                                if answer.is_none() && *lesson + 1 < LESSONS.len() {
+                                    focus_next = true;
+                                } else {
+                                    play_button.request_focus();
+                                }
+                                *first = false;
                             }
                             if *played && answer.is_some() {
                                 ui.horizontal_wrapped(|ui| {
@@ -4443,6 +4718,7 @@ impl NotebookApp {
                                                 let last = *lesson == LESSONS.len() - 1;
                                                 *result = format!("Right: {right_words}.{}", if last { " That was the last lesson. Test yourself, further down, plays mystery sounds; or open a graph and try it there." } else { "" });
                                                 *answer = None;
+                                                *first = true;
                                             } else {
                                                 *result = format!("Not quite. It was: {right_words}. Play it again to hear it, or try another one.");
                                             }
@@ -4457,14 +4733,22 @@ impl NotebookApp {
                             ui.horizontal(|ui| {
                                 if ui.button("Another one").clicked() {
                                     *answer = Some(answers[pick(answers.len())].0);
+                                    *heard = None;
+                                    *first = true;
                                     *played = false;
                                     result.clear();
                                     words = Some(format!("Lesson {}, {ltitle}, another one. {ask}", *lesson + 1));
                                 }
-                                if *lesson + 1 < LESSONS.len() && ui.button("Next lesson").clicked() {
+                                let next = (*lesson + 1 < LESSONS.len()).then(|| ui.button("Next lesson"));
+                                if focus_next && let Some(n) = &next {
+                                    n.request_focus();
+                                }
+                                if next.is_some_and(|n| n.clicked()) {
                                     *lesson += 1;
                                     let (_, t, teach, ask, a) = LESSONS[*lesson];
                                     *answer = Some(a[pick(a.len())].0);
+                                    *heard = None;
+                                    *first = true;
                                     *played = false;
                                     result.clear();
                                     words = Some(format!("Lesson {} of {}: {t}. {teach} Press Play, then answer: {ask}", *lesson + 1, LESSONS.len()));
@@ -4473,6 +4757,8 @@ impl NotebookApp {
                                     *lesson -= 1;
                                     let (_, t, teach, ask, a) = LESSONS[*lesson];
                                     *answer = Some(a[pick(a.len())].0);
+                                    *heard = None;
+                                    *first = true;
                                     *played = false;
                                     result.clear();
                                     words = Some(format!("Lesson {} of {}: {t}. {teach} Press Play, then answer: {ask}", *lesson + 1, LESSONS.len()));
@@ -4492,7 +4778,8 @@ impl NotebookApp {
                             ui.label(*w);
                         }
                         ui.heading("Test yourself");
-                        if ui.button(if quiz.is_some() || !quiz_result.is_empty() { "Play a new mystery sound" } else { "Play a mystery sound" }).clicked() {
+                        let mystery = ui.button(if quiz.is_some() || !quiz_result.is_empty() { "Play a new mystery sound" } else { "Play a mystery sound" });
+                        if mystery.clicked() {
                             let n = QUIZ[pick(QUIZ.len())];
                             *quiz = Some(n);
                             play = Some(guide(n));
@@ -4506,6 +4793,8 @@ impl NotebookApp {
                                         *quiz_result = if n == q { format!("Right: {}.", title_of(q)) } else { format!("Not quite: that was {}. Play a new one when you are ready.", title_of(q)) };
                                         play = Some(guide(q));
                                         *quiz = None;
+                                        // the answer buttons go: the focus goes back to the mystery sound button
+                                        mystery.request_focus();
                                         words = Some(quiz_result.clone());
                                     }
                                 }
@@ -4561,7 +4850,7 @@ impl NotebookApp {
                 egui::Modal::new(egui::Id::unique("settings")).show(ctx, |ui| {
                     ui.heading("Settings");
                     // Four groups, each a group for screen readers too: NVDA says "Reading,
-                    // grouping" as Tab goes into it, as in a Windows dialog. (The owner asked for
+                    // grouping" as Tab goes into it, as in a Windows dialog. (The author asked for
                     // shorter names and groups, and for Settings under Tools, 2026-11-28.)
                     let group = |ui: &mut egui::Ui, name: &str, add: &mut dyn FnMut(&mut egui::Ui)| {
                         ui.add_space(6.0);
@@ -4587,11 +4876,11 @@ impl NotebookApp {
                         if ui.checkbox(&mut v, "Equations in MathCAT's words (off: as typed)").changed() {
                             changes.insert("equation_speech".into(), if v { "maths" } else { "typed" }.into());
                         }
-                        let mut v = on("uia_document", false);
+                        let mut v = on("uia_document", true);
                         if ui.checkbox(&mut v, "NVDA reads equations inside the document, as in Word").changed() {
                             changes.insert("uia_document".into(), v.into());
                         }
-                        let mut v = on("status_speaks", false);
+                        let mut v = on("status_speaks", true);
                         if ui.checkbox(&mut v, "The status line speaks its messages").changed() {
                             changes.insert("status_speaks".into(), v.into());
                         }
@@ -4600,6 +4889,11 @@ impl NotebookApp {
                         let mut v = on("check_lines_as_typed", false);
                         if ui.checkbox(&mut v, "Check each line as I type").changed() {
                             changes.insert("check_lines_as_typed".into(), v.into());
+                        }
+                        // (as in 0.8.2.2's Settings > Writing; the only time the program goes online)
+                        let mut v = on("check_updates", false);
+                        if ui.checkbox(&mut v, "Check for a newer version when Math Notebook starts").changed() {
+                            changes.insert("check_updates".into(), v.into());
                         }
                     });
                     let tectonic_missing = on("check_readings", true) && !*self.tectonic_found.get_or_insert_with(|| nb_core::text_reader::reading_check::find_tectonic().is_some());
@@ -5060,6 +5354,44 @@ impl NotebookApp {
                     }
                 }
             }
+            Dialog::GraphBox { text, line, error, first } => {
+                let mut ok = false;
+                egui::Modal::new(egui::Id::unique("graph-box")).show(ctx, |ui| {
+                    ui.heading("Graph from equations");
+                    let l = ui.label("Functions, one on each line");
+                    let r = ui.add(egui::TextEdit::multiline(text).desired_rows(4).desired_width(460.0)).labelled_by(l.id);
+                    if *first {
+                        r.request_focus();
+                        *first = false;
+                    }
+                    if ui.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Key { key: Key::Enter, pressed: true, modifiers, .. } if modifiers.ctrl))) {
+                        ok = true;
+                        // (Ctrl+Enter also put a new line in the box; it is not a function)
+                    }
+                    if !error.is_empty() {
+                        ui.colored_label(Color32::from_rgb(200, 40, 40), error.as_str());
+                    }
+                    ui.horizontal(|ui| {
+                        if ui.button("Make the graph").clicked() {
+                            ok = true;
+                        }
+                        if ui.button("Cancel").clicked() {
+                            keep = false;
+                        }
+                    });
+                    ui.label("Type each function as plain text or LaTeX, for example y = x^2 on one line and y = 2x + 3 on the next. Enter starts a new line; Control+Enter makes the graph. Tab goes to the two functions in graph mode.");
+                });
+                if ok {
+                    let at = *line;
+                    match Self::graph_box_latex(text).and_then(|l| self.put_graph(&l, at, false)) {
+                        Ok(()) => keep = false,
+                        Err(msg) => {
+                            *error = msg.clone();
+                            self.say(msg);
+                        }
+                    }
+                }
+            }
             Dialog::Convert { .. } => {
                 let mut copy = false;
                 let mut insert = false;
@@ -5193,6 +5525,10 @@ impl NotebookApp {
         if let Some((bytes, numbers)) = paste_as_is {
             self.insert_picture(&bytes, numbers);
         }
+        if let Some(page) = open_page {
+            Self::open_web_page(&page);
+            self.say("Opening the download page in your browser.");
+        }
     }
 
     /// One frame, without the window around it (the tests run this headless).
@@ -5217,6 +5553,15 @@ impl NotebookApp {
                 });
             }
         }
+        // At start, a check for a newer version, only when the user turned it on (Tools >
+        // Settings > Writing; off at first). Never in tests, unless a test gives its own answer.
+        if self.frames == 1
+            && setting_bool(&self.settings, "check_updates", false)
+            && (std::env::var("MATH_NOTEBOOK_TEST").is_err() || std::env::var_os("MATH_NOTEBOOK_UPDATE_FILE").is_some())
+        {
+            self.start_update_check(false, &ctx);
+        }
+        self.poll_update(&ctx);
         self.poll_import(&ctx);
         self.poll_paste(&ctx);
         self.ask_timed_out();

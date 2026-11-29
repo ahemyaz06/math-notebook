@@ -1,4 +1,4 @@
-//! The owner's three new features (2026-11-27), headless (no window): a graph from a pasted
+//! The author's three new features (2026-11-27), headless (no window): a graph from a pasted
 //! picture, and Search all PDFs with "bring this page in". (Check as I type is in
 //! accessibility.rs.) The clipboard itself is never touched: the picture's bytes are given
 //! straight to what Ctrl+V and Ctrl+Alt+V call. Skipped when the pictures or PDFs are not here.

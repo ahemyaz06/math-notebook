@@ -10,7 +10,7 @@ use std::sync::Mutex;
 /// Bumped whenever the Rust page pipeline changes in a way 0.8.2.2's reader_version does not
 /// show (pages read before the figure finder was ported have no graphs), so those pages are
 /// read again. Saved as "rust_pipeline" in each page record.
-pub const RUST_PIPELINE: i64 = 7; // 2: graphs and pictures; 3: typeset check; 4: picture models of VERSION 7; 5: VERSION 6's models again; 6: graphs without numbers to explore; 7: a caution for crowded pictures
+pub const RUST_PIPELINE: i64 = 8; // 2: graphs and pictures; 3: typeset check; 4: picture models of VERSION 7; 5: VERSION 6's models again; 6: graphs without numbers to explore; 7: a caution for crowded pictures; 8: VERSION 7 models (0.9.1)
 static PAGE_LOCK: Mutex<()> = Mutex::new(());
 const PAGE_PIXELS: i32 = 1024;
 /// Curves this small, outside any figure, on a page without maths fonts: formulas drawn as
@@ -379,7 +379,7 @@ pub fn fill_figure(id: &str, number: usize, line: i64) -> Result<(), String> {
     fill_figure_within(id, number, line, &|| None).map(|_| ())
 }
 
-/// How long a picture may take once its whole PDF has been read (the owner's rule: while pages
+/// How long a picture may take once its whole PDF has been read (the author's rule: while pages
 /// are still being read a picture may take as long as it needs; after that 3 to 5 seconds, and
 /// the user can try again with longer).
 pub const PICTURE_TIME_LIMIT: std::time::Duration = std::time::Duration::from_secs(5);

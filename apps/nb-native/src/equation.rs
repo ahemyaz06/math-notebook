@@ -1284,7 +1284,7 @@ mod tests {
             }
         }
         assert!(bad.is_empty(), "{} of {} did not come back:\n{}", bad.len(), cases.len(), bad.join("\n"));
-        // the typed forms themselves, as the owner will hear them letter by letter
+        // the typed forms themselves, as the author will hear them letter by letter
         assert_eq!(latex_to_plain("y = \\lfloor x \\rfloor"), "y = floor(x)");
         assert_eq!(latex_to_plain(cases[12]), "f(x) = cases(x^2, x < 0; sqrt(x), x >= 0)");
         assert_eq!(plain_to_latex("y = floor(x)").unwrap(), "y = \\lfloor x \\rfloor");

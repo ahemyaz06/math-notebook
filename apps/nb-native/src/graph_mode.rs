@@ -40,6 +40,8 @@ pub enum GKey {
     Home,
     End,
     Help,
+    /// Q: the question the graph belongs to (the app answers it: it needs the document).
+    Question,
     Escape,
     /// T: the tangent line here; Shift+T: the normal line.
     Tangent,
@@ -765,6 +767,17 @@ impl GraphMode {
         graph::format_number((v * 1e6).round() / 1e6).replace('-', "minus ")
     }
 
+    /// A height on the curve being traced. A curve known only by its points (measured from a
+    /// page or a picture) is rounded to a half or a tenth; a formula, a drawing or a line is
+    /// said to two decimals, as 0.8.2.2 says it since 2026-11-16 (y = x^2 at 0.5 is "0.25", not
+    /// "0.3": a wrong number is a wrong homework answer).
+    /// A student copy whose formula is hidden is known by its points too, but they come from the
+    /// formula (its record lists what is "hidden"), so it is said as exactly as the teacher's.
+    fn height(&self, y: f64) -> String {
+        let measured = self.f().sampled.is_some() && self.record.rest.get("hidden").is_none();
+        if measured { say_half(y) } else { graph::say(y) }
+    }
+
     /// A place of a shape graph in words (describe.rs shape_place): "on the left, just above the x-axis".
     fn place(&self, x: f64, y: f64) -> String {
         nb_core::graph_reader::describe::shape_place(x, y, self.shape.as_ref().unwrap_or(&serde_json::Value::Null))
@@ -775,7 +788,7 @@ impl GraphMode {
     }
     /// A point on the curve: "x 2, y 1.5", or for a shape graph where it is.
     fn at_words(&self, x: f64, y: f64) -> String {
-        if self.shape.is_some() { self.place(x, y) } else { format!("{} {}, y {}", self.f().across(), Self::exact(x), say_half(y)) }
+        if self.shape.is_some() { self.place(x, y) } else { format!("{} {}, y {}", self.f().across(), Self::exact(x), self.height(y)) }
     }
     /// A point of interest of a shape graph: what it is and where, never its stand-in numbers.
     fn shape_landmark(&self, l: &Landmark) -> String {
@@ -831,12 +844,12 @@ impl GraphMode {
         }
         let y = self.f().y(self.x);
         if y.is_finite() {
-            return format!("{} {}, y {}", self.f().across(), Self::exact(self.x), say_half(y));
+            return format!("{} {}, y {}", self.f().across(), Self::exact(self.x), self.height(y));
         }
         if let (Some(l), Some(r)) = (self.f().side_limit(self.x, -1.0), self.f().side_limit(self.x, 1.0))
             && (l - r).abs() < 1e-5 * (1.0 + l.abs())
         {
-            return format!("{} {}: a hole; the curve approaches y {}", self.f().across(), Self::exact(self.x), say_half(l));
+            return format!("{} {}: a hole; the curve approaches y {}", self.f().across(), Self::exact(self.x), self.height(l));
         }
         format!("{} {}: no point on {} here", self.f().across(), Self::exact(self.x), self.f().label)
     }
@@ -876,7 +889,7 @@ impl GraphMode {
     /// A step that would go off the end of the curve (y = sqrt(x) going left past 0) stops at its
     /// end point and says so, instead of stepping on through "no point" after "no point". A curve
     /// that runs off to infinity there (y = ln(x) near 0) is not an end: the step goes on as
-    /// before. Nor is a single missing point (a hole, or an asymptote on the grid). (The owner's
+    /// before. Nor is a single missing point (a hole, or an asymptote on the grid). (The author's
     /// rule, 2026-11-27: "if the graph has an ending point, stop there; if it stretches, okay.")
     fn curve_end(&mut self, to: f64, engine: &mut Engine) -> Option<String> {
         let (lo, hi) = (self.span.x[0], self.span.x[1]);
@@ -958,7 +971,7 @@ impl GraphMode {
         }
         let names: Vec<String> = landed.iter().map(|l| self.words_for(l)).collect();
         // More than two near one step (y = sin(20x): six or more each step) were all read out
-        // (found before the owner's test, 2026-11-28): a count instead, and period and comma go
+        // (found before the author's test, 2026-11-28): a count instead, and period and comma go
         // to each one.
         let names = if names.len() > 2 { vec![format!("{} points of interest near here; period and comma go to each", names.len())] } else { names };
         Some(if names.is_empty() { self.where_words() } else { format!("{}. {}", self.where_words(), names.join("; ")) })
@@ -1446,8 +1459,9 @@ impl GraphMode {
                 "This graph gives no coordinates: places are said in words. J and K step, arrows move freely, Space plays, period and comma jump to points of interest, Tab next curve, V reads the place, I describes, S which way it goes, B how it bends, D slope sound, N lowest and highest note, F step size, Control+Enter or M the menu of everything, Escape goes back."
                     .into(),
             ),
+            GKey::Question => vec![],
             GKey::Help => say1(
-                "J and K step, arrows move freely, Space plays, period and comma jump to points of interest, Tab next function, V reads the point, I describes, S slope, L limits, B bend, T tangent line, Shift+T normal line, E writes the line in the document, Backspace takes it back, minus the difference, D slope sound, N lowest and highest note, F step size, W wider, Control+Enter or M the menu of everything, Control+D draws on the graph, Escape goes back."
+                "J and K step, arrows move freely, Space plays, period and comma jump to points of interest, Tab next function, V reads the point, I describes, S slope, L limits, B bend, T tangent line, Shift+T normal line, E writes the line in the document, Backspace takes it back, minus the difference, D slope sound, N lowest and highest note, F step size, W wider, Q the question above the graph, Control+Enter or M the menu of everything, Control+D draws on the graph, Escape goes back."
                     .into(),
             ),
         }
@@ -1493,8 +1507,9 @@ mod tests {
         let rec = graph::make_graph(&["y = x^{2} - 4".into()], 0).unwrap();
         let (mut g, words) = GraphMode::open("g", &rec, 0.5, &mut e).unwrap();
         assert!(words.contains("x 0, y minus 4"), "{words}");
-        // K steps right by 0.5: y = 0.25 - 4 = -3.75, said with half rounding: minus 3.8? (3.75 is not near a half)
-        assert_eq!(said(g.key(GKey::K, &mut e)), "x 0.5, y minus 3.8");
+        // K steps right by 0.5: y = 0.25 - 4 = -3.75, a formula said to two decimals (it was
+        // "minus 3.8", the rounding for curves measured from a page)
+        assert_eq!(said(g.key(GKey::K, &mut e)), "x 0.5, y minus 3.75");
         // period: the next point of interest to the right is the zero at 2
         assert_eq!(said(g.key(GKey::Period, &mut e)), "crosses the x-axis at x = 2");
         assert_eq!(said(g.key(GKey::S, &mut e)), "At x = 2: slope 4, rising steeply."); // 2x at 2, as 0.8.2.2 says it
@@ -1640,13 +1655,13 @@ mod tests {
         assert!(said(g.key(GKey::J, &mut e)).starts_with("x 0, y 0"));
         assert_eq!(said(g.key(GKey::J, &mut e)), "The curve ends here: nothing more to the left.");
         assert_eq!(g.x, 0.0);
-        assert_eq!(said(g.key(GKey::K, &mut e)), "x 0.5, y 0.7");
+        assert_eq!(said(g.key(GKey::K, &mut e)), "x 0.5, y 0.71"); // sqrt(0.5) = 0.7071
         // an end between the steps: sqrt(x - 0.3) ends at 0.3
         let rec = graph::make_graph(&["y = \\sqrt{x - 0.3}".into()], 0).unwrap();
         let (mut g, _) = GraphMode::open("g", &rec, 0.5, &mut e).unwrap();
         g.x = 0.5;
         assert_eq!(said(g.key(GKey::J, &mut e)), "x 0.3, y 0. The curve ends here.");
-        assert_eq!(said(g.key(GKey::K, &mut e)), "x 0.5, y 0.5"); // sqrt(0.2) = 0.447, said to the half
+        assert_eq!(said(g.key(GKey::K, &mut e)), "x 0.5, y 0.45"); // sqrt(0.2) = 0.447, two decimals
         // ln(x) runs down to minus infinity at 0: stepping goes on as before
         let rec = graph::make_graph(&["y = \\ln(x)".into()], 0).unwrap();
         let (mut g, _) = GraphMode::open("g", &rec, 0.5, &mut e).unwrap();
@@ -1670,7 +1685,7 @@ mod tests {
         let rec = graph::make_graph(&[r"h(t) = \ln (t + t^{3})".into()], 0).unwrap();
         let (mut g, _) = GraphMode::open("g", &rec, 0.5, &mut e).unwrap();
         g.x = 0.0;
-        assert!(said(g.key(GKey::K, &mut e)).starts_with("t 0.5, y minus 0.5.")); // ln(0.625) = -0.47
+        assert!(said(g.key(GKey::K, &mut e)).starts_with("t 0.5, y minus 0.47.")); // ln(0.625) = -0.47
         g.x = -0.5;
         assert!(said(g.key(GKey::K, &mut e)).starts_with("t 0: no point on h(t)"));
     }

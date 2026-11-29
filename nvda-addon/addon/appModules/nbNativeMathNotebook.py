@@ -163,7 +163,7 @@ class MathNotebookTextInfo(UIATextInfo):
 		line, and a maths reader (MathCAT, Access8Math) is there, an equation's typed form inside its
 		maths field is left out, so it is heard once, in the maths reader's words. Moving by word or
 		character (extraDetail) keeps it, so its characters can still be read one by one. (Without
-		this, each equation was said in MathCAT's words and then again as typed: the owner, add-on
+		this, each equation was said in MathCAT's words and then again as typed: the author, add-on
 		0.3.0, 2026-11-27.)"""
 		fields = super().getTextWithFields(formatConfig)
 		if formatConfig and formatConfig.get("extraDetail"):

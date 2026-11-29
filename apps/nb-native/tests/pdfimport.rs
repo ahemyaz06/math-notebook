@@ -1,4 +1,4 @@
-//! Import > PDF, every page: a course PDF (from the owner's course folder, read in place, never
+//! Import > PDF, every page: a course PDF (from the author's course folder, read in place, never
 //! changed) read by nb-core's Reader in the background and added page by page. Headless (no
 //! window). Skipped when the PDF is not on this computer. The store is a fresh test folder.
 
@@ -113,8 +113,11 @@ fn graphs_and_pictures_from_a_course_pdf() {
     // fill_figure): their axes have no numbers, so their waiting lines became "shape only" graph
     // lines, with their pictures, explored with places in words
     assert_eq!(shapes.len(), 2, "{html}");
+    // VERSION 7's models (0.9.1) read page 8's picture (the intermediate value theorem) as three
+    // curves: its yellow axes are taken for two more curves; VERSION 6 said one. Known and left as
+    // it is: VERSION 7 reads real pictures better on the whole (the author chose it, 2026-11-29).
     for l in &shapes {
-        assert!(l.contains("data-picture=\"") && l.contains(">Graph, shape only: The curve starts"), "{l}");
+        assert!(l.contains("data-picture=\"") && (l.contains(">Graph, shape only: The curve starts") || l.contains(">Graph, shape only: Curve 1 starts")), "{l}");
     }
     for (_, g) in app.nb.graphs.iter().filter(|(_, g)| g["units"] == "shape") {
         let rec: nb_native::graph::GraphRecord = serde_json::from_value(g.clone()).unwrap();

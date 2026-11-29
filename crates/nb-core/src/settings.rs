@@ -95,16 +95,18 @@ fn spec() -> Vec<(&'static str, Value, Allowed)> {
             s(&["rounded", "exact"]),
         ),
         // Rust only (not in 0.8.2.2): Version B's document as an accessible-doc document,
-        // where NVDA reads equations inside the text (off until it is ear-tested).
-        ("uia_document", json!(false), b()),
-        // Rust only: Version B's status line speaks its messages (off: the owner reads it with F6
-        // or NVDA+End).
-        ("status_speaks", json!(false), b()),
+        // where NVDA reads equations inside the text. On since 2026-11-29: the author ear-tested
+        // it, and with it off a new user heard equations only as typed characters.
+        ("uia_document", json!(true), b()),
+        // Rust only: Version B's status line speaks its messages. On since 2026-11-29: with it
+        // off, the words for equations, headings, table cells and the sound lessons reached
+        // nobody on a fresh computer (the author's own copy had it on). Off: F6 or NVDA+End.
+        ("status_speaks", json!(true), b()),
         // Rust only: each line checked as it is typed (F9's check), a soft ding and a tinted
-        // line when it does not follow from the line above. Off until the owner has heard it.
+        // line when it does not follow from the line above. Off until the author has heard it.
         ("check_lines_as_typed", json!(false), b()),
         // Rust only: a step made with a key sounds its height at once (no slide from the last
-        // height, a quick start); playing (Space) still slides. Off until the owner has heard it.
+        // height, a quick start); playing (Space) still slides. Off until the author has heard it.
         ("instant_steps", json!(false), b()),
     ]
 }

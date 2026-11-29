@@ -82,7 +82,7 @@ mod tests {
 
     #[test]
     fn function_names_are_not_grouped_apart() {
-        // MathCAT said x = ln(x) as "the natural log of, times x" (the owner's second look)
+        // MathCAT said x = ln(x) as "the natural log of, times x" (the author's second look)
         let m = latex_to_mathml("x = \\ln(x)", true).unwrap();
         assert!(m.contains("<mo>=</mo><mi>ln</mi><mo>\u{2061}</mo><mrow><mo"), "{m}");
         let m = latex_to_mathml("3\\sin(x) + \\log_{2} x", false).unwrap();

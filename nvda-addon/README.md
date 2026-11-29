@@ -49,4 +49,4 @@ The notebook needs its setting Help > Settings, "Equations inside the document f
   - NVDA+End finds the status line and falls back to NVDA's own way.
 - Every NVDA name it uses exists in NVDA 2026.3.1, checked in NVDA's own `library.zip`. So does the behaviour it relies on: `NVDAObject.mathMl` raises `LookupError`, and Word's TextInfo sets `controlFieldNVDAObjectClass`.
 - The notebook's document gives `MathNotebook.MathML` (checked with a UI Automation probe: the same MathML as `Word.MathML`).
-- Not yet heard with NVDA: that is the owner's ear test.
+- Not yet heard with NVDA: that is the author's ear test.

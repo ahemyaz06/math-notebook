@@ -16,8 +16,7 @@ to your document, and Escape closes the guide.
 
 You do not need to learn everything at once. These six steps cover most of a normal day.
 
-1. Open Math Notebook from the Start menu (or run Math Notebook.exe in the portable folder).
-   The cursor is in an empty document. NVDA stays in focus mode, as in Word.
+1. Open MathNotebook.exe in the folder you extracted it to. The cursor is in an empty document. NVDA stays in focus mode, as in Word.
 2. Type a line of maths as plain text, for example y = x^2 - 4, and press Ctrl+Shift+E.
    It becomes a real equation that MathCAT can read.
 3. Press Ctrl+G on that equation. Graph mode opens. Press Space to hear the curve, J and K to
@@ -30,35 +29,35 @@ You do not need to learn everything at once. These six steps cover most of a nor
 6. When you are ready to learn the graph sounds, open Help > Sound guide and lessons. The
    lessons take one idea at a time.
 
-If you forget a key: F1 lists every key in the app. In a dialog, F1 explains that dialog. In
-graph mode, F1 or the question mark lists the graph keys. Every command is also in the menus
+If you forget a key: F1 lists every key in the app. In graph mode, F1, H or the question mark
+lists the graph keys. Every command is also in the menus
 (press Alt), with its key written beside it.
 
 ## The keys you will use most
 
 - Ctrl+Shift+E: make the line (or the selection) an equation, or an equation plain text again. It says which: "Equation." or "Plain text."
-- Right arrow into an equation: step through it one symbol at a time and change it.
+- Ctrl+E: change the equation at the cursor, in a box, as plain text.
 - Shift+Enter: copy the equation above onto a new line.
 - F9: check this line against the line above.
 - Ctrl+Shift+R: read the current line with its equations spelled out.
 - Ctrl+G: open the equation's graph in graph mode.
 - Ctrl+Shift+G: make an empty graph to draw on.
-- Ctrl+Shift+I: import a PDF.
-- Ctrl+S: save. A notebook never saved asks where, and its Save as type list has PDF, Word and a web
-  page too. Ctrl+Shift+S: save as. Ctrl+Shift+W: save as Word.
+- Ctrl+Shift+I: import a PDF (File > Import).
+- Ctrl+S: save (a notebook never saved asks where). Ctrl+Shift+S: save as. Ctrl+Shift+W: save as
+  Word. PDF and web page are in File > Save as.
 - Ctrl+Z and Ctrl+Y: undo and redo anything, equations included.
 - F1: every key.
 
 ## The menus and the toolbar
 
-Press Alt for the eight menus: File, Import, Edit, Insert, Format, Math, Tools and Help. Related
-commands are grouped in submenus: File > Save as, Edit > Go to, Insert > Table, Math > Graph and
-Tools > Teacher. Settings is in the Help menu (Ctrl+comma).
+Press Alt for the seven menus: File, Edit, Insert, Format, Math, Tools and Help. Related commands
+are grouped in submenus: File > Import, File > Save as, Edit > Go to, Format > Table, Math > Graph
+and Tools > Teacher. Settings is in the Tools menu (Ctrl+comma).
 
-The Import menu (Alt+P) has one item for each kind of file Math Notebook can read: PDF
-(Ctrl+Shift+I) and LaTeX (.tex). Each opens a file box that shows only that kind of file. Any file
-it can read opens one box for both, and the file's ending says how it is read. Word documents and web
-pages can be saved (File > Save as) but not imported.
+File > Import has one item for each kind of file Math Notebook can read: PDF (Ctrl+Shift+I) and
+LaTeX (.tex). Each opens a file box that shows only that kind of file. "Any file it can read" opens
+one box for both, and the file's ending says how it is read. Word documents and web pages can be
+saved (File > Save as) but not imported.
 
 A small toolbar sits above the document: paragraph style, bold, italic, underline, bullets,
 numbering, Equation, Graph, Draw and Check line. It is a single Tab stop; the arrow keys move
@@ -74,7 +73,7 @@ The keys are Word's, so most of what you know from Word works here.
 - Lists: Ctrl+Shift+L for bullets, Ctrl+Shift+7 for numbers. Tab and Shift+Tab move an item in
   and out a level. Enter on an empty item ends the list.
 - Tables: Insert > Table asks for columns, rows and a header row. Tab and Shift+Tab move between
-  cells, and Tab in the last cell adds a row. The same menu adds and deletes rows and columns.
+  cells, and Tab in the last cell adds a row. Format > Table adds and deletes rows and columns.
 - Page break: Ctrl+Enter.
 - Find and replace: Ctrl+F finds (Enter goes to the match), F3 and Shift+F3 find again, Ctrl+H
   replaces one or all. Tools > Word count counts words.
@@ -86,7 +85,7 @@ The keys are Word's, so most of what you know from Word works here.
 
 - Ctrl+Z undoes and Ctrl+Y (or Ctrl+Shift+Z) redoes every kind of change: typing, equations,
   lines copied down, tables, Replace and spelling fixes. Typing counts as one step until you move
-  the cursor or use a command. Up to 200 steps are kept for the open document.
+  the cursor or use a command. Up to 500 steps are kept for the open document.
 - Ctrl+S saves a notebook file (.mathnb).
 - If the app or the computer crashes, your unsaved work is kept as a draft, even for a document
   you never saved. The next time you start, choose a draft to recover, or later use File >
@@ -95,11 +94,10 @@ The keys are Word's, so most of what you know from Word works here.
 ### Spelling
 
 - F7 goes through the misspelled words from the cursor on, as in Word. Each word is read with its
-  line. Choose a suggestion with the arrow keys and press Enter, or press Tab to reach Change all,
-  Ignore once, Ignore all, Add to dictionary and Change to (your own word). A doubled word ("the
+  line. Choose a suggestion with the arrow keys and press Enter, or press Tab to reach Change to (your own
+  word), Change, Change all, Ignore, Ignore all and Add to dictionary. A doubled word ("the
   the") can be deleted.
 - Alt+F7 jumps to the next misspelled word and reads its suggestions, without opening the box.
-- The Applications key on a misspelled word lists corrections.
 - It is the Windows spell checker, so Add to dictionary also teaches Word and Edge. Equations,
   graph descriptions and maths names such as sin, ln and arcsin are not checked.
 
@@ -132,16 +130,16 @@ The document is one edit field, as in Word, so you can stay in focus mode the wh
 
 ### Reading and changing an equation
 
-- When the cursor comes to an equation, the notebook says it in the words NVDA says it in browse
-  mode, for example "y is equal to, the natural log of x". In focus mode NVDA does not read
-  equations itself, so the notebook asks NVDA's own MathCAT for the words, with your NVDA maths
-  settings. Without NVDA's MathCAT it says the typed form, "Equation: y = ln(x)". Tools > Settings >
-  Reading can choose the typed form, or turn this off.
-- Right arrow into an equation (or Left arrow into it from after it) shows it as plain text, so
-  the arrow keys move one symbol at a time and you can type to change it. When the cursor leaves,
-  it becomes an equation again, exactly as before if you changed nothing. If what you typed is
-  not maths, it stays as text and the notebook says why.
-- Ctrl+E (or Enter just before an equation on its own line) edits it in a box as plain text.
+- NVDA reads each equation where it stands, in MathCAT's words, once per line, as it does in Word:
+  for example "y is equal to, the natural log of x". Browse mode works too (NVDA+Space). This is
+  Tools > Settings > Reading, "NVDA reads equations inside the document", on at first.
+- With that setting off, the notebook says the equation when the cursor reaches it, through the
+  status line, in NVDA's own MathCAT words with your NVDA maths settings. Without NVDA's MathCAT it
+  says the typed form, "Equation: y = ln(x)". Tools > Settings > Reading can choose the typed form,
+  or turn this off.
+- An equation is one piece of the text: the arrow keys go past it, typing inside it is refused
+  ("Inside an equation. Press Control+E to edit it."), and Backspace or Delete removes it whole.
+- Ctrl+E edits it in a box as plain text. Enter beside an equation starts a new line.
 - Ctrl+T turns an equation back into plain text, Ctrl+L into LaTeX text. Ctrl+Shift+E makes
   either one an equation again.
 - Letters in equations reach NVDA as plain letters, so it says "x", not "x normalized". They
@@ -188,9 +186,8 @@ y = x^2 # the parabola and press Ctrl+Shift+E: y = x^2 becomes the equation and 
 stays as words beside it. This also works in the equation box and the graph box. In LaTeX text,
 % starts a comment too (write `\%` for a percent sign).
 
-Comments are never copied down or graphed. They are shown in grey italics, and the screen reader
-hears the word "comment" before them. In browse mode, a comment after an equation that has its own
-line is read on the next line.
+Comments are never copied down or graphed. They stay ordinary words in the line, after the
+equation.
 
 ### Intervals
 
@@ -210,8 +207,8 @@ graph is drawn only on that interval.
 ### Converting between plain text, LaTeX and MathML
 
 Ctrl+Shift+M opens the converter. It changes plain text, LaTeX and MathML into each other, in any
-direction, and updates as you type. A preview below can be read with MathCAT. Enter copies the
-result, and "Insert as equation" puts it in the document. All conversions are done by rules, not
+direction, and updates as you type; the result is said after a short pause. Control+Enter copies
+the result, and "Insert as equation" puts it in the document. All conversions are done by rules, not
 AI. The Word equations were checked against Microsoft's own converter in Word on 119 equations.
 
 ## Graphs
@@ -221,7 +218,8 @@ AI. The Word equations were checked against Microsoft's own converter in Word on
 - From an equation: press Ctrl+G on it (plain text, LaTeX, or a piecewise function written with
   \begin{cases}). A graph line is put under the equation and graph mode opens.
 - From several equations: Insert > Graph from equations (or Graph on the toolbar). Type one
-  function per line, as plain text or LaTeX, or paste pgfplots code from a .tex file.
+  function on each line, as plain text or LaTeX (the equations on your line are already there),
+  then press Control+Enter. Tab goes between the functions in graph mode.
 - To draw your own: Ctrl+Shift+G (Insert > Graph to draw on, or Draw on the toolbar) makes an empty
   graph from minus 5 to 5 and opens it ready to draw on. See "Drawing a graph" below.
 
@@ -247,8 +245,7 @@ the graph wider (see "The size of the graph" below).
 
 The graph line in the document describes the graph in the course's words: where it crosses the
 axes, its peaks and valleys, holes, vertical asymptotes, and for piecewise functions each piece
-and what happens where they meet (a jump, or a hole with the point somewhere else). Math > Graph >
-Copy graph as LaTeX gives pgfplots code that draws the same graph in a .tex file.
+and what happens where they meet (a jump, or a hole with the point somewhere else).
 
 A graph read from a PDF has a long description (where the curve starts, turns and crosses), so
 its line starts with the first sentence only:
@@ -264,7 +261,7 @@ its line starts with the first sentence only:
 Enter on a graph line (or Ctrl+G) opens graph mode. Escape goes back to the same place in your
 document. Most of these keys are also in Math > Graph.
 
-You do not have to remember them: Ctrl+Enter (or M, or the Applications key) opens a menu of
+You do not have to remember them: Ctrl+Enter (or M) opens a menu of
 everything you can do where you are. Each item says its own key, so you learn the keys as you go.
 Arrow keys move in the menu, Enter chooses, Escape closes it, and a letter shown in brackets also
 works inside the menu. While drawing is on, M is the drawing menu and Ctrl+Enter is still this one.
@@ -286,8 +283,7 @@ Asking questions:
 - V: read the point you are on.
 - I: describe the whole graph.
 - S: the slope here, for example "slope 2, rising", "flat" or "vertical". At a corner you hear
-  both sides; at a jump, "the curve jumps here". On a graph from a page with no formula, the slope
-  is an estimate ("about").
+  both sides; at a jump, "the curve jumps here".
 - L: the limits from the left and the right and the value here, then what that means: continuous,
   a hole, a jump, a vertical asymptote, or the curve is only on one side.
 - B: how the curve bends where you are, from the second derivative, and the inflection points on the
@@ -358,7 +354,7 @@ The question and the equation:
 A function with a formula, or one you drew, is said to two decimals: y = x² at 0.5 is "0.25", a
 zero at 1.73 is "1.73". A curve read from a PDF is measured from its drawing, so its numbers are
 rounded: the nearest half when the number is within 0.06 of it, otherwise one decimal (1.97 is
-"2", 2.71 is "2.7"), and its slopes and tangent lines are said as "about".
+"2", 2.71 is "2.7").
 
 ### What the sounds mean
 
@@ -374,10 +370,11 @@ lessons, one idea each, and has a quiz.
 - Left and right are heard in stereo: the left of the graph in your left ear.
 - While playing with Space, a soft bass line plays the same note an octave lower, so the steps
   feel joined up.
-- Dots and corners: a small bump for a solid dot, a breath of wind for an open dot (a hole), and a
-  slide through a sharp corner (down then up at a valley, up then down at a peak). A chime marks the
-  origin. At a jump both dots are heard, each at its own height.
-- Two functions crossing: two soft taps.
+- Points of interest have simple sounds in this version: a peak, two short notes going up; a
+  valley, two going down; crossing the x-axis, two short notes at zero; the y-axis, one short note;
+  a corner or an inflection point, a low note then a high one; a dot, a hole, a jump, an end or an
+  asymptote, the top note then the bottom note (the words say which). 0.8.2.2's own sounds for them
+  (a bump, wind, a chime) are not made yet.
 - The slope sound (D): after each step's note comes a second, softer note for the slope. High means
   rising, the middle note means flat, low means falling. At a peak or a valley it passes the middle
   note. The step's note fades first, so you never hear the two together.
@@ -395,7 +392,7 @@ Two keys do most of the work:
 - Arrow keys move the cursor, and Enter puts a point there. Each new point is joined to the last
   one, and you hear what you made: "Point at 1, 2. Line from 0, 0: slope 2, rising", and "Peak at
   1, 2" when the next point makes one.
-- M (or the Applications key, or Enter on a point you already put) opens a menu of everything you
+- M (or Enter on a point you already put) opens a menu of everything you
   can do at that place. Each item says its own key, so you can learn the keys from the menu as you
   go. Arrow keys move in the menu, Enter chooses, Escape closes it.
 
@@ -431,8 +428,7 @@ the one you last went to (what is said then starts with its name, "g(x): Point a
 
 The menu can also make the graph's line in the document show the equations instead of the
 description: each drawn part's formula and where it applies (y = 2x from x = 0 to 1). The same
-item switches back. The file keeps your points, and Copy graph as LaTeX gives the drawing as
-pgfplots coordinates.
+item switches back. The file keeps your points.
 
 On screen: a square for a corner or an end, a circle for a smooth point, a hollow circle for an
 open dot, dashed lines for what Enter would draw, and lines from the cursor to both axes.
@@ -464,7 +460,7 @@ move a point or change a number.
 ### LaTeX files (.tex)
 
 If your teacher gives you the LaTeX source (the file the PDF was made from), use it: it holds the
-exact maths, so nothing has to be guessed. Import > LaTeX (.tex) turns it into a notebook:
+exact maths, so nothing has to be guessed. File > Import > LaTeX (.tex) turns it into a notebook:
 
 - Sections become headings, and inline and display maths become equations (each row of an align
   on its own line).
@@ -481,7 +477,7 @@ exact maths, so nothing has to be guessed. Import > LaTeX (.tex) turns it into a
 
 ### PDF files
 
-Import > PDF (Ctrl+Shift+I; Ctrl+I is italic, as in Word). Pages are added at the end of the
+File > Import > PDF (Ctrl+Shift+I; Ctrl+I is italic, as in Word). Pages are added at the end of the
 document as they are read, and you can keep working meanwhile.
 
 How pages are read:
@@ -577,7 +573,7 @@ back to the document.
 
 - Reading: say equations when the cursor reaches them; say them in MathCAT's words (off: as typed);
   NVDA reads equations inside the document, as in Word; the status line speaks its messages.
-- Writing: check each line as I type.
+- Writing: check each line as I type; check for a newer version when Math Notebook starts.
 - PDFs: read graphs in pictures; check each equation by typesetting it again (needs Tectonic, see
   "Checking PDF equations with Tectonic").
 - Graph sound: the step, the playing speed, the slope sound, and steps that sound at once with no
@@ -588,27 +584,29 @@ version in settings.json in its data folder.
 
 ## Installing and updating
 
-### The installed version
+Math Notebook 0.9 comes as a zip; nothing is installed. Extract all of it into a folder you can
+write to (the Desktop, a USB stick), then run MathNotebook.exe. Keep the files together: the
+`runtime` folder beside it holds the PDF reader and the picture reader. Windows may warn first,
+because the program is not code-signed: in "Windows protected your PC" choose More info, then Run
+anyway.
 
-Run Math-Notebook-Setup.exe on 64-bit Windows 10 or 11. It installs for you only (no administrator
-needed) unless you choose all users. The setup is not code-signed, so Windows may warn first: in
-"Windows protected your PC" choose More info, then Run anyway.
+Your settings, unsaved-work drafts and imported PDFs are kept in %LOCALAPPDATA%\MathNotebookRust,
+apart from 0.8.2.2's, so both versions can be used side by side. A folder named `data` beside
+MathNotebook.exe keeps them there instead (portable: take the folder with you).
 
-Your settings and imported PDFs are kept in %LOCALAPPDATA%\MathNotebook. To update, run the newer
-setup: it installs over the old one and keeps your data. To remove it, use Windows' Installed apps;
-it asks whether to keep your data.
-
-### The portable version
-
-Extract all of Math-Notebook-portable.zip into a folder you can write to (the Desktop, a USB stick),
-then run Math Notebook.exe. Keep the files together. Your settings and imported
-PDFs are kept in the data folder beside the exe. To update, close Math Notebook, extract the new zip
-into a new folder, and copy your old data folder into it.
+To update, close Math Notebook, extract the new zip into a new folder, and copy your `data` folder
+into it if you have one.
 
 ### Checking for updates
 
-This version does not check for updates itself. New versions are on the releases page. See
-[what changed](CHANGELOG.md).
+Help > Check for updates asks GitHub whether a newer version is out. If one is, it says its
+number and offers to open its download page in your browser; nothing is downloaded or installed
+by itself. To check each time Math Notebook starts, turn on Tools > Settings > Writing, "Check
+for a newer version when Math Notebook starts" (off at first). At start it says something only
+when a newer version is out.
+
+This is the only time Math Notebook goes online, and it sends GitHub nothing about you or your
+documents. See [what changed](CHANGELOG.md).
 
 
 ## What does not work yet, and what is not tested
@@ -618,6 +616,9 @@ presses and check what it does and says. What is left is below.
 
 Not built yet:
 
+- Copying a graph as LaTeX (pgfplots).
+- 0.8.2.2's own sounds for points of interest, and most of its sound choices in Settings (sound
+  design, volume, bass).
 - In drawings: letters as numbers to change (y = a x^2), asymptotes, a formula for an equation's
   derivative, and hiding parts of a drawing in a student copy.
 - Hearing two functions at once: they are heard one at a time, on purpose.
@@ -637,6 +638,9 @@ Things to know:
 - PDFs: the labels inside a drawn figure (y, y = f(x), (b, f(b))) can come out as short separate
   equations when the figure is not recognised as a graph. PDFs made with Word, or scanned, are less
   sure than LaTeX ones, and an unusual layout can be read wrongly without a warning.
+- Pictures: axes drawn in a colour (not black or grey) can be taken for curves, so a picture can say
+  more curves than it shows. Lines drawn across a graph (a level line, guide lines) can be counted
+  as curves too.
 - .tex files: pgfplots plots from tables, files or parametric coordinates, and TikZ drawings that are
   not graphs of functions, are not read; they are named in a review note.
 - Tectonic check: it cannot see a mistake that splits one equation into pieces on separate lines.
@@ -647,12 +651,10 @@ Things to know:
   settings avoids it.
 - Tried on one computer only: Windows 11 with NVDA, MathCAT and Access8Math, in US English. Other
   screen readers (JAWS, Narrator) have not been tried.
-- Updates: the tests use a stand-in for GitHub, not the real site.
-- The older browser page (/ instead of the desktop app) still works but is not developed further.
 
 
 ## Third-party files
 
-web/vendor/temml.mjs, Temml-Latin-Modern.css and Temml.woff2: Temml 0.14.0, MIT licence
-(TEMML-LICENSE.txt). latinmodernmath.woff2: Latin Modern Math, GUST font licence. Electron (MIT) is
-installed by npm.
+Equations become MathML with Temml (MIT licence), run inside the program. The PDF reader is PDFium
+(BSD licence) and the picture reader runs with ONNX Runtime (MIT licence). The other libraries the
+program is built from, and their licences, are listed in the `licences` folder of the zip.

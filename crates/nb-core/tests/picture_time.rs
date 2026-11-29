@@ -1,4 +1,4 @@
-//! The picture time limit (the owner's rule, 2026-11-27): once a PDF's pages are all read, a
+//! The picture time limit (the author's rule, 2026-11-27): once a PDF's pages are all read, a
 //! picture still waiting for the picture reader has a few seconds; if they run out, the app is
 //! told which page and which picture, and "Try again" reads it with a longer limit.
 //! Uses the course PDFs named in reference/local-paths.json (skipped when that is missing),

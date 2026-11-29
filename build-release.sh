@@ -36,9 +36,10 @@ EXE=target/dist/release/MathNotebook.exe
 
 NAME=$(basename "$HOME")
 # the public GitHub address (github.com/<account>/math-notebook/releases) may start with the
-# same letters; it is meant to be there, so it is not counted
+# same letters, and so may GitHub's API address for it (api.github.com/repos/<account>, used by
+# Help > Check for updates); they are meant to be there, so they are not counted
 ALL=$(grep -a -i -o "$NAME" "$EXE" | wc -l || true)
-PUBLIC=$(grep -a -i -o "github\.com/$NAME" "$EXE" | wc -l || true)
+PUBLIC=$(grep -a -i -o -E "github\.com/(repos/)?$NAME" "$EXE" | wc -l || true)
 COUNT=$((ALL - PUBLIC))
 if [ "$COUNT" -ne 0 ]; then
   echo "The user name is still in $EXE ($COUNT times):"

@@ -1,6 +1,6 @@
 //! Word equations: the OMML for each equation must be the same as 0.8.2.2's mathml.js makes.
 //! omml_expected.json was made by running reference/notebook/web/mathml.js (latexToOmml) with
-//! Node on the equations of the owner's notebook and six more (integral, limit, cube root, sin
+//! Node on the equations of the author's notebook and six more (integral, limit, cube root, sin
 //! squared, sum, absolute value), as display and as inline equations.
 
 #[test]

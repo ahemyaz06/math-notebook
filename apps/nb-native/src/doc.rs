@@ -1282,7 +1282,7 @@ mod tests {
 
     #[test]
     fn the_real_notebook_round_trips() {
-        // The owner's own notebook, read in place (never copied or changed). Skipped where absent.
+        // The author's own notebook, read in place (never copied or changed). Skipped where absent.
         // (skipped where it is not named in local-paths.json, or not there)
         let Some(path) = crate::local_test_file("notebook", "") else { return };
         let Ok(text) = std::fs::read_to_string(path) else { return };

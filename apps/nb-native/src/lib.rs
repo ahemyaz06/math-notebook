@@ -27,6 +27,7 @@ pub mod teacher;
 pub mod teximport;
 pub mod textikz;
 pub mod uiadoc;
+pub mod update;
 
 /// A pattern, compiled the first time it is asked for and kept for the rest of the run. Building
 /// a pattern takes far longer than using it, and many are used for every equation on every frame
@@ -53,7 +54,7 @@ pub fn portable_data_folder(exe: &std::path::Path) -> Option<std::path::PathBuf>
     data.is_dir().then_some(data)
 }
 
-/// A file on this computer that some tests read: the owner's own notebook, course PDFs, a graph
+/// A file on this computer that some tests read: the author's own notebook, course PDFs, a graph
 /// picture. Their places are in `rust-notebook/local-paths.json`, which is not in git, so that no
 /// one's own folders are in the public code. For example:
 /// `{"notebook": "D:\\notes\\math.mathnb", "pdf_folder": "D:\\notes\\math", "graph_picture": "D:\\pictures\\graph.png"}`.

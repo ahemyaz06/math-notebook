@@ -29,7 +29,7 @@ fn moving_down_an_imported_pdf_is_quick() {
     }
     nb_native::app::set_fonts(&ctx);
     let mut app = NotebookApp::new(None);
-    // the owner's settings (try-version-b/data/settings.json): every line checked on arrival,
+    // the author's settings (try-version-b/data/settings.json): every line checked on arrival,
     // the status line speaking
     for (k, v) in [("check_lines_as_typed", true), ("status_speaks", true), ("say_equations", true)] {
         app.set_setting_here(k, serde_json::Value::Bool(v));

@@ -1218,7 +1218,7 @@ mod tests {
 
     #[test]
     fn a_tangent_line_stays_when_drawing_starts() {
-        // The owner's first look: a tangent to y = x^2 - 4 at x = -3, then drawing f(x); the
+        // The author's first look: a tangent to y = x^2 - 4 at x = -3, then drawing f(x); the
         // tangent was lost because drawing put f(x) first in the list.
         unsafe { std::env::set_var("MATH_NOTEBOOK_TEST", "1") };
         let mut engine = Engine::new();

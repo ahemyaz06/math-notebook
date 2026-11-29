@@ -81,7 +81,7 @@ pub fn nvda_preferences() -> Vec<(String, String)> {
 
 /// The MathCAT add-on's own speech settings (its `%APPDATA%\MathCAT\prefs.yaml`, "Speech"), when
 /// that add-on is installed: it speaks with these and not with nvda.ini's [math] settings, so the
-/// app's words for an equation match what NVDA says in the document. (The owner heard ClearSpeak
+/// app's words for an equation match what NVDA says in the document. (The author heard ClearSpeak
 /// from NVDA, "the fraction with numerator", while the app said SimpleSpeak's "fraction ... over",
 /// 2026-11-28.) Its ClearSpeak options come as MathCAT's "ClearSpeak_<name>" preferences.
 pub fn mathcat_addon_preferences() -> Vec<(String, String)> {

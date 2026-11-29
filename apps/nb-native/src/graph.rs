@@ -227,7 +227,7 @@ fn function_side(tree: Node, plain: &str) -> Result<(Option<String>, Node, Strin
     // wrong (Version A's graphs.js says this too)
     if name.as_deref().map(str::trim) == Some(var.as_str()) {
         if !found.contains(&var) {
-            // x = 3: no x on the other side, so not "both sides" (the owner heard that, 2026-11-28)
+            // x = 3: no x on the other side, so not "both sides" (the author heard that, 2026-11-28)
             return Err(format!("{plain} is a vertical line, not a function to graph: every point on it has {plain}."));
         }
         return Err(format!("{var} is on both sides of the =, so this is not a function to graph."));
@@ -538,7 +538,7 @@ impl Function {
     /// A function from an equation's LaTeX: y = ..., f(x) = ..., or an expression in x.
     pub fn from_latex(latex: &str) -> Result<Function, String> {
         // floor and ceiling are not worked out yet: graph mode opened and said "no point here" at
-        // every step (found before the owner's test, 2026-11-28)
+        // every step (found before the author's test, 2026-11-28)
         if latex.contains(r"\lfloor") || latex.contains(r"\lceil") {
             return Err("Floor and ceiling brackets cannot be graphed yet.".into());
         }
@@ -1771,7 +1771,7 @@ mod tests {
     }
     #[test]
     fn a_letter_on_both_sides_is_not_a_function() {
-        // the owner's first look: x = ln(x) was graphed as y = ln(x)
+        // the author's first look: x = ln(x) was graphed as y = ln(x)
         for l in ["x = \\ln(x)", "x = x^{2} - 2", "y = 2y + 1", "t = \\sin(t)"] {
             let e = Function::from_latex(l).err().unwrap_or_else(|| panic!("{l} was graphed"));
             assert!(e.contains("is on both sides of the ="), "{l}: {e}");
@@ -1828,7 +1828,7 @@ mod tests {
 
     #[test]
     fn descriptions_in_the_old_words() {
-        // From the owner's notebook (0.8.2.2 wrote these): y = ln(x^2 + 1)
+        // From the author's notebook (0.8.2.2 wrote these): y = ln(x^2 + 1)
         let g = make_graph(&["y = \\ln(x^{2} + 1)".into()], 0).unwrap();
         assert_eq!(g.span.y, [-0.35, 4.0]);
         assert_eq!(

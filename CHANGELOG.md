@@ -2,6 +2,76 @@
 
 Earlier versions are also described on the [releases page](https://github.com/ahemyaz06/math-notebook/releases).
 
+## 0.9.1 (beta)
+
+### Equations are said from the first start
+
+- On a new computer, NVDA now says equations in MathCAT's words right away. In 0.9.0 two settings
+  were off at first, so a new user heard equations only as typed characters, and heard nothing of
+  headings, table cells or the sound lessons' answers. Both are now on: "NVDA reads equations
+  inside the document" and "The status line speaks its messages" (Tools > Settings > Reading).
+- Coming from 0.9.0: your settings are kept, so check that these two are on.
+
+### Reading with NVDA
+
+- Ctrl+Left and Ctrl+Right onto an equation say its maths once. Before, NVDA said the maths and
+  then the typed characters too.
+- An equation that runs past the end of a line is read as maths. Before, NVDA read its typed form.
+- The empty last line is read as "blank". Before, NVDA read the line above it again.
+- Enter says "new line".
+- NVDA no longer says "unselected" after you delete or type over a selection.
+- NVDA speaks sooner after each key: about twice as soon after typing a letter.
+- Tables are read as tables, as in Word: NVDA says "table with 3 rows and 2 columns" on coming
+  into one, the row and column of each cell, and "out of table" on leaving it.
+- An empty answer line says just its words ("Your answer to problem 2"). Before, NVDA added
+  "embedded object".
+
+### Checking for updates
+
+- Help > Check for updates asks GitHub whether a newer version is out. If one is, it says its
+  number and offers to open its download page; it never downloads or installs anything. Betas
+  count, so a beta user hears of the next beta.
+- Tools > Settings > Writing, "Check for a newer version when Math Notebook starts" (off at
+  first): at start it says something only when a newer version is out.
+- This is the only time the program goes online, and it sends nothing about you or your
+  documents.
+
+### Graphs in pictures are read better
+
+- The picture reader has new models. More graphs come out fully right and fewer have a wrong
+  point, most of all pictures from textbooks. A picture still takes well under a second.
+- A PDF read by 0.9.0 has its pictures read again when you import it again.
+- Axes drawn in a colour (yellow, for example) can still be taken for curves, so a picture can be
+  said to have more curves than it shows.
+- A correction to 0.9.0's notes, which said pictures are read "without AI": the picture reader is
+  a small AI made for graphs, and it runs on your computer. What 0.9.0 removed was the large AI
+  add-on (the Qwen models).
+
+### Menus
+
+- Import is now inside the File menu: File > Import. Ctrl+Shift+I still imports a PDF.
+- Insert > Graph from equations opens a box: type one function on each line, then press
+  Ctrl+Enter. Two or more functions can now be graphed together from the menu.
+- "Copy graph as LaTeX" is out of the Graph menu until it is built. It only said "not in this
+  version".
+
+### Fixed
+
+- Graph mode says heights to two decimals again, as 0.8.2.2 does: on y = x², at x = 0.5 it says
+  0.25, not 0.3. Curves read from a PDF picture are still rounded, because they are measured.
+- In the student preview, Ctrl+Z no longer brings back the teacher's document with its hidden
+  answers. Undo and redo are refused there.
+- Ctrl+Shift+E on a sentence ("Find the zeros") keeps it as words and says why. Before, it made a
+  meaningless equation of single letters.
+- A comment after an equation works: in y = x^2 # the parabola, y = x^2 is the equation and the
+  comment stays words.
+- Q in graph mode reads the question above the graph.
+- Shift+Enter on an empty line puts the copied equation on that line.
+- Ctrl+Shift+Z redoes, as well as Ctrl+Y.
+- Sound lessons: "Play it again" plays the sound you just heard, and the keyboard focus stays on a
+  button.
+- The user guide no longer describes things this version does not have.
+
 ## 0.9.0 (beta)
 
 ### Rewritten in Rust: one small program, much faster
@@ -78,8 +148,8 @@ Earlier versions are also described on the [releases page](https://github.com/ah
   say "The curve ends here". A curve that runs off to infinity there (y = ln(x) at 0) is stepped
   past as before.
 - **The status line does not speak by itself.** F6 goes from the document to the toolbar and the
-  status line (NVDA+End reads it too). It also shows the line you are on and the word count. Help >
-  Settings can make it speak.
+  status line (NVDA+End reads it too). It also shows the line you are on and the word count. Tools >
+  Settings can make it speak. (Since 0.9.1 it speaks at first: see above.)
 
 ### The typeset check is kept
 

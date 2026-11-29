@@ -72,7 +72,12 @@ fn equations_are_maths_objects_with_spoken_names() {
     // its lines are text runs: the heading's text is there
     let runs: Vec<&str> = nodes.values().filter(|n| n.role() == Role::TextRun).filter_map(|n| n.value()).collect();
     assert!(runs.iter().any(|r| r.starts_with("q2")), "{runs:?}");
-    // the status line does not speak unless asked to (the owner reads it: F6, NVDA+End)
+    // the status line speaks (on by default since 2026-11-29: off, a new user heard nothing of
+    // the equations' words); turned off in Settings it is quiet, and F6 or NVDA+End reads it
+    let status = nodes.values().find(|n| n.role() == Role::Status).expect("status line");
+    assert_eq!(status.live(), Some(egui::accesskit::Live::Polite));
+    app.set_setting_here("status_speaks", serde_json::json!(false));
+    let nodes = frames(&mut app, &ctx, 2, vec![]);
     let status = nodes.values().find(|n| n.role() == Role::Status).expect("status line");
     assert_eq!(status.live(), Some(egui::accesskit::Live::Off));
 }
@@ -123,7 +128,7 @@ fn menu_keys_work_from_the_document() {
 
 #[test]
 fn an_equation_in_a_sentence_goes_to_latex_and_back() {
-    // the owner's test, 2026-11-28: Ctrl+L inside "Greek and constants: ..." and then
+    // the author's test, 2026-11-28: Ctrl+L inside "Greek and constants: ..." and then
     // Ctrl+Shift+E said "Could not read it as maths: Unexpected ':'" (the sentence's colon)
     use nb_native::menus::Cmd;
     let eq = r#"<span class="eq" contenteditable="false" data-latex="\pi r^{2}"></span>"#;
@@ -156,7 +161,8 @@ fn an_equation_in_a_sentence_goes_to_latex_and_back() {
     frames(&mut app, &ctx, 1, vec![down]);
     app.run(Cmd::ToEquation, &ctx);
     frames(&mut app, &ctx, 1, vec![]);
-    assert_eq!(app.status(), "Still plain text: 2.5.1 has two decimal points.");
+    // (its first word is found before its 2.5.1, since 2026-11-29: a sentence is never maths)
+    assert_eq!(app.status(), "Still plain text: \"Version\" is a word, not maths. To multiply letters, put spaces or * between them.");
     assert_eq!(app.nb.doc.to_html(), start);
 }
 
@@ -360,8 +366,10 @@ fn f4_hides_and_shows_a_graph_description() {
     let (mut app, ctx) = setup(r#"<p class="eq-line"><span class="eq" contenteditable="false" data-latex="y = x^{2} - 4" data-display="true"></span></p>"#);
     frames(&mut app, &ctx, 2, vec![]);
     app.run(nb_native::menus::Cmd::InsertGraph, &ctx);
-    frames(&mut app, &ctx, 1, vec![]);
+    frames(&mut app, &ctx, 2, vec![]);
     let key = |key, m: egui::Modifiers| egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: m };
+    // the box starts with the line's equation: Ctrl+Enter makes its graph
+    frames(&mut app, &ctx, 2, vec![key(egui::Key::Enter, egui::Modifiers { ctrl: true, command: true, ..Default::default() })]);
     frames(&mut app, &ctx, 1, vec![key(egui::Key::F4, Default::default())]);
     assert_eq!(app.status(), "Description hidden. F4 shows it again.");
     let html = app.nb.doc.to_html();
@@ -462,7 +470,7 @@ fn the_user_guide_and_the_sound_guide() {
 /// The node that has the focus after a frame with these events, and all nodes.
 #[test]
 fn settings_come_in_four_named_groups() {
-    // (the owner, 2026-11-28) Reading, Writing, PDFs and Graph sound, each a group a screen
+    // (the author, 2026-11-28) Reading, Writing, PDFs and Graph sound, each a group a screen
     // reader names as Tab goes into it; the first choice has the focus
     let (mut app, ctx) = setup("<p>x</p>");
     frames(&mut app, &ctx, 2, vec![]);
@@ -542,14 +550,16 @@ fn f6_goes_to_the_toolbar_the_status_line_and_back() {
     // Down in the style box: the line becomes Heading 1
     focus_after(&mut app, &ctx, vec![key(egui::Key::ArrowDown)]);
     assert!(app.nb.doc.to_html().starts_with("<h1>x</h1>"), "{}", app.nb.doc.to_html());
-    // F6: the status line, which shows the last message and where you are, and does not speak
+    // F6: the status line, which shows the last message and where you are (here with its
+    // speaking turned off in Settings, as the author may have it)
+    app.set_setting_here("status_speaks", serde_json::json!(false));
     let (focus, nodes) = focus_after(&mut app, &ctx, vec![key(egui::Key::F6)]);
     let node = &nodes[&focus];
     assert_eq!(node.role(), Role::Status, "F6 again: the status line");
     assert_eq!(node.author_id(), Some("nb-status"), "the id NVDA+End (the add-on) finds it by");
     let label = node.label().unwrap_or_default();
     assert!(label.contains("Line 1 of 1. 1 word."), "{label}");
-    assert_eq!(node.live(), Some(egui::accesskit::Live::Off), "it does not speak unless asked to");
+    assert_eq!(node.live(), Some(egui::accesskit::Live::Off), "it does not speak when turned off");
     // F6: back in the document; Shift+F6 goes the other way, to the status line
     let (focus, nodes) = focus_after(&mut app, &ctx, vec![key(egui::Key::F6)]);
     assert_eq!(nodes[&focus].label(), Some("Document"), "F6 a third time: the document");
@@ -624,7 +634,7 @@ fn lines_checked_quietly_as_you_type() {
 
 #[test]
 fn an_equation_put_in_another_way_is_checked_on_leaving_its_line() {
-    // the owner's first look: "y = 3x" made an equation under "2 = 3y" and never dinged
+    // the author's first look: "y = 3x" made an equation under "2 = 3y" and never dinged
     let eq = |l: &str| format!(r#"<p class="eq-line"><span class="eq" contenteditable="false" data-latex="{l}" data-display="true"></span></p>"#);
     let (mut app, ctx) = setup(&format!("{}<p><br></p><p>after</p>", eq("2 = 3y")));
     let drafts = std::env::temp_dir().join(format!("nb-native-live-leave-{}", std::process::id()));
@@ -679,7 +689,7 @@ fn an_empty_answer_line_says_and_shows_its_words() {
 
 #[test]
 fn ctrl_arrows_step_over_an_equation_as_one_word() {
-    // The owner's first look: Ctrl+Right went through "1/x" a letter group at a time, and NVDA
+    // The author's first look: Ctrl+Right went through "1/x" a letter group at a time, and NVDA
     // said the whole equation at each step. Now it is one word, as in 0.8.2.2 and Word.
     let (mut app, ctx) = setup(r#"<p>A sentence with <span class="eq" contenteditable="false" data-latex="rac{1}{x}"></span> inside it.</p>"#);
     frames(&mut app, &ctx, 2, vec![]);
@@ -748,7 +758,7 @@ fn with_a_graph_line() -> (NotebookApp, egui::Context, usize) {
 
 #[test]
 fn enter_on_a_graph_line_opens_graph_mode() {
-    // The owner, Exam 2 Review: Enter on a graph line made empty lines above it instead.
+    // The author, Exam 2 Review: Enter on a graph line made empty lines above it instead.
     let (mut app, ctx, line) = with_a_graph_line();
     let lines = app.nb.doc.blocks.len();
     for at in [app.nb.doc.line_range(line).0, app.nb.doc.line_range(line).1] {

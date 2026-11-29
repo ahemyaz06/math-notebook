@@ -4,7 +4,7 @@ members = ["crates/nb-core", "crates/accessible-doc", "apps/nb-native"]
 exclude = ["version-a"]
 
 [workspace.package]
-version = "0.9.0"
+version = "0.9.1"
 edition = "2024"
 
 [workspace.dependencies]

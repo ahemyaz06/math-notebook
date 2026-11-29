@@ -12,12 +12,12 @@ NVDA and MathCAT. You can:
 Version 0.9 is a rewrite: Math Notebook moved from Python and Electron to Rust, and is now one
 Windows program. It starts in about half a second and reads PDFs about ten times faster, with the
 same results. Everything runs on your own computer: graphs in pictures are read by a small local
-AI, and nothing is sent online. It is a beta made by one student, built first for one calculus
+AI, and nothing about you or your documents is sent online. It is a beta made by one student, built first for one calculus
 course, so read [Good to know](#good-to-know) before relying on it. The [changelog](CHANGELOG.md) lists everything that is new.
 
 ## Download
 
-Get **MathNotebook-0.9.0.zip** from the [Releases page](https://github.com/ahemyaz06/math-notebook/releases),
+Get **MathNotebook-0.9.1.zip** from the [Releases page](https://github.com/ahemyaz06/math-notebook/releases),
 for 64-bit Windows 10 or 11.
 
 1. Extract all of the zip into a folder you can write to (the Desktop, a USB stick).
@@ -29,10 +29,10 @@ for 64-bit Windows 10 or 11.
 `SHA256SUMS.txt` in the release lets you check that the zip is the one published. To update,
 extract the new zip into a new folder (and copy your `data` folder into it, if you made one).
 
-**First, turn on the two reading settings.** In 0.9.0 they are off at first, and NVDA hears
-equations best with both on. Press **Ctrl+comma**; Settings opens. Press **Tab** twice, to "NVDA
-reads equations inside the document, as in Word", and press **Space**. Press **Tab** once, to "The
-status line speaks its messages", and press **Space**. Press **Escape**: they are kept at once.
+**Coming from 0.9.0?** Your settings are kept, so check that two Reading settings are on. Press
+**Ctrl+comma**, then **Tab** twice: NVDA says "NVDA reads equations inside the document, as in
+Word" and whether it is checked (**Space** changes it). Press **Tab** once more for "The status
+line speaks its messages". **Escape** closes Settings, and changes are kept at once.
 
 ## Your first ten minutes
 
@@ -51,11 +51,13 @@ the program under Help > User guide, and here: [apps/nb-native/guide/README.md](
 
 ## With NVDA
 
-- With the reading settings above on, NVDA reads each equation inside the text in MathCAT's words,
-  as it does in Word, with no add-on. Browse mode works too (NVDA+Space, H for headings).
+- NVDA reads each equation inside the text in MathCAT's words, as it does in Word, with no
+  add-on. Browse mode works too (NVDA+Space, H for headings).
 - The status line speaks short messages; F6 goes to it and NVDA+End reads it.
-- The NVDA add-on, attached to each release, is optional: it only makes an empty answer line say
-  just its words, and it acts only in Math Notebook's window.
+- Tables are read as tables, and an empty answer line says just its words ("Your answer to
+  problem 1").
+- No add-on is needed. The NVDA add-on in `nvda-addon/` was needed by 0.9.0 for answer lines; it
+  does no harm if it is installed, and acts only in Math Notebook's window.
 
 ## Optional: checking PDF equations with Tectonic
 
@@ -72,7 +74,7 @@ The switch is Tools > Settings > PDFs.
   unusual layout can be read wrongly without a warning, so check important equations against the
   PDF.
 - Numbers of graphs read from pictures are estimates, and a graph whose points lie close together
-  says so.
+  says so. Axes drawn in a colour can be taken for curves.
 
 More in the guide, under
 [What does not work yet](apps/nb-native/guide/README.md#what-does-not-work-yet-and-what-is-not-tested).
@@ -80,11 +82,14 @@ More in the guide, under
 ## Not in 0.9 yet
 
 - Braille (BRF) export: 0.8.2.2 (below) still makes braille files.
-- Copying a graph as LaTeX, and checking for updates. New versions are on the Releases page.
+- Copying a graph as LaTeX.
 
 ## Privacy
 
-- Nothing about you or your documents leaves your computer. The program does not go online.
+- Nothing about you or your documents leaves your computer.
+- The program goes online only to check for a newer version: when you choose Help > Check for
+  updates, or at each start if you turn that on in Tools > Settings > Writing (off at first). It
+  asks GitHub for the list of releases and sends nothing else.
 - If you install Tectonic, Tectonic itself downloads the TeX packages it needs the first time it
   runs. Your equations are typeset on your computer.
 - Spelling uses Windows' own spell checker; Add to dictionary adds the word to your Windows

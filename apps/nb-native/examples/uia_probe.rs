@@ -5,8 +5,8 @@
 //! its Word.MathML and spoken name, the focus, the caret, and that typing still reaches the
 //! document (a key sent through the child window's own path).
 //!
-//! Starting the notebook window takes the front of the screen: keys the owner presses meanwhile
-//! go into it. Run this only when the owner has said the screen is free.
+//! Starting the notebook window takes the front of the screen: keys the author presses meanwhile
+//! go into it. Run this only when the author has said the screen is free.
 use windows::Win32::Foundation::{LPARAM, WPARAM};
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx};
 use windows::Win32::System::Variant::VARIANT;
@@ -66,7 +66,7 @@ fn main() {
         let style: VARIANT = first.GetAttributeValue(UIA_StyleIdAttributeId).map(|v| v).unwrap_or_default();
         check("the first line is Heading 1", i32::try_from(&style).unwrap_or(0) == StyleId_Heading1.0, format!("{style:?}"));
         // the focus is in the document (with the window in front), and the caret is reported
-        // The probe never brings the window to the front itself: the owner's own key presses
+        // The probe never brings the window to the front itself: the author's own key presses
         // would then go into the test window. The focus is checked only when it is in front.
         let f = uia.GetFocusedElement().ok();
         let focused = f.as_ref().and_then(|f| f.CurrentAutomationId().ok()).map(|b| b.to_string()).unwrap_or_default();

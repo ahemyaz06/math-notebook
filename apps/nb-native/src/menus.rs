@@ -38,6 +38,13 @@ pub fn menus() -> Vec<(&'static str, Vec<Entry>)> {
         ("&File", vec![
             Item("&New", "Ctrl+N", Cmd::New),
             Item("&Open notebook…", "Ctrl+O", Cmd::Open),
+            // (Import was a menu of its own until 2026-11-29; the author: it fits in File, as in Word)
+            Sub("&Import", vec![
+                Item("&PDF…", "Ctrl+Shift+I", Cmd::ImportPdf),
+                Item("&LaTeX (.tex)…", "", Cmd::ImportTex),
+                Sep,
+                Item("&Any file it can read (PDF or LaTeX)…", "", Cmd::ImportAny),
+            ]),
             Sep,
             Item("&Save", "Ctrl+S", Cmd::Save),
             Sub("Save &as", vec![
@@ -50,12 +57,6 @@ pub fn menus() -> Vec<(&'static str, Vec<Entry>)> {
             Item("&Print…", "Ctrl+P", Cmd::Print),
             Sep,
             Item("E&xit", "", Cmd::Exit),
-        ]),
-        ("Im&port", vec![
-            Item("&PDF…", "Ctrl+Shift+I", Cmd::ImportPdf),
-            Item("&LaTeX (.tex)…", "", Cmd::ImportTex),
-            Sep,
-            Item("&Any file it can read (PDF or LaTeX)…", "", Cmd::ImportAny),
         ]),
         ("&Edit", vec![
             Item("&Undo", "Ctrl+Z", Cmd::Undo),
@@ -126,10 +127,9 @@ pub fn menus() -> Vec<(&'static str, Vec<Entry>)> {
             Sub("&Graph", vec![
                 Item("&Explore graph by sound", "Ctrl+G", Cmd::ExploreGraph),
                 Item("Dra&w on the graph (Ctrl+D)", "", Cmd::EditGraph),
-                Item("&Copy graph as LaTeX (pgfplots)", "", Cmd::CopyGraphLatex),
                 Item("Show or &hide this graph's description", "F4", Cmd::GraphWords),
                 Item("Show or hide ever&y graph's description", "Shift+F4", Cmd::GraphWordsAll),
-                Item("Numbers in descriptions: rounded or as read", "F2", Cmd::GraphLineNumbers),
+                Item("&Numbers in descriptions: rounded or as read", "F2", Cmd::GraphLineNumbers),
             ]),
         ]),
         ("&Tools", vec![
@@ -159,6 +159,7 @@ pub fn menus() -> Vec<(&'static str, Vec<Entry>)> {
             Item("&User guide", "", Cmd::UserGuide),
             Item("Sound &guide and lessons", "", Cmd::SoundGuide),
             Sep,
+            Item("Check for &updates", "", Cmd::CheckUpdates),
             Item("&About Math Notebook", "", Cmd::About),
         ]),
     ]
@@ -314,24 +315,27 @@ mod tests {
     }
 
     #[test]
-    fn menu_names_match_the_old_app() {
+    fn the_seven_menus() {
         let names: Vec<String> = menus().iter().map(|(n, _)| n.replace('&', "")).collect();
-        assert_eq!(names, ["File", "Import", "Edit", "Insert", "Format", "Math", "Tools", "Help"]);
+        assert_eq!(names, ["File", "Edit", "Insert", "Format", "Math", "Tools", "Help"]);
     }
 
     #[test]
-    fn items_are_where_the_owner_agreed() {
-        // (2026-11-28) Settings under Tools; no update check in 0.9; the picture graph under
+    fn items_are_in_the_agreed_menus() {
+        // (2026-11-28) Settings under Tools; the update check in Help (0.9.1); the picture graph under
         // Insert; changing a table under Format; the review note beside F8; Math > Graph only what
         // works from the document (graph mode has its own menu and F1 list)
         let all = listed();
         let at = |name: &str| all.iter().find(|(n, _)| n.ends_with(name)).map(|(n, _)| n.clone()).unwrap_or_else(|| panic!("{name} is missing"));
         assert!(at("Settings…").starts_with("Tools"), "{}", at("Settings…"));
-        assert!(!all.iter().any(|(n, _)| n.contains("Check for updates")));
+        assert!(at("Check for updates").starts_with("Help"), "{}", at("Check for updates"));
         assert!(at("Graph from picture on the clipboard").starts_with("Insert"));
         assert!(at("Add row below").starts_with("Format"));
         assert!(at("Remove the review note on this line").starts_with("Edit"));
         let graph: Vec<&(String, String)> = all.iter().filter(|(n, _)| n.starts_with("Math") && n.contains("Graph")).collect();
-        assert_eq!(graph.len(), 6, "{graph:?}");
+        assert_eq!(graph.len(), 5, "{graph:?}");
+        // (2026-11-29) Import is a submenu of File; nothing in the menus says "not in this version"
+        assert!(at("LaTeX (.tex)…").starts_with("File: Import"), "{}", at("LaTeX (.tex)…"));
+        assert!(!all.iter().any(|(n, _)| n.contains("Copy graph as LaTeX")));
     }
 }

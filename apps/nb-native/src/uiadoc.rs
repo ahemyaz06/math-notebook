@@ -1,6 +1,6 @@
 //! The document as a real UI Automation text document (crates/accessible-doc), so NVDA can read
 //! each equation with MathCAT inside the text, in focus mode, as in Word. Behind the setting
-//! "uia_document" (off by default until the owner has heard it).
+//! "uia_document" (on by default since 2026-11-29, after the author's ear tests).
 //!
 //! egui and AccessKit answer screen readers for the main window. The document gets a child
 //! window of its own (no size, no painting): it holds the keyboard focus while the document is
@@ -202,8 +202,23 @@ mod imp {
                 let pending = Arc::new(Mutex::new(Pending::default()));
                 // Word-compatible (NVDA without the add-on) and the library's own MathNotebook.MathML (the add-on)
                 // (moving by character onto an equation's first character says just that character,
-                // not the whole equation again: the owner, with add-on 0.3.1, 2026-11-27)
-                let options = Options { name: "Document".into(), automation_id: "Document".into(), mathml_property: true, object_on_its_first_character: false, ..Default::default() };
+                // not the whole equation again: the author, with add-on 0.3.1, 2026-11-27)
+                // (moving by word onto an equation says its maths once, without its typed form after
+                // it; moving by character still reads the typed characters: the author heard this in
+                // the library's demo, 2026-11-29. It needs a maths reader, and NVDA has MathCAT built in.)
+                let options = Options {
+                    name: "Document".into(),
+                    automation_id: "Document".into(),
+                    mathml_property: true,
+                    object_on_its_first_character: false,
+                    math_text_only_in_pieces: true,
+                    // NVDA's questions are answered at once, not when this window's thread has
+                    // finished drawing: measured 2026-11-29, the caret moved 1.5 ms after a key
+                    // and NVDA's next question waited about 115 ms. (MATH_NOTEBOOK_UIA_ONE_THREAD=1
+                    // answers on the window's thread again, to compare.)
+                    answer_on_any_thread: std::env::var("MATH_NOTEBOOK_UIA_ONE_THREAD").as_deref() != Ok("1"),
+                    ..Default::default()
+                };
                 let doc = Arc::new(AccessibleDocument::new(child as isize, options, Arc::new(DocLayout(geo.clone())), Arc::new(DocActions(pending.clone(), ctx))));
                 *DOC.lock().unwrap_or_else(|e| e.into_inner()) = Some(doc.clone());
                 // shown only now: a screen reader that asks at once finds the document already there
@@ -252,8 +267,14 @@ mod imp {
                     }
                 }
                 _ => {
+                    let new_line = self.sent.as_ref().is_some_and(|sent| typed_line_break(sent, &content));
                     self.doc.update(content.clone());
                     self.sent = Some(content);
+                    // Enter: "new line" (the author asked for it, 2026-11-29). NVDA itself says
+                    // nothing on an empty new line. It waits for a typed word's echo to finish.
+                    if new_line {
+                        self.doc.announce("new line");
+                    }
                 }
             }
         }
@@ -320,6 +341,18 @@ mod imp {
                 DestroyWindow(self.child as HWND);
             }
         }
+    }
+
+    /// Whether the change from `old` to `new` is a typed line break: one change to the text
+    /// that puts a line break in, with the caret left just after a line break.
+    fn typed_line_break(old: &Content, new: &Content) -> bool {
+        let caret = new.selection.end;
+        if new.selection.start != caret || caret == 0 || old.text == new.text {
+            return false;
+        }
+        let (before, after): (Vec<char>, Vec<char>) = (old.text.chars().collect(), new.text.chars().collect());
+        let Some(edit) = accessible_doc::text::Edit::between(&before, &after) else { return false };
+        edit.inserted >= 1 && after.get(caret - 1) == Some(&'\n') && (after.get(edit.start) == Some(&'\n') || edit.inserted == 1)
     }
 
     /// Helpers to build the content.

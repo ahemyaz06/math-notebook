@@ -5,8 +5,9 @@
 use serde_json::{Map, Value, json};
 
 /// The picture reader's version (picture.VERSION): pictures read by another version are read again.
-/// (VERSION 7's models were tried on 2026-11-28 and put back: the owner is not sure of them yet.)
-pub const READER_VERSION: i64 = 6;
+/// VERSION 7's models (pi6el round 8 + ticks5b) since 0.9.1 (the author, 2026-11-29): better on
+/// real pictures than VERSION 6's. VERSION 6's are kept in graph_addon/runs/v6_backup.
+pub const READER_VERSION: i64 = 7;
 const ESTIMATE: &str = "Read from the picture, so the numbers are estimates, close to a tenth of a grid step.";
 const LETTERS: &str = "Its axes have no numbers, so these places are only rough (the letters that mark the axes cannot be read yet).";
 
