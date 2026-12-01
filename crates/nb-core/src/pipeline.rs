@@ -10,7 +10,7 @@ use std::sync::Mutex;
 /// Bumped whenever the Rust page pipeline changes in a way 0.8.2.2's reader_version does not
 /// show (pages read before the figure finder was ported have no graphs), so those pages are
 /// read again. Saved as "rust_pipeline" in each page record.
-pub const RUST_PIPELINE: i64 = 8; // 2: graphs and pictures; 3: typeset check; 4: picture models of VERSION 7; 5: VERSION 6's models again; 6: graphs without numbers to explore; 7: a caution for crowded pictures; 8: VERSION 7 models (0.9.1)
+pub const RUST_PIPELINE: i64 = 10; // 2: graphs and pictures; 3: typeset check; 4: picture models of VERSION 7; 5: VERSION 6's models again; 6: graphs without numbers to explore; 7: a caution for crowded pictures; 8: VERSION 7 models (0.9.1); 9: first reading with graph-scene's points (kept, markers, function first); 10: multiple-choice items one to a line in label order, tall braces, stacked fractions, accents
 static PAGE_LOCK: Mutex<()> = Mutex::new(());
 const PAGE_PIXELS: i32 = 1024;
 /// Curves this small, outside any figure, on a page without maths fonts: formulas drawn as

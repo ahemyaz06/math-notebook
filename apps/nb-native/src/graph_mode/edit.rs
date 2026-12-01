@@ -52,6 +52,10 @@ pub enum AskFor {
     Secant,
     Equation(Option<usize>),
     Size,
+    /// The height c of a horizontal line y = c.
+    HorizontalLine,
+    /// An x to go to.
+    GoTo,
 }
 
 #[derive(Default)]
@@ -163,7 +167,7 @@ impl GraphMode {
             })
             .collect()
     }
-    fn drawings(&self) -> Vec<Named> {
+    pub(super) fn drawings(&self) -> Vec<Named> {
         graph::drawings_of(&self.record)
     }
     fn drawing(&self) -> Drawing {
@@ -604,7 +608,7 @@ impl GraphMode {
     }
 
     /// The derivative of the selected function as a curve of its own: none, f', f' and f'', none.
-    fn derive(&mut self, order: Option<u8>, engine: &mut Engine) -> Vec<Out> {
+    pub(super) fn derive(&mut self, order: Option<u8>, engine: &mut Engine) -> Vec<Out> {
         let key = self.selected_key();
         let base_key = key.strip_prefix("d1:").or_else(|| key.strip_prefix("d2:")).unwrap_or(&key).to_string();
         let (kind, n) = base_key.split_once(':').unwrap_or(("", ""));

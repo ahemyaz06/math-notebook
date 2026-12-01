@@ -12,6 +12,14 @@ pub struct Sampled {
     /// Unbroken runs of points, each in order of x.
     runs: Vec<Vec<(f64, f64)>>,
     pub marks: Vec<Landmark>,
+    /// Where (x) an end of its curves is drawn with an arrow: the curve continues past what is
+    /// drawn (the record's "continues": "start", "end" or both).
+    pub arrows: Vec<f64>,
+}
+
+/// The x of each end of `curve` drawn with an arrow.
+fn arrow_ends(curve: &Value) -> Vec<f64> {
+    curve.get("continues").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).filter_map(|side| curve.get(side).and_then(pair)).map(|p| p.0).collect()
 }
 
 fn pair(v: &Value) -> Option<(f64, f64)> {
@@ -40,7 +48,7 @@ impl Sampled {
         for r in &mut runs {
             r.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
         }
-        let mut s = Sampled { runs, marks: vec![] };
+        let mut s = Sampled { runs, marks: vec![], arrows: arrow_ends(curve) };
         let mut out = Vec::new();
         for t in curve.get("turning_points").and_then(Value::as_array).into_iter().flatten() {
             let Some((x, y)) = t.get("at").and_then(pair) else { continue };
@@ -69,8 +77,11 @@ impl Sampled {
             let words = sh.get("label").and_then(Value::as_str).map(String::from).unwrap_or_else(|| format!("{} at {}, {}", if corner { "corner" } else { "end" }, say(x), say(y)));
             out.push(Landmark { kind: if corner { Kind::Corner } else { Kind::End }, x, y, words: Some(words) });
         }
-        // Where it crosses the y-axis, when the record does not say.
-        if !out.iter().any(|l| l.kind == Kind::YAxis || (l.x == 0.0 && matches!(l.kind, Kind::Crosses | Kind::Touches))) {
+        // Where it crosses the y-axis, when the record does not say. Not for a curve read from a
+        // picture whose two readers disagreed there ("y_axis_unsure", nb-core's second opinion):
+        // its y-crossing was taken away and must not come back here as a point of interest.
+        let unsure = curve.get("y_axis_unsure").and_then(Value::as_bool) == Some(true);
+        if !unsure && !out.iter().any(|l| l.kind == Kind::YAxis || (l.x == 0.0 && matches!(l.kind, Kind::Crosses | Kind::Touches))) {
             let y = s.y(0.0);
             if y.is_finite() {
                 let y = (y * 100.0).round() / 100.0 + 0.0;
@@ -100,10 +111,12 @@ impl Sampled {
     pub fn group(curves: &[&Value], dots: &[Value], asymptotes: &[f64]) -> Sampled {
         let mut runs = Vec::new();
         let mut marks = Vec::new();
+        let mut arrows = Vec::new();
         for c in curves {
             let one = Sampled::new(c, &[]);
             runs.extend(one.runs);
             marks.extend(one.marks);
+            arrows.extend(one.arrows);
         }
         // a y-axis crossing is said once
         let mut seen_y = false;
@@ -128,7 +141,12 @@ impl Sampled {
             marks.push(Landmark { kind: if kind == "open dot" { Kind::Hole } else { Kind::Dot }, x, y, words: Some(words) });
         }
         marks.sort_by(|a, b| a.x.partial_cmp(&b.x).unwrap());
-        Sampled { runs, marks }
+        Sampled { runs, marks, arrows }
+    }
+
+    /// Where each unbroken run of its points begins and ends (x).
+    pub fn ends(&self) -> Vec<f64> {
+        self.runs.iter().flat_map(|r| [r[0].0, r[r.len() - 1].0]).collect()
     }
 
     /// The height at x: on the line between the two points around it (NaN off the curve).
@@ -173,5 +191,16 @@ mod tests {
         assert_eq!(s.y(3.5), 1.0);
         let words: Vec<String> = s.marks.iter().map(|m| m.words.clone().unwrap()).collect();
         assert_eq!(words, ["valley at 0, 0", "touches the x-axis at 0"], "turning points first, as graph-mode.js lists them");
+    }
+
+    #[test]
+    fn a_y_crossing_the_picture_reader_took_away_is_not_worked_out_again() {
+        // a line through (-1, 1), (0, 2), (1, 3): the record names no y-crossing
+        let mut c = serde_json::json!({"kind": "curve", "samples": [[-1, 1], [0, 2], [1, 3]], "turning_points": [], "crosses_x_axis_at": []});
+        let words = |c: &Value| -> Vec<String> { Sampled::new(c, &[]).marks.iter().map(|m| m.words.clone().unwrap()).collect() };
+        assert_eq!(words(&c), ["crosses the y-axis at 2"], "worked out from the points when the record does not say");
+        c["y_axis_unsure"] = serde_json::json!(true);
+        assert!(words(&c).is_empty(), "the two readers disagreed there: it is not a point of interest");
+        assert_eq!(Sampled::new(&c, &[]).y(0.0), 2.0, "the curve itself is still there to step along");
     }
 }

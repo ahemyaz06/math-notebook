@@ -6,6 +6,7 @@ pub mod draw;
 pub mod drafts;
 pub mod equation;
 pub mod export;
+pub mod glyphs;
 pub mod graph;
 pub mod graph_mode;
 pub mod guide;

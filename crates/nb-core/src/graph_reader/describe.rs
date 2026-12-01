@@ -5,9 +5,8 @@
 use serde_json::{Map, Value, json};
 
 /// The picture reader's version (picture.VERSION): pictures read by another version are read again.
-/// VERSION 7's models (pi6el round 8 + ticks5b) since 0.9.1 (the author, 2026-11-29): better on
-/// real pictures than VERSION 6's. VERSION 6's are kept in graph_addon/runs/v6_backup.
-pub const READER_VERSION: i64 = 7;
+/// VERSION 7's models since 0.9.1; 8 reads the points with graph-scene's rules (first.rs).
+pub const READER_VERSION: i64 = 8;
 const ESTIMATE: &str = "Read from the picture, so the numbers are estimates, close to a tenth of a grid step.";
 const LETTERS: &str = "Its axes have no numbers, so these places are only rough (the letters that mark the axes cannot be read yet).";
 
@@ -49,6 +48,10 @@ fn notebook_graph(res: &Value) -> Value {
         m.insert("turning_points".into(), json!(arr(&c["turning_points"]).iter().map(|t| json!({"kind": t["kind"], "at": p(&t["at"])})).collect::<Vec<_>>()));
         if let Some(y) = c.get("crosses_y_axis_at").and_then(Value::as_f64) {
             m.insert("crosses_y_axis_at".into(), json!(rt(y, sy)));
+        }
+        // the second opinion took the y-crossing away (second.rs): graph mode must not work one out
+        if c.get("y_axis_unsure").and_then(Value::as_bool) == Some(true) {
+            m.insert("y_axis_unsure".into(), json!(true));
         }
         m.insert("samples".into(), c["samples"].clone());
         curves.push(Value::Object(m));
@@ -127,14 +130,13 @@ fn rename(words: &str, noun: &str, mut name: impl FnMut(bool) -> String) -> Stri
 /// What a picture whose points lie close together says first (close_pair).
 pub const CAUTION: &str = "The points on this graph lie close together; some may be wrong.";
 
-/// The close-pair rule (the picture-reader session's LOG 78, tools/close_pairs.py): of the points
+/// The close-pair rule: of the points
 /// a reading would say (zeros, turning points, y-crossings, as the notebook rounds them), two of
 /// the same kind between a quarter and half an axis step apart mark a crowded picture, where the
 /// reader also goes wrong elsewhere more often. Such a reading says CAUTION first and keeps its
 /// numbers. Points closer than a quarter step are one point, the first kept, as the bench counts
-/// them. Both points of a pair are usually true, so the pair is not mended (measured: mending
-/// loses many true points). Refusing such readings looked good on the bench but was only
-/// break-even on 150 fresh pictures (the picture session's LOG 79), so they are not refused.
+/// them. Both points of a pair are usually true, so the pair is not mended, and such readings are
+/// not refused.
 pub fn close_pair(res: &Value) -> bool {
     if res.get("status").and_then(Value::as_str) != Some("estimated") {
         return false;
@@ -180,8 +182,7 @@ pub fn for_notebook(res: &Value) -> Value {
         m.insert("summary".into(), json!(shape));
         if !shape.is_empty() {
             m.insert("shape_only".into(), json!(true));
-            // A graph with no usable numbers can still be EXPLORED (the picture-reader session's
-            // LOG 70): its curves as points in stand-in units, under a key of its own so nothing
+            // A graph with no usable numbers can still be EXPLORED: its curves as points in stand-in units, under a key of its own so nothing
             // that says numbers picks it up by accident.
             m.insert("shape_graph".into(), shape_graph(&res["shape"]));
         }

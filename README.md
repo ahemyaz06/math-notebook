@@ -5,7 +5,8 @@ NVDA and MathCAT. You can:
 
 - write notes and homework, typing equations as plain text, such as `(x^2 - 4)/(x - 2)`;
 - check each step of your work against the line above (it never gives the answer);
-- explore graphs by sound, and draw your own graphs with the keyboard;
+- explore graphs by sound, ask where a graph rises, falls or is concave up, find its asymptotes,
+  and draw your own graphs with the keyboard;
 - open course PDFs and LaTeX files as real, readable maths, and explore the graphs in them;
 - hand in your work as Word or PDF.
 
@@ -17,7 +18,7 @@ course, so read [Good to know](#good-to-know) before relying on it. The [changel
 
 ## Download
 
-Get **MathNotebook-0.9.1.zip** from the [Releases page](https://github.com/ahemyaz06/math-notebook/releases),
+Get **MathNotebook-0.9.2.zip** from the [Releases page](https://github.com/ahemyaz06/math-notebook/releases),
 for 64-bit Windows 10 or 11.
 
 1. Extract all of the zip into a folder you can write to (the Desktop, a USB stick).
@@ -104,6 +105,8 @@ More in the guide, under
   LaTeX to MathML.
 - [`crates/accessible-doc/`](crates/accessible-doc/README.md): the document NVDA reads like Word,
   with equations inside the text. A library of its own.
+- [`crates/graph-scene/`](crates/graph-scene): reads the points of a graph (zeros, peaks and
+  valleys, where it crosses the y-axis) from its axes and traced curves. The picture reader uses it.
 - [`nvda-addon/`](nvda-addon): the optional NVDA add-on.
 - [`notebook/`](notebook/README.md): Math Notebook 0.8.2.2, the older Python and Electron version.
 - [`sound-lab/`](sound-lab/README.md) and [`recognition-lab/`](recognition-lab/README.txt): the

@@ -2,12 +2,47 @@
 
 Earlier versions are also described on the [releases page](https://github.com/ahemyaz06/math-notebook/releases).
 
-## After 0.9.1 (not released yet)
+## 0.9.2 (beta)
+
+### Graph mode: a menu in parts, and more to ask
+
+- Ctrl+Enter (or M) in graph mode opens a short menu with five parts: Points, This function,
+  Derivatives, Lines and More. Each part ends with "Back to the main menu".
+- New: where a function is concave up and concave down, from the second derivative, with its
+  inflection points; and where it rises and falls, from the first derivative. A vertical asymptote
+  or a hole is said as "not defined at x = 2".
+- New: its asymptotes, vertical, horizontal and slant, and the horizontal and slant ones added as
+  lines to trace, write into the document or take back.
+- The derivative and second derivative curves can be added from the menu without drawing.
+- New: a horizontal line y = a number, with where it meets the curve; go to an x you type; every
+  point of interest said in one go.
+
+### PDFs
+
+- Multiple-choice answers come in one to a line and in their own order (i, ii, iii, iv), also when
+  the PDF prints them in two columns. Before, they ran together on one line as i, iii, ii, iv.
+  Parts printed in two columns, (a) (b) on the left and (c) (d) on the right, come in as (a) to (d).
+- Tall curly brackets, answers printed one above the other (15/25 over 11/10), and accents
+  ("L'Hôpital") are read right.
+
+### Pictures of graphs
+
+- The points of a graph from a picture are read with the newer rules (where a curve ends near an
+  axis, plots made of dots, a function fitted to each line), and a second reader, a small network
+  that follows one curve at a time, has to agree before a point is said. Fewer wrong points are said.
 
 ### Fixed
 
 - File > Import with a notebook (.mathnb) opens it as File > Open does. Before, its inner code
   came into the document as text. A file Import cannot read is refused with a reason.
+- Some PDFs leave invisible marks at the start of a line (big curly brackets can). After such a
+  line, NVDA read every line one letter off: "P" and then "roblem 15" for "Problem 15", and the
+  cursor could land after a line's first letter. Lines and the cursor now stay in step. The same
+  happened after an accented letter inside an equation.
+- Graph mode, on a graph from a PDF or a picture: where an arrow is drawn at the end of a curve,
+  it says "An arrow shows the curve continues beyond the edge of the graph". Before, it said "The
+  curve ends here", and period and comma said only "No more points of interest". A curve that the
+  picture's edge cuts off says "The curve reaches the edge of the graph".
 
 ## 0.9.1 (beta)
 

@@ -63,6 +63,10 @@ doc.update(Content {
 - Positions are indexes into the text's characters (`char`s), not bytes.
 - `Layout` tells it where characters are on the screen; `Actions` lets a screen reader move the
   caret or scroll.
+- `Layout::line_starts` must begin a line after every line break. A list that does not is out of
+  step with the text (the drawing counted characters another way), so it is not used, and each
+  paragraph is then one line. (A notebook drawing that counted one glyph too many made NVDA read
+  "P", then "roblem 15": 2026-11-30.)
 - The window that answers `WM_GETOBJECT` must hold the keyboard focus while the document is used.
   In a toolkit that already answers `WM_GETOBJECT` for its main window (egui with AccessKit, for
   example), give the document a child window of its own.

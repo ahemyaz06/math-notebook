@@ -13,3 +13,5 @@ mathcat = "=0.7.2"
 rquickjs = { version = "0.14.0", features = ["loader"] }
 lopdf = { version = "0.47.0", default-features = false }
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["load-dynamic", "api-31"] }
+# the picture reader's second opinion: the per-curve network's asking loop, the marker rule and function first
+graph-scene = { path = "../graph-scene", default-features = false }

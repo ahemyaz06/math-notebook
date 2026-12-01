@@ -3935,7 +3935,8 @@ impl NotebookApp {
                 Some(d) if Self::fonts_ready(ui.ctx()) => Self::layout_job(d, wrap, dark, typeset),
                 _ => LayoutJob::simple(buf.as_str().to_string(), FontId::proportional(17.0), Color32::GRAY, wrap),
             };
-            ui.fonts_mut(|f| f.layout_job(job))
+            // one glyph per character, or the caret and the lines NVDA reads drift (glyphs.rs)
+            crate::glyphs::lay_out(job, |job| ui.fonts_mut(|f| f.layout_job(job)))
         };
         let rev_before = self.nb.doc.revision;
         let snap = if self.burst_open { None } else { Some(self.snapshot()) };

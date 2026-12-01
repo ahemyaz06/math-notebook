@@ -266,9 +266,26 @@ everything you can do where you are. Each item says its own key, so you learn th
 Arrow keys move in the menu, Enter chooses, Escape closes it, and a letter shown in brackets also
 works inside the menu. While drawing is on, M is the drawing menu and Ctrl+Enter is still this one.
 
+The menu is short, and most commands are in its five parts. Each part ends with "Back to the main
+menu":
+
+- Points: next and previous point of interest, every point of interest said in one go, go to an x
+  you type, the start and the end of the curve.
+- This function: slope, limits, bend, its asymptotes, describe.
+- Derivatives: add the derivative or the second derivative as a curve of its own (or take them
+  away), where it rises and falls, where it is concave up and concave down.
+- Lines: tangent, normal, secant, a horizontal line y = a number, the asymptotes as lines, and
+  writing a line into the document.
+- More: the lowest and highest note, the slope sound, the step, wider and narrower, the difference
+  of two functions.
+
 Moving along the curve:
 
 - J and K: step back and forward along the curve. The point is read when you stop.
+- Where a curve ends, J and K stop and say "The curve ends here". On a graph from a PDF or a
+  picture, an arrow drawn at the end means the curve goes on: you hear "An arrow shows the curve
+  continues beyond the edge of the graph" instead. A curve that the picture's edge cuts off says
+  "The curve reaches the edge of the graph".
 - Space: play the curve from where you are. Space again stops and reads the point.
 - Period and comma: next and previous point of interest (zeros, peaks, valleys, corners, dots,
   inflection points, and where it crosses another function). An inflection point has no sound of
@@ -294,6 +311,25 @@ Asking questions:
   on drawings (to check a sketch: "concave up on the left"), not on curves read from a PDF picture.
 - N: play the lowest note, zero and the highest note of this graph, with the numbers they stand
   for. (While drawing is on, N starts a new piece instead.)
+
+In the menu's parts (no keys of their own):
+
+- Where it is concave up and concave down: every stretch of the graph, from the second derivative,
+  then the inflection points. On y = x^3 - 3x shown from minus 5 to 5: "concave down from x = minus 5
+  to 0; concave up from x = 0 to 5. Inflection point at 0, 0." Where the function has no value the
+  stretch stops: on 1/(x - 2) + 1, "concave down from x = minus 5 to 2; not defined at x = 2;
+  concave up from x = 2 to 5".
+- Where it rises and falls: the same, from the first derivative. On y = x^3 - 3x: "rising from
+  x = minus 5 to minus 1; falling from x = minus 1 to 1; rising from x = 1 to 5".
+- Its asymptotes: vertical (x = 2), horizontal (y = 1, and on which side) and slant (y = x for
+  (x^2 + 1)/x). "Add its horizontal and slant asymptotes as lines" puts them on the graph like a
+  tangent line: Tab goes to them, E writes one into the document, Backspace takes it back. A
+  vertical asymptote is not a function of x, so it is said and not added; period and comma stop at it.
+- The derivative and the second derivative as curves: the same as the apostrophe while drawing, but
+  for any written or drawn function, without drawing. They are kept in the graph.
+- A horizontal line, y = a number you type: you hear where it meets the curve, for example "It meets
+  y = x^2 - 1 at x = minus 2 and x = 2". Handy for "where is f(x) = 3?".
+- Go to an x you type, and every point of interest of this function said in one go.
 
 Tangent, normal and secant lines:
 

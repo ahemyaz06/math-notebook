@@ -1,5 +1,5 @@
 //! The picture reader: graphs that are pictures (not drawings) read by three small networks and
-//! rules. A port of 0.8.2.2's graph_reader/ (copied from the graph_addon project): checker ->
+//! rules. A port of 0.8.2.2's graph_reader/: checker ->
 //! pixel finder -> axis numbers -> rules -> the same description as an exact graph, with the
 //! numbers marked as estimates. Being ported in steps; see STATUS-web.md.
 pub mod engine;
@@ -48,7 +48,9 @@ pub fn kind(models: &engine::Models, img: &Img) -> Result<Vec<(String, f64)>, St
 /// picture.flat: the picture in RGB as a person sees it, see-through parts on white (Pillow's
 /// alpha_composite onto an opaque white page, with its integer arithmetic).
 pub fn open_flat(path: &std::path::Path) -> Result<Img, String> {
-    flat(image::open(path).map_err(|e| e.to_string())?)
+    // the format is taken from the file's first bytes, not from its name (a PNG saved as .jpg opens)
+    let reader = image::ImageReader::open(path).and_then(|r| r.with_guessed_format()).map_err(|e| e.to_string())?;
+    flat(reader.decode().map_err(|e| e.to_string())?)
 }
 
 /// open_flat for a picture's file bytes (PNG, JPEG, BMP, GIF...), as they come off the clipboard.
@@ -96,9 +98,11 @@ pub fn fit(img: &Img) -> Img {
 }
 
 pub mod describe;
+pub mod first;
 pub mod numbers;
 pub mod pixels;
 pub mod rules;
+pub mod second;
 
 /// What a kind of picture is called in a sentence (picture.KIND_WORDS).
 fn kind_words(kind: &str) -> &'static str {
@@ -133,6 +137,13 @@ pub fn read(models: &engine::Models, picture: &Img) -> Result<serde_json::Value,
     let labels = numbers::axis_labels(models, &img, &seg)?;
     engine::check_stop()?;
     let mut res = rules::read(&seg, &marks, &labels, &img);
+    engine::check_stop()?;
+    // graph-scene's scene of the picture, built once: the first reading's points and the second
+    // opinion both read from it
+    let base = if res.get("status").and_then(Value::as_str) == Some("estimated") { first::scene_of(&img, &seg, &marks, &labels)? } else { None };
+    first::apply(base.as_ref(), &mut res);
+    engine::check_stop()?;
+    second::apply(models, &img, size, base.as_ref(), &mut res)?;
     if describe::close_pair(&Value::Object(res.clone())) {
         // crowded: its numbers are said, with a caution first (describe::CAUTION)
         res.insert("crowded".into(), json!(true));

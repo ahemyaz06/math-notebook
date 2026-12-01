@@ -1,0 +1,28 @@
+[package]
+name = "graph-scene"
+version = "0.1.0"
+edition = "2024"
+description = "One reader for graphs: a scene (axes, scale, curves as points, marks) in, values out."
+
+# This crate is its own workspace (the empty table below tells cargo so): the bench is built here,
+# with `cargo build --release`. Math Notebook (crates/nb-core) uses the library part by path.
+[workspace]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# only the bench program (src/main.rs) opens picture files; the library, which Math Notebook uses,
+# needs no picture library of its own
+png = { version = "0.17", optional = true }
+
+[features]
+default = ["bench"]
+bench = ["dep:png"]
+
+[[bin]]
+name = "graph-scene"
+path = "src/main.rs"
+required-features = ["bench"]
+
+[profile.release]
+opt-level = 3

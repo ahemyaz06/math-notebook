@@ -25,6 +25,10 @@ regex = "1"
 ttf-parser = "0.25"
 krilla = { version = "0.8", default-features = false, features = ["simple-text"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
+# (both are in the program already, through egui and through nb-core's lopdf: no new code)
+# which characters are combining marks, and the plain letter of an accented one (glyphs.rs)
+unicode-general-category = "1.1"
+unicode-normalization = "0.1"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Ole", "Win32_UI_Input_KeyboardAndMouse", "Win32_Graphics_Gdi", "Win32_System_LibraryLoader", "Win32_Networking_WinHttp"] }

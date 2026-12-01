@@ -687,6 +687,43 @@ fn an_empty_answer_line_says_and_shows_its_words() {
     let _ = std::fs::remove_dir_all(&drafts);
 }
 
+/// The author, Exam Three Review (2026-11-30): NVDA read "P", then "roblem 15", for the line
+/// "Problem 15", and the same on every line after problem 1(c). That page's big curly brackets
+/// came out of the PDF as two variation selectors at the start of an equation, egui drew one
+/// glyph too many for them, and every row after it began one character late: the lines given to
+/// NVDA, and the caret. (glyphs.rs)
+#[test]
+fn a_line_that_begins_with_marks_keeps_the_lines_after_it_in_step() {
+    let latex = "{\u{fe03} \\quad }\u{fe03}\\text{ iv. }x \\in \\{0, \\pi\\}";
+    let (mut app, ctx) = setup(&format!(
+        r#"<p>i. x in pi/2</p><p class="eq-line"><span class="eq" contenteditable="false" data-latex="{latex}" data-display="true"></span></p><p class="answer" data-placeholder="Your answer to problem 14"><br></p><h3>Problem 15</h3><p>A rectangle has its base on the x-axis.</p>"#
+    ));
+    let nodes = frames(&mut app, &ctx, 2, vec![]);
+    let doc = &app.nb.doc;
+    assert!(doc.line_text(1).starts_with("\u{fe03}\u{fe03}"), "the equation's typed form begins with the two marks: {:?}", doc.line_text(1));
+    // the rows the window lays the text out in (one text run each), counted as egui counts them
+    let document = nodes.values().find(|n| n.role() == Role::MultilineTextInput).expect("the document");
+    let rows: Vec<String> = document.children().iter().filter_map(|c| nodes.get(c)).filter(|n| n.role() == Role::TextRun).map(|n| n.value().unwrap_or_default().to_string()).collect();
+    let mut starts = vec![];
+    let mut at = 0;
+    for r in &rows {
+        starts.push(at);
+        at += r.chars().count();
+    }
+    assert_eq!(at, doc.char_count(), "one glyph per character: {rows:?}");
+    let (problem, next) = (doc.line_range(3).0, doc.line_range(4).0);
+    assert_eq!(doc.line_text(3), "Problem 15");
+    assert!(starts.contains(&problem), "a row starts at \"Problem 15\" ({problem}): {starts:?}");
+    // Down from the empty answer line goes to the P, and Down again to the next line. (Before,
+    // the second Down stayed on this line, after the P: NVDA said "p", then "roblem 15".)
+    app.place_caret(doc.line_range(2).0);
+    frames(&mut app, &ctx, 2, vec![]);
+    frames(&mut app, &ctx, 2, vec![key_event(egui::Key::ArrowDown)]);
+    assert_eq!(app.caret_and_anchor(), (problem, problem));
+    frames(&mut app, &ctx, 2, vec![key_event(egui::Key::ArrowDown)]);
+    assert_eq!(app.caret_and_anchor(), (next, next), "on to the line after \"Problem 15\"");
+}
+
 #[test]
 fn ctrl_arrows_step_over_an_equation_as_one_word() {
     // The author's first look: Ctrl+Right went through "1/x" a letter group at a time, and NVDA

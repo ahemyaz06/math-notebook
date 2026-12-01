@@ -6,6 +6,7 @@
 
 use crate::graph::{self, Function, GraphRecord, Kind, Landmark, describe, landmarks, say, say_half};
 pub mod edit;
+mod more;
 pub use edit::AskFor;
 use crate::sound::Engine;
 use std::time::Instant;
@@ -57,6 +58,23 @@ pub enum GKey {
     /// Ctrl+Enter or M: the menu of everything.
     Menu,
     RemoveLines,
+    // ---- 0.9.2: the menus' own commands (more.rs) ----
+    /// A part of the graph menu: 1 points, 2 this function, 3 derivatives, 4 lines, 5 more.
+    Sub(u8),
+    /// Where the function is concave up and concave down, and its inflection points.
+    Concavity,
+    /// Where the function rises and falls.
+    Rising,
+    /// The function's asymptotes, said.
+    Asymptotes,
+    /// Its horizontal and slant asymptotes as lines on the graph.
+    AddAsymptotes,
+    /// Ask for c, then a horizontal line y = c.
+    HorizontalLine,
+    /// Ask for an x, then go there on the function.
+    GoTo,
+    /// Every point of interest of this function, said in one go.
+    ListPoints,
     // ---- drawing (Ctrl+D): graph-edit.js ----
     /// Ctrl+D: drawing on or off.
     Draw,
@@ -343,8 +361,15 @@ impl GraphMode {
         if n.chars().count() > 1 { n } else { f.label.clone() }
     }
 
+    /// A line that keeps its own slope and height (in `a` and `b`): an asymptote or y = c.
+    fn fixed_line(kind: &str) -> bool {
+        kind.contains("asymptote") || kind == "horizontal line"
+    }
+
     fn line_at(e: &LineEntry) -> String {
-        if e.kind == "secant" {
+        if Self::fixed_line(e.kind) {
+            String::new()
+        } else if e.kind == "secant" {
             format!("through x = {} and x = {}", Self::exact(e.a), Self::exact(e.b))
         } else {
             format!("at x = {}", Self::exact(e.a))
@@ -353,7 +378,13 @@ impl GraphMode {
 
     /// The line of an entry: (m, c, label), from its function as it is now.
     fn line_spec(&self, e: &LineEntry) -> Option<(f64, f64, String)> {
+        if e.kind == "horizontal line" {
+            return Some((0.0, e.b, format!("horizontal line, y = {}", say(e.b))));
+        }
         let f = self.base.get(e.of)?;
+        if Self::fixed_line(e.kind) {
+            return Some((e.a, e.b, format!("{} of {}, {}", e.kind, Self::short_name(f), line_words(e.a, e.b))));
+        }
         let ya = f.y(e.a);
         if !ya.is_finite() {
             return None;
@@ -543,7 +574,7 @@ impl GraphMode {
     fn write_line(&mut self) -> Vec<Out> {
         self.playing = None;
         if self.lines.is_empty() {
-            return vec![Out::Say("There is no tangent, normal or secant line to write. T adds a tangent line.".into())];
+            return vec![Out::Say("There is no line to write. T adds a tangent line; the Lines part of the menu has the others.".into())];
         }
         let on = self.keys[self.index].strip_prefix("line:").and_then(|n| n.parse::<u32>().ok());
         let of = self.base_index();
@@ -555,9 +586,15 @@ impl GraphMode {
             .unwrap();
         let Some((m, c, _)) = self.line_spec(&pick) else { return vec![Out::Say("That line is not on the graph any more.".into())] };
         let (latex, plain) = line_equation(m, c);
-        let name = Self::short_name(&self.base[pick.of]);
+        let name = self.base.get(pick.of).map(Self::short_name).unwrap_or_default();
         let kind = format!("{}{}", pick.kind[..1].to_uppercase(), &pick.kind[1..]);
-        let words = format!("{kind} line to {name} {}: ", Self::line_at(&pick));
+        let words = if pick.kind == "horizontal line" {
+            "Horizontal line: ".to_string()
+        } else if Self::fixed_line(pick.kind) {
+            format!("{kind} of {name}: ")
+        } else {
+            format!("{kind} line to {name} {}: ", Self::line_at(&pick))
+        };
         vec![
             Out::Write { words: words.clone(), latex },
             Out::Say(format!("Written in the document under the graph: {words}{plain}.")),
@@ -590,12 +627,16 @@ impl GraphMode {
         let back = if self.keys[self.index] == format!("line:{}", e.id) { format!("f{}", e.of) } else { self.keys[self.index].clone() };
         self.lines.retain(|l| l.id != e.id);
         self.rebuild(&back);
-        vec![Out::Say(format!("Taken away: the {} line {}. {}. {}", e.kind, Self::line_at(&e), self.f().label, self.where_words()))]
+        let what = if Self::fixed_line(e.kind) { e.kind.to_string() } else { format!("{} line {}", e.kind, Self::line_at(&e)) };
+        vec![Out::Say(format!("Taken away: the {}. {}. {}", what.trim_end(), self.f().label, self.where_words()))]
     }
 
     fn remove_lines(&mut self) -> String {
         let back = self.base_index().map(|i| format!("f{i}")).unwrap_or_else(|| "f0".into());
-        let mut kinds: Vec<&str> = ["tangent", "secant", "normal"].into_iter().filter(|k| self.lines.iter().any(|l| l.kind == *k)).collect();
+        let mut kinds: Vec<&str> = ["tangent", "secant", "normal", "horizontal asymptote", "slant asymptote", "horizontal"]
+            .into_iter()
+            .filter(|k| self.lines.iter().any(|l| l.kind == *k || (*k == "horizontal" && l.kind == "horizontal line")))
+            .collect();
         let words = match kinds.len() {
             0 => String::new(),
             1 => kinds[0].to_string(),
@@ -646,6 +687,8 @@ impl GraphMode {
             AskFor::Secant => self.add_secant(text).map(|w| vec![Out::Say(w)]),
             AskFor::Equation(i) => self.answer_equation(i, text, engine),
             AskFor::Size => self.answer_size(text, engine),
+            AskFor::HorizontalLine => self.add_horizontal(text).map(|w| vec![Out::Say(w)]),
+            AskFor::GoTo => self.go_to(text, engine).map(|w| vec![Out::Say(w)]),
         }
     }
 
@@ -687,53 +730,19 @@ impl GraphMode {
             v.push(("Back to the document (Escape)".into(), GKey::Escape));
             return v;
         }
-        let f = self.f();
+        // 0.9.2: a short menu, with a part of its own for points, this function, derivatives,
+        // lines and the rest (more.rs); each part ends with the way back here.
         v.push(("Play the curve from here (Space)".into(), GKey::Space));
-        v.push(("Next point of interest (period)".into(), GKey::Period));
-        v.push(("Previous point of interest (comma)".into(), GKey::Comma));
         v.push(("Read this point (V)".into(), GKey::V));
-        v.push(("Slope here (S)".into(), GKey::S));
-        v.push(("Limits from the left and the right (L)".into(), GKey::L));
-        v.push(("How the curve bends here, and its inflection points (B)".into(), GKey::B));
-        if f.line.is_none() {
-            v.push(("Add the tangent line here (T)".into(), GKey::Tangent));
-            v.push(("Add the normal line here, at a right angle to the tangent (Shift+T)".into(), GKey::Normal));
-            v.push(("Add a secant line through this point and another one".into(), GKey::Secant));
-        }
+        v.push(("Describe the graph (I)".into(), GKey::I));
         if !self.lines.is_empty() || self.diff.is_some() || (self.edit.on && !self.edit.stamps.is_empty()) {
             v.push(("Take back the last thing you did (Backspace)".into(), GKey::Back));
         }
-        if !self.lines.is_empty() {
-            v.push((
-                if f.line.is_some() { "Write this line in the document as an equation (E)" } else { "Write the newest line in the document as an equation (E)" }.into(),
-                GKey::WriteLine,
-            ));
-            v.push((
-                if self.lines.len() == 1 { "Remove the line".to_string() } else { format!("Remove the {} lines", self.lines.len()) },
-                GKey::RemoveLines,
-            ));
+        for part in 1..=5u8 {
+            v.push((Self::part_name(part).into(), GKey::Sub(part)));
         }
-        v.push(("Describe the graph (I)".into(), GKey::I));
         if self.functions.len() > 1 {
             v.push(("Next function (Tab)".into(), GKey::Tab));
-        }
-        if self.diff.is_some() {
-            v.push(("Take the difference curve away (minus)".into(), GKey::Minus));
-        } else if self.base.len() > 1 {
-            v.push(("Difference between this function and another, as a curve (minus)".into(), GKey::Minus));
-        }
-        v.push(("Hear the lowest and the highest note (N)".into(), GKey::N));
-        v.push((
-            if self.slope_sound { "Turn the slope sound off (D)".into() } else { "Turn the slope sound on: a second note for the slope after each step (D)".into() },
-            GKey::D,
-        ));
-        v.push((format!("Change the step, now {} (F)", Self::exact(self.step)), GKey::F));
-        v.push(("Twice as wide (W)".into(), GKey::W));
-        v.push(("Half as wide (Shift+W)".into(), GKey::ShiftW));
-        v.push(("Go to the start of the curve (Home)".into(), GKey::Home));
-        v.push(("Go to the end of the curve (End)".into(), GKey::End));
-        if !self.tracing {
-            v.push(("Back onto the function (C)".into(), GKey::C));
         }
         if self.edit.on {
             v.push(("The drawing menu (M)".into(), GKey::EditMenu));
@@ -774,8 +783,44 @@ impl GraphMode {
     /// A student copy whose formula is hidden is known by its points too, but they come from the
     /// formula (its record lists what is "hidden"), so it is said as exactly as the teacher's.
     fn height(&self, y: f64) -> String {
-        let measured = self.f().sampled.is_some() && self.record.rest.get("hidden").is_none();
-        if measured { say_half(y) } else { graph::say(y) }
+        if self.measured() { say_half(y) } else { graph::say(y) }
+    }
+
+    /// The curve being traced was measured from a page or a picture (not a formula's points).
+    fn measured(&self) -> bool {
+        self.f().sampled.is_some() && self.record.rest.get("hidden").is_none()
+    }
+
+    /// How near the picture's edge, or a drawn arrow, an end of a curve counts as there: as
+    /// nb-core's descriptions count it (vector_graph.rs off_the_edge), 1.2% of the width.
+    fn edge_slack(&self) -> f64 {
+        0.012 * (self.record.span.x[1] - self.record.span.x[0]).abs()
+    }
+
+    /// At the left or right edge of the picture (its own frame, also after W widened the view).
+    fn at_picture_edge(&self, x: f64) -> bool {
+        let [lo, hi] = self.record.span.x;
+        (x - lo).abs() <= self.edge_slack() || (x - hi).abs() <= self.edge_slack()
+    }
+
+    fn arrow_words(&self, arrow: f64) -> String {
+        if self.at_picture_edge(arrow) { "An arrow shows the curve continues beyond the edge of the graph." } else { "An arrow shows the curve continues beyond what is drawn." }.into()
+    }
+
+    /// What lies past an end of a curve measured from a picture, at x: an arrow drawn there (the
+    /// curve continues past what is drawn), or the edge of the picture with no dot (the picture
+    /// stops there, not the curve). None for an end like any other, "The curve ends here". (The
+    /// author, 2026-11-30, at the Exam Three Review's graph: "the curve ends here" and "no more
+    /// points" are not helpful where an arrow says it goes on; say it continues.)
+    fn beyond_words(&self, x: f64) -> Option<String> {
+        let s = self.f().sampled.as_ref()?;
+        let near = |v: f64| (v - x).abs() <= self.edge_slack();
+        if let Some(a) = s.arrows.iter().copied().find(|a| near(*a)) {
+            return Some(self.arrow_words(a));
+        }
+        let ends_here = s.ends().into_iter().any(near);
+        let dot = s.marks.iter().any(|m| matches!(m.kind, Kind::Dot | Kind::Hole) && near(m.x));
+        (ends_here && self.at_picture_edge(x) && !dot).then(|| "The curve reaches the edge of the graph.".to_string())
     }
 
     /// A place of a shape graph in words (describe.rs shape_place): "on the left, just above the x-axis".
@@ -851,6 +896,10 @@ impl GraphMode {
         {
             return format!("{} {}: a hole; the curve approaches y {}", self.f().across(), Self::exact(self.x), self.height(l));
         }
+        // just past an arrow or at the picture's edge (Home and End go to the edge)
+        if let Some(words) = self.beyond_words(self.x) {
+            return format!("{} {}: no point drawn here. {words}", self.f().across(), Self::exact(self.x));
+        }
         format!("{} {}: no point on {} here", self.f().across(), Self::exact(self.x), self.f().label)
     }
 
@@ -877,6 +926,9 @@ impl GraphMode {
             && (l - r).abs() < 1e-5 * (1.0 + l.abs())
         {
             return format!("a hole, {}", self.place(self.x, l));
+        }
+        if let Some(words) = self.beyond_words(self.x) {
+            return format!("{}: no point drawn here. {words}", self.across_words(self.x));
         }
         format!("{}: no point on {} here", self.across_words(self.x), self.f().label)
     }
@@ -914,23 +966,34 @@ impl GraphMode {
             if f.y(m).is_finite() { a = m } else { b = m }
         }
         let rounded = (a * 1e6).round() / 1e6;
-        let end = if f.y(rounded).is_finite() { rounded } else { a };
+        let mut end = if f.y(rounded).is_finite() { rounded } else { a };
+        // a curve measured from a picture: its end to two decimals, as its description says it
+        // ("minus 4.99", not "minus 4.9949")
+        let two = (end * 100.0).round() / 100.0;
+        if self.measured() && f.y(two).is_finite() {
+            end = two;
+        }
         let (y_end, y_before) = (f.y(end), f.y(end - dir * 1e-3));
         // running off to infinity there, not ending
         if !y_end.is_finite() || !y_before.is_finite() || (y_end - y_before).abs() > 0.05 * (1.0 + y_before.abs()) {
             return None;
         }
         let side = if dir < 0.0 { "left" } else { "right" };
+        // an arrow there, or the picture's edge: the curve goes on, or may, past what is drawn
+        let beyond = self.beyond_words(end);
         if (end - from).abs() < 1e-6 {
             engine.landmark(Kind::End, end, self.boundary());
-            return Some(format!("The curve ends here: nothing more to the {side}."));
+            return Some(match beyond {
+                Some(words) => format!("Nothing more is drawn to the {side}. {words}"),
+                None => format!("The curve ends here: nothing more to the {side}."),
+            });
         }
         self.x = end;
         self.prev_y = Some(y_end);
         engine.voice = self.voice();
         engine.step(end, y_end, self.boundary(), None);
         engine.landmark(Kind::End, end, self.boundary());
-        Some(format!("{}. The curve ends here.", self.at_words(end, y_end)))
+        Some(format!("{}. {}", self.at_words(end, y_end), beyond.unwrap_or_else(|| "The curve ends here.".into())))
     }
 
     fn trace_to(&mut self, x: f64, engine: &mut Engine, speak: bool) -> Option<String> {
@@ -1007,7 +1070,14 @@ impl GraphMode {
             marks.iter().filter(|l| l.x < here - 1e-9 && l.x >= self.span.x[0]).max_by(|a, b| a.x.partial_cmp(&b.x).unwrap())
         };
         let Some(l) = next.cloned() else {
-            return if dir > 0 { "No more points of interest to the right.".into() } else { "No more points of interest to the left.".into() };
+            let side = if dir > 0 { "right" } else { "left" };
+            // a curve from a picture with an arrow that way: it goes on past what is drawn
+            let slack = self.edge_slack();
+            let arrow = self.f().sampled.as_ref().and_then(|s| s.arrows.iter().copied().find(|a| if dir > 0 { *a >= here - slack } else { *a <= here + slack }));
+            return match arrow {
+                Some(a) => format!("No more points of interest to the {side}. {}", self.arrow_words(a)),
+                None => format!("No more points of interest to the {side}."),
+            };
         };
         self.tracing = true;
         self.playing = None;
@@ -1297,7 +1367,11 @@ impl GraphMode {
         let say1 = |s: String| vec![Out::Say(s)];
         // a graph without numbers: nothing that works out numbers, and no drawing on it
         if self.shape.is_some()
-            && matches!(k, GKey::Draw | GKey::Tangent | GKey::Normal | GKey::Secant | GKey::WriteLine | GKey::Minus | GKey::W | GKey::ShiftW | GKey::L)
+            && matches!(
+                k,
+                GKey::Draw | GKey::Tangent | GKey::Normal | GKey::Secant | GKey::WriteLine | GKey::Minus | GKey::W | GKey::ShiftW | GKey::L
+                    | GKey::Concavity | GKey::Rising | GKey::Asymptotes | GKey::AddAsymptotes | GKey::HorizontalLine | GKey::GoTo | GKey::Derive(_) | GKey::Sub(_)
+            )
         {
             return say1(SHAPE_ONLY.into());
         }
@@ -1321,7 +1395,14 @@ impl GraphMode {
         match k {
             GKey::Undo | GKey::Redo | GKey::R | GKey::O | GKey::G | GKey::Quote => vec![],
             GKey::Enter | GKey::Delete | GKey::M | GKey::Draw | GKey::EditMenu | GKey::Put | GKey::NewPiece | GKey::PenSmooth | GKey::DeletePoint => vec![],
-            GKey::Connect(_) | GKey::Formula | GKey::NewFunction | GKey::Derive(_) | GKey::AddEquation | GKey::EquationMenu(_) | GKey::Tune(_) => vec![],
+            GKey::Derive(n) => {
+                if self.read_only {
+                    return say1("This is the student preview: the graph cannot be changed here.".into());
+                }
+                self.playing = None;
+                self.derive(Some(n), engine)
+            }
+            GKey::Connect(_) | GKey::Formula | GKey::NewFunction | GKey::AddEquation | GKey::EquationMenu(_) | GKey::Tune(_) => vec![],
             GKey::ChangeEquation(_) | GKey::RemoveEquation(_) | GKey::SwapWords | GKey::Size | GKey::Erase | GKey::StopEditing => vec![],
             GKey::Escape => {
                 engine.stop();
@@ -1442,6 +1523,17 @@ impl GraphMode {
             GKey::WriteLine => self.write_line(),
             GKey::Minus => say1(self.toggle_difference()),
             GKey::RemoveLines => say1(self.remove_lines()),
+            GKey::Sub(part) => {
+                self.playing = None;
+                vec![Out::Menu { title: format!("{}, on {}", Self::part_name(part), Self::short_name(self.f())), items: self.part_items(part) }]
+            }
+            GKey::Concavity => say1(self.concavity_words()),
+            GKey::Rising => say1(self.rising_words()),
+            GKey::Asymptotes => say1(self.asymptote_words()),
+            GKey::AddAsymptotes => say1(self.add_asymptotes()),
+            GKey::HorizontalLine => vec![self.ask_horizontal()],
+            GKey::GoTo => vec![self.ask_go_to()],
+            GKey::ListPoints => say1(self.list_points()),
             GKey::Menu => {
                 self.playing = None;
                 let title = if self.functions.is_empty() {
@@ -1461,7 +1553,7 @@ impl GraphMode {
             ),
             GKey::Question => vec![],
             GKey::Help => say1(
-                "J and K step, arrows move freely, Space plays, period and comma jump to points of interest, Tab next function, V reads the point, I describes, S slope, L limits, B bend, T tangent line, Shift+T normal line, E writes the line in the document, Backspace takes it back, minus the difference, D slope sound, N lowest and highest note, F step size, W wider, Q the question above the graph, Control+Enter or M the menu of everything, Control+D draws on the graph, Escape goes back."
+                "J and K step, arrows move freely, Space plays, period and comma jump to points of interest, Tab next function, V reads the point, I describes, S slope, L limits, B bend, T tangent line, Shift+T normal line, E writes the line in the document, Backspace takes it back, minus the difference, D slope sound, N lowest and highest note, F step size, W wider, Q the question above the graph, Control+Enter or M the menu of everything (its parts: points, this function, derivatives with concave up and down, lines and asymptotes, more), Control+D draws on the graph, Escape goes back."
                     .into(),
             ),
         }
@@ -1677,6 +1769,74 @@ mod tests {
         assert_eq!(said(g.key(GKey::K, &mut e)), "x 0.5, y 2");
     }
 
+    /// Straight samples from (x0, y0) to (x1, y1), as a reading lists a curve's points.
+    fn samples(x0: f64, y0: f64, x1: f64, y1: f64) -> Vec<[f64; 2]> {
+        (0..=40).map(|i| i as f64 / 40.0).map(|t| [x0 + (x1 - x0) * t, y0 + (y1 - y0) * t]).collect()
+    }
+
+    /// The Exam Three Review's graph (problem 3), read from the PDF's own drawing: f in three
+    /// blue pieces from x = -4.99 to 4.98, on a frame from -5 to 5, with an arrow at each outer
+    /// end (the left piece's start, the right piece's end). The author (2026-11-30): "the curve
+    /// ends here" and "no more points" are not helpful there; it should say the curve continues.
+    #[test]
+    fn a_curve_with_arrows_says_it_continues_beyond_the_edge() {
+        unsafe { std::env::set_var("MATH_NOTEBOOK_TEST", "1") };
+        let mut e = Engine::new();
+        let rec: GraphRecord = serde_json::from_value(serde_json::json!({
+            "summary": "The graph shows x from −5 to 5 and y from −4 to 4.",
+            "span": {"x": [-5.0, 5.0], "y": [-4.0, 4.0]},
+            "curves": [
+                {"color": "blue", "dashed": false, "label": null, "continues": [], "kind": "curve",
+                 "start": [-3.0, -3.63], "end": [3.0, 0.57], "samples": samples(-3.0, -3.63, 3.0, 0.57)},
+                {"color": "blue", "dashed": false, "label": null, "continues": ["start"], "kind": "curve",
+                 "start": [-4.99, -1.62], "end": [-3.0, -3.6], "samples": samples(-4.9949, -1.615, -3.0001, -3.5998)},
+                {"color": "blue", "dashed": false, "label": "f(x)", "continues": ["end"], "kind": "straight pieces",
+                 "start": [3.0, 1.0], "end": [4.98, 0.74], "corners": [[3.0, 1.0], [3.39, 0.9], [3.83, 0.83], [4.36, 0.78], [4.98, 0.74]]}
+            ],
+            "points": [{"coordinate": [-3.0, -3.6], "kind": "solid dot", "color": "blue"}, {"coordinate": [3.0, 0.55], "kind": "open dot", "color": "blue"},
+                       {"coordinate": [3.0, 1.0], "kind": "solid dot", "color": "blue"}]
+        }))
+        .unwrap();
+        let (mut g, _) = GraphMode::open("g", &rec, 0.5, &mut e).unwrap();
+        assert_eq!(g.functions.len(), 1, "the three pieces are one function, f(x)");
+        let goes_on = "An arrow shows the curve continues beyond the edge of the graph.";
+        // stepping left onto the last point drawn, then once more
+        g.x = -4.5;
+        assert_eq!(said(g.key(GKey::J, &mut e)), format!("x minus 4.99, y minus 1.6. {goes_on}")); // (the line's height at -4.99: -1.62)
+        assert_eq!(said(g.key(GKey::J, &mut e)), format!("Nothing more is drawn to the left. {goes_on}"));
+        assert_eq!(g.x, -4.99);
+        assert_eq!(said(g.key(GKey::Comma, &mut e)), format!("No more points of interest to the left. {goes_on}"));
+        // Home and End go to the frame's edge, where nothing is drawn
+        assert_eq!(said(g.key(GKey::End, &mut e)), format!("x 5: no point drawn here. {goes_on}"));
+        assert_eq!(said(g.key(GKey::J, &mut e)), "x 4.5, y 0.8"); // (the straight piece from 4.36, 0.78 to 4.98, 0.74)
+        assert_eq!(said(g.key(GKey::Period, &mut e)), format!("No more points of interest to the right. {goes_on}"));
+        assert_eq!(said(g.key(GKey::K, &mut e)), format!("x 4.98, y 0.7. {goes_on}"));
+        assert_eq!(said(g.key(GKey::Home, &mut e)), format!("x minus 5: no point drawn here. {goes_on}"));
+    }
+
+    /// A curve from a picture that stops at the frame with no arrow is cut off by the picture,
+    /// not ended; one that stops inside the frame with no arrow ends there, as before.
+    #[test]
+    fn a_curve_cut_off_by_the_frame_reaches_its_edge() {
+        unsafe { std::env::set_var("MATH_NOTEBOOK_TEST", "1") };
+        let mut e = Engine::new();
+        let rec: GraphRecord = serde_json::from_value(serde_json::json!({
+            "summary": "", "span": {"x": [-5.0, 5.0], "y": [-4.0, 4.0]}, "points": [],
+            "curves": [{"color": "black", "dashed": false, "label": null, "continues": [], "kind": "curve",
+                        "start": [-4.99, 2.0], "end": [1.8, 1.0], "samples": samples(-4.99, 2.0, 1.8, 1.0)}]
+        }))
+        .unwrap();
+        let (mut g, _) = GraphMode::open("g", &rec, 0.5, &mut e).unwrap();
+        g.x = -4.5;
+        assert_eq!(said(g.key(GKey::J, &mut e)), "x minus 4.99, y 2. The curve reaches the edge of the graph.");
+        assert_eq!(said(g.key(GKey::J, &mut e)), "Nothing more is drawn to the left. The curve reaches the edge of the graph.");
+        assert_eq!(said(g.key(GKey::Comma, &mut e)), "No more points of interest to the left.", "no arrow: nothing said of one");
+        // an end between the steps, inside the frame
+        g.x = 1.5;
+        assert_eq!(said(g.key(GKey::K, &mut e)), "x 1.8, y 1. The curve ends here.");
+        assert_eq!(said(g.key(GKey::K, &mut e)), "The curve ends here: nothing more to the right.");
+    }
+
     #[test]
     fn a_function_of_t_is_stepped_in_t() {
         // Exam 2 Review, problem 3: h(t) = ln(t + t^3), defined for t > 0 only.
@@ -1752,7 +1912,7 @@ mod tests {
         assert_eq!(g.functions.len(), 3);
         assert!(said(g.key(GKey::RemoveLines, &mut e)).starts_with("Tangent and normal lines removed."));
         // the menu offers what can be done here
-        assert!(matches!(g.key(GKey::Menu, &mut e).first(), Some(Out::Menu { items, .. }) if items.iter().any(|(l, k)| l.starts_with("Add the tangent") && *k == GKey::Tangent)));
+        assert!(matches!(g.key(GKey::Sub(4), &mut e).first(), Some(Out::Menu { items, .. }) if items.iter().any(|(l, k)| l.starts_with("Add the tangent") && *k == GKey::Tangent)));
     }
 
     #[test]

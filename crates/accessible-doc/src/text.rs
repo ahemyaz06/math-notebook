@@ -175,7 +175,15 @@ impl Text {
             }
         }
         let paragraph_starts = paragraph_starts(&chars);
-        let mut starts = line_starts.unwrap_or_else(|| paragraph_starts.clone());
+        // A layout whose lines do not all begin after a line break (every paragraph starts a
+        // line) is out of step with the text: it counted characters another way, so its lines
+        // are not used, and each paragraph is one line. (An app's drawing that counted one
+        // glyph too many made every later line start one character late, and NVDA read "P",
+        // then "roblem 15": the notebook, 2026-11-30.)
+        let mut starts = match line_starts {
+            Some(lines) if layout_fits(&lines, &paragraph_starts, n) => lines,
+            _ => paragraph_starts.clone(),
+        };
         starts.retain(|s| *s <= n);
         if starts.first() != Some(&0) {
             starts.insert(0, 0);
@@ -423,6 +431,14 @@ pub fn is_child_of_range((os, oe): (usize, usize), (a, b): (usize, usize), on_fi
     oe > os && ((os >= a && oe <= b) || (b > a && os == a && (on_first_character || b - a > 1)) || (a < os && os < b && b < oe))
 }
 
+/// Whether a layout's line starts begin a line at every paragraph inside the text (of `n`
+/// characters). Speed: a binary search for each paragraph, in lines sorted once.
+fn layout_fits(lines: &[usize], paragraphs: &[usize], n: usize) -> bool {
+    let mut sorted = lines.to_vec();
+    sorted.sort_unstable();
+    paragraphs.iter().filter(|p| **p > 0 && **p < n).all(|p| sorted.binary_search(p).is_ok())
+}
+
 fn paragraph_starts(chars: &[char]) -> Vec<usize> {
     let mut out = vec![0];
     for (i, c) in chars.iter().enumerate() {
@@ -516,6 +532,22 @@ mod tests {
         assert_eq!(t.enclosing(2, Unit::Line), (0, 8));
         assert_eq!(t.enclosing(9, Unit::Line), (8, 18));
         assert_eq!(t.enclosing(9, Unit::Paragraph), (0, 18));
+    }
+
+    #[test]
+    fn a_layout_out_of_step_with_the_text_is_not_used() {
+        // "Page 6\nProblem 15\nA rectangle": a layout that counted one character too many
+        // before this text starts each line one late
+        let text = "Page 6\nProblem 15\nA rectangle";
+        let content = Content { text: text.into(), ..Default::default() };
+        let t = Text::new(&content, Some(vec![0, 8, 19]));
+        assert_eq!(t.line_starts, vec![0, 7, 18], "the paragraphs are the lines");
+        assert_eq!(t.slice(7, t.enclosing(7, Unit::Line).1), "Problem 15\n", "not \"P\"");
+        assert_eq!(t.enclosing(9, Unit::Line), (7, 18), "not \"roblem 15\"");
+        // a layout in step, with a wrapped line, is still used
+        let t = Text::new(&content, Some(vec![0, 7, 18, 20]));
+        assert_eq!(t.line_starts, vec![0, 7, 18, 20]);
+        assert_eq!(t.enclosing(21, Unit::Line), (20, 29));
     }
 
     #[test]

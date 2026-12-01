@@ -291,7 +291,13 @@ fn cmex_depth(code: Option<i64>, ch: &str, width: f64) -> f64 {
 fn glyph(c: &Char, text: &str, notes: &mut Vec<String>) -> At {
     let font = c.fontname.rsplit('+').next().unwrap_or("");
     let upper = font.to_uppercase();
-    let mut t = text.to_string();
+    // Some fonts name a tall brace "{" followed by a variation selector (U+FE00..FE0F) that says
+    // which size it is. The mark is invisible and means nothing to the reader: left out, the
+    // brace is read as any tall brace is.
+    let mut t: String = text.chars().filter(|ch| !('\u{fe00}'..='\u{fe0f}').contains(ch)).collect();
+    if t.is_empty() {
+        t = text.to_string();
+    }
     let mut code = None;
     if t.starts_with("(cid:") {
         let inner: String = t.chars().skip(5).take(clen(&t).saturating_sub(6)).collect();
@@ -740,8 +746,13 @@ fn pieces_of(word: &[At]) -> Vec<(char, Vec<At>)> {
     pieces
 }
 
-/// `LABEL`: "1.", "(a)", "(12)", "a)".
+/// `LABEL`: "1.", "(a)", "(12)", "a)"; and a choice's label (`is_choice_label`).
 fn is_label(s: &str) -> bool {
+    is_plain_label(s) || is_choice_label(s)
+}
+
+/// `LABEL` as the Python had it: "1.", "(a)", "(12)", "a)".
+fn is_plain_label(s: &str) -> bool {
     let c: Vec<char> = s.chars().collect();
     let n = c.len();
     let digits = |r: &[char]| r.iter().all(|x| x.is_ascii_digit());
@@ -750,6 +761,38 @@ fn is_label(s: &str) -> bool {
         || (3..=6).contains(&n) && c[0] == '(' && c[n - 1] == ')' && lower(&c[1..n - 1])
         || (3..=4).contains(&n) && c[0] == '(' && c[n - 1] == ')' && digits(&c[1..n - 1])
         || n == 2 && c[0].is_ascii_lowercase() && c[1] == ')'
+}
+
+const ROMAN: [&str; 12] = ["i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x", "xi", "xii"];
+
+/// A multiple choice's label: "i." to "xii.", "A." or "(A)". ("(i)" is a `LABEL` already.)
+fn is_choice_label(s: &str) -> bool {
+    let c: Vec<char> = s.chars().collect();
+    let n = c.len();
+    s.strip_suffix('.').is_some_and(|r| ROMAN.contains(&r))
+        || n == 2 && c[0].is_ascii_uppercase() && c[1] == '.'
+        || n == 3 && c[0] == '(' && c[1].is_ascii_uppercase() && c[2] == ')'
+}
+
+/// The kinds a label can be read as, each with its place in its kind's order: '1' numbers, 'a'
+/// small letters, 'i' roman numerals, 'A' capital letters. "(i)" is both the letter i and one.
+fn label_ranks(s: &str) -> Vec<(char, usize)> {
+    let inner = s.strip_prefix('(').and_then(|r| r.strip_suffix(')')).or_else(|| s.strip_suffix('.')).or_else(|| s.strip_suffix(')')).unwrap_or("");
+    let mut out = vec![];
+    if !inner.is_empty() && inner.len() <= 3 && inner.chars().all(|c| c.is_ascii_digit()) {
+        out.push(('1', inner.parse().unwrap_or(0)));
+    }
+    if let Some(k) = ROMAN.iter().position(|r| *r == inner) {
+        out.push(('i', k + 1));
+    }
+    let c: Vec<char> = inner.chars().collect();
+    if c.len() == 1 && c[0].is_ascii_lowercase() && !s.ends_with('.') {
+        out.push(('a', c[0] as usize - 'a' as usize + 1));
+    }
+    if c.len() == 1 && c[0].is_ascii_uppercase() {
+        out.push(('A', c[0] as usize - 'A' as usize + 1));
+    }
+    out
 }
 /// `PROBLEM_LABEL`: "1.", "(a)".
 fn is_problem_label(s: &str) -> bool {
@@ -772,7 +815,7 @@ fn segments(items: &[At], body: f64, math_context: bool) -> Vec<(char, Pieces)> 
     let words = words_of(items, body);
     for (w, word) in words.iter().enumerate() {
         let text = texts(word);
-        if w == 0 && !math_context && is_label(&text) && !word.iter().any(|a| a.scripted() || a.floating()) {
+        if w == 0 && !math_context && is_plain_label(&text) && !word.iter().any(|a| a.scripted() || a.floating()) {
             marked.push(Marked { w, atoms: word.clone(), kind: 'T' });
             continue;
         }
@@ -1220,11 +1263,19 @@ fn build_pieces(atoms: Vec<At>, rules: &[Rule], verticals: &[Vertical], body: f6
         }
         let above: Vec<At> = above.into_iter().filter(|a| !crossed(a)).collect();
         let below: Vec<At> = below.into_iter().filter(|a| !crossed(a)).collect();
+        // A piece already built (a fraction) that lies wholly above the numerator's line, or
+        // wholly below the denominator's, is on another line: two answers "15/25" and "11/10"
+        // printed one over the other must not become one fraction inside the other.
+        let line_top = { let l: Vec<f64> = above.iter().filter(|a| !a.floating()).map(At::top).collect(); (!l.is_empty()).then(|| fmin(l)) };
+        let line_bottom = { let l: Vec<f64> = below.iter().filter(|a| !a.floating()).map(At::bottom).collect(); (!l.is_empty()).then(|| fmax(l)) };
+        let other_line = |a: &At| a.floating() && (line_top.is_some_and(|t| a.bottom() <= t + 0.15 * body) && a.cy() < r.y || line_bottom.is_some_and(|b| a.top() >= b - 0.15 * body) && a.cy() > r.y);
+        let above: Vec<At> = above.into_iter().filter(|a| !other_line(a)).collect();
+        let below: Vec<At> = below.into_iter().filter(|a| !other_line(a)).collect();
         if above.is_empty() || below.is_empty() {
             continue;
         }
-        let num = grow(&alive, &above, |a| within(a) && a.cy() < r.y && !crossed(a), true);
-        let den = grow(&alive, &below, |a| within(a) && a.cy() > r.y && !crossed(a), true);
+        let num = grow(&alive, &above, |a| within(a) && a.cy() < r.y && !crossed(a) && !other_line(a), true);
+        let den = grow(&alive, &below, |a| within(a) && a.cy() > r.y && !crossed(a) && !other_line(a), true);
         let span = [&num, &den].iter().map(|g| fmax(g.iter().map(At::x1)) - fmin(g.iter().map(At::x0))).fold(f64::NEG_INFINITY, f64::max);
         let num_ids: HashSet<usize> = num.iter().map(At::id).collect();
         if span < 0.55 * r.w || den.iter().any(|a| num_ids.contains(&a.id())) {
@@ -1594,7 +1645,7 @@ fn split_side_by_side(items: &[At], body: f64) -> Vec<Vec<At>> {
     let mut starts = vec![0];
     for i in 1..words.len() {
         let gap = words[i][0].x0() - words[i - 1].last().unwrap().right();
-        if gap > 2.2 * body && is_problem_label(&texts(&words[i])) {
+        if gap > 2.2 * body && (is_problem_label(&texts(&words[i])) || is_choice_label(&texts(&words[i]))) {
             starts.push(i);
         }
     }
@@ -1731,6 +1782,138 @@ enum Entry {
     Drawing(String),
 }
 
+/// Items set side by side ("i. 10      iii. 1" over "ii. 17      iv. -15") are read across the
+/// page row by row, so their labels come out as i, iii, ii, iv; and a taller item (a fraction)
+/// sits a little higher on its row than the item beside it, so even (c) before (a). Here a run of
+/// items whose labels are all of one kind (roman numerals, letters, ...) that stands in two or
+/// more columns is put back in its labels' order. A wrapped line indented under an item goes
+/// with it. A run already in order, in one column, or with a label twice is left as it is.
+fn in_label_order(entries: &mut Vec<(f64, Entry)>, body: f64) {
+    let info: Vec<Option<(Vec<(char, usize)>, f64)>> = entries
+        .iter()
+        .map(|(_, e)| match e {
+            Entry::Row(part) => {
+                let first = texts(&words_of(part, body)[0]);
+                let x0 = fmin(part.iter().map(At::x0));
+                Some((if is_label(&first) { label_ranks(&first) } else { vec![] }, x0))
+            }
+            _ => None,
+        })
+        .collect();
+    let labelled = |i: usize| info[i].as_ref().is_some_and(|(r, _)| !r.is_empty());
+    // groups: (first entry, entry after the last) of an item and its indented wrapped lines
+    let mut i = 0;
+    while i < entries.len() {
+        if !labelled(i) {
+            i += 1;
+            continue;
+        }
+        let mut groups: Vec<(usize, usize)> = vec![];
+        let mut kinds: Vec<char> = info[i].as_ref().unwrap().0.iter().map(|r| r.0).collect();
+        let mut j = i;
+        while j < entries.len() && labelled(j) {
+            let here: Vec<char> = info[j].as_ref().unwrap().0.iter().map(|r| r.0).collect();
+            let both: Vec<char> = kinds.iter().copied().filter(|k| here.contains(k)).collect();
+            if both.is_empty() {
+                break;
+            }
+            kinds = both;
+            let x0 = info[j].as_ref().unwrap().1;
+            let mut end = j + 1;
+            while end < entries.len() && !labelled(end) && info[end].as_ref().is_some_and(|(_, x)| *x > x0 + 0.5 * body) {
+                end += 1;
+            }
+            groups.push((j, end));
+            j = end;
+        }
+        let next = j.max(i + 1);
+        // roman numerals before letters: "(i) (ii) (iii)" are numbered, not lettered
+        let kind = ['i', '1', 'A', 'a'].into_iter().find(|k| kinds.contains(k));
+        if let (Some(kind), true) = (kind, groups.len() >= 2) {
+            let rank = |g: &(usize, usize)| info[g.0].as_ref().unwrap().0.iter().find(|r| r.0 == kind).map(|r| r.1).unwrap_or(0);
+            let ranks: Vec<usize> = groups.iter().map(rank).collect();
+            let mut sorted = ranks.clone();
+            sorted.sort();
+            sorted.dedup();
+            let xs: Vec<f64> = groups.iter().map(|g| info[g.0].as_ref().unwrap().1).collect();
+            let columns = fmax(xs.iter().copied()) - fmin(xs.iter().copied()) > 3.0 * body;
+            if columns && sorted.len() == ranks.len() && sorted != ranks {
+                let (start, stop) = (groups[0].0, groups.last().unwrap().1);
+                let mut order = groups.clone();
+                order.sort_by_key(rank);
+                let mut taken: Vec<Option<(f64, Entry)>> = entries.drain(start..stop).map(Some).collect();
+                let mut back = vec![];
+                for (a, b) in order {
+                    for k in a..b {
+                        back.push(taken[k - start].take().unwrap());
+                    }
+                }
+                entries.splice(start..start, back);
+            }
+        }
+        i = next;
+    }
+}
+
+/// A letter and the accent printed over it as one letter: "o" with "ˆ" above is "ô".
+fn accented(letter: &str, accent: &str) -> Option<&'static str> {
+    const TABLE: &[(&str, &str, &str)] = &[
+        ("a", "ˆ", "â"), ("e", "ˆ", "ê"), ("i", "ˆ", "î"), ("ı", "ˆ", "î"), ("o", "ˆ", "ô"), ("u", "ˆ", "û"),
+        ("a", "´", "á"), ("e", "´", "é"), ("i", "´", "í"), ("ı", "´", "í"), ("o", "´", "ó"), ("u", "´", "ú"),
+        ("a", "`", "à"), ("e", "`", "è"), ("i", "`", "ì"), ("ı", "`", "ì"), ("o", "`", "ò"), ("u", "`", "ù"),
+        ("a", "¨", "ä"), ("e", "¨", "ë"), ("i", "¨", "ï"), ("ı", "¨", "ï"), ("o", "¨", "ö"), ("u", "¨", "ü"),
+        ("a", "˜", "ã"), ("n", "˜", "ñ"), ("o", "˜", "õ"), ("c", "¸", "ç"),
+        ("E", "´", "É"), ("E", "`", "È"), ("O", "¨", "Ö"), ("U", "¨", "Ü"), ("A", "¨", "Ä"),
+    ];
+    TABLE.iter().find(|(l, a, _)| *l == letter && *a == accent).map(|(_, _, c)| *c)
+}
+
+/// An accent printed as its own character over (or, ¸, under) a letter joins that letter. A
+/// letter inside a word (text letters touching it on both sides, as in "L'H\^opital" typed with a
+/// maths o) becomes the accented text letter; a maths letter on its own gets the accent as maths
+/// (`\hat{i}`), so it is spoken "i hat".
+fn join_accents(atoms: Vec<At>) -> Vec<At> {
+    let mut gone: Vec<At> = vec![];
+    for acc in &atoms {
+        if acc.cls() == 'm' || !acc.ch_in("ˆ´`¨˜¸ˇ") || clen(&acc.ch()) != 1 {
+            continue;
+        }
+        let cx = acc.cx();
+        let letter = atoms.iter().find(|l| {
+            matches!(l.cls(), 'L' | 'm') && clen(&l.ch()) == 1 && l.ch().chars().all(|c| c.is_alphabetic()) && !l.is(acc) && !has(&gone, l)
+                && l.x0() - 0.5 <= cx && cx <= l.x1() + 0.5 && (acc.cy() - l.cy()).abs() <= l.size()
+        });
+        let Some(l) = letter else { continue };
+        let touching = |left: bool| {
+            atoms.iter().any(|o| o.cls() == 'L' && !o.is(l) && (o.base() - l.base()).abs() < 1.5 && if left { (o.x1() - l.x0()).abs() < 1.0 } else { (o.x0() - l.x1()).abs() < 1.0 })
+        };
+        let in_word = l.cls() == 'L' || (touching(true) && touching(false));
+        if in_word {
+            let Some(c) = accented(&l.ch(), &acc.ch()) else { continue };
+            l.set(|d| {
+                d.ch = c.into();
+                d.text = c.into();
+                d.tex = c.into();
+                d.cls = 'L';
+            });
+        } else {
+            let cmd = match acc.ch().as_str() {
+                "ˆ" => "hat",
+                "´" => "acute",
+                "`" => "grave",
+                "¨" => "ddot",
+                "˜" => "tilde",
+                "ˇ" => "check",
+                _ => continue,
+            };
+            let tex = format!("\\{cmd}{{{}}}", l.tex());
+            l.set(|d| d.tex = tex);
+        }
+        gone.push(acc.clone());
+    }
+    without(&atoms, &gone)
+}
+
 /// Reads a page. Panics where the Python raised; `read_page` turns that into an error.
 fn read_page_inner(page: &Page, figures: &[Figure]) -> Reading {
     let mut notes_raw: Vec<(f64, String)> = vec![];
@@ -1762,7 +1945,7 @@ fn read_page_inner(page: &Page, figures: &[Figure]) -> Reading {
         return Reading::default();
     }
     let body = if atoms.is_empty() { 10.0 } else { mode_size(&atoms) };
-    let atoms = join_pieces(not_signs(atoms));
+    let atoms = join_pieces(not_signs(join_accents(atoms)));
     let (rules, verticals) = rules_of(page, &boxes);
     let mut brace_notes = vec![];
     let (mut atoms, tableish, spare) = build_pieces(atoms, &rules, &verticals, body, &mut brace_notes);
@@ -1797,6 +1980,7 @@ fn read_page_inner(page: &Page, figures: &[Figure]) -> Reading {
         entries.push((d.bbox[1], Entry::Drawing(d.text)));
     }
     entries.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+    in_label_order(&mut entries, body);
 
     struct Prev {
         kind: &'static str,
@@ -1809,6 +1993,7 @@ fn read_page_inner(page: &Page, figures: &[Figure]) -> Reading {
     let mut notes: Vec<(usize, String)> = vec![];
     let mut prev: Option<Prev> = None;
     let mut waiting: Vec<usize> = vec![];
+    let mut last_choice: Option<(char, usize)> = None;
     fn blank(lines: &mut Vec<String>) {
         if lines.last().is_some_and(|l| !l.is_empty()) {
             lines.push(String::new());
@@ -1888,8 +2073,16 @@ fn read_page_inner(page: &Page, figures: &[Figure]) -> Reading {
             kind_now = "text";
         }
         let gap = prev.as_ref().map_or(0.0, |p| y - p.y);
-        let new_paragraph = kind_now != "text" || prev.as_ref().is_none_or(|p| p.kind != "text") || is_label(&first) || first.starts_with('•')
+        // A choice's label ("ii.", "B.") starts its own line only in sequence: the first of a list
+        // or the one after the last. A sentence wrapped before "x." or "v." stays one sentence.
+        let choice = (!is_plain_label(&first) && is_choice_label(&first))
+            .then(|| label_ranks(&first).into_iter().find(|(k, r)| matches!(k, 'i' | 'A') && (*r == 1 || last_choice == Some((*k, r - 1)))))
+            .flatten();
+        let new_paragraph = kind_now != "text" || prev.as_ref().is_none_or(|p| p.kind != "text") || is_plain_label(&first) || choice.is_some() || first.starts_with('•')
             || gap > 3.0 * body || prev.as_ref().is_some_and(|p| (gap > 1.65 * body && p.ends) || (x0 > p.left + 0.9 * body && p.ends));
+        if new_paragraph {
+            last_choice = choice;
+        }
         let line_number;
         let offset;
         if new_paragraph {
@@ -2000,7 +2193,17 @@ mod tests {
 
     #[test]
     fn text_rules_like_the_regular_expressions() {
-        assert!(is_label("1.") && is_label("(a)") && is_label("(12)") && is_label("b)") && !is_label("1234.") && !is_label("(A)"));
+        assert!(is_label("1.") && is_label("(a)") && is_label("(12)") && is_label("b)") && !is_label("1234.") && !is_label("(AB)"));
+        // a multiple choice's labels
+        assert!(is_label("iii.") && is_label("xii.") && is_label("A.") && is_label("(C)") && !is_label("xiii.") && !is_label("ab.") && !is_label("i.e."));
+        assert_eq!(label_ranks("iv."), vec![('i', 4)]);
+        assert_eq!(label_ranks("(c)"), vec![('a', 3)]);
+        assert_eq!(label_ranks("(ii)"), vec![('i', 2)]);
+        assert_eq!(label_ranks("(i)"), vec![('i', 1), ('a', 9)]);
+        assert_eq!(label_ranks("12."), vec![('1', 12)]);
+        assert_eq!(accented("o", "ˆ"), Some("ô"));
+        assert_eq!(accented("e", "´"), Some("é"));
+        assert_eq!(accented("x", "ˆ"), None);
         assert!(is_problem_label("12.") && !is_problem_label("(1)"));
         assert_eq!(cdots("a\\cdot \\cdot\\cdot b"), "a\\cdots b");
         assert_eq!(cdots("\\cdot\\cdot\\cdots"), "\\cdot\\cdot\\cdots");
