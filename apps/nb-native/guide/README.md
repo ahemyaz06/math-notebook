@@ -596,6 +596,13 @@ sheets: Tools > Teacher > Teacher mode. Then, from the same menu:
 - Graph for students (on a graph line): hide the formula, so students hear the curve and find the
   function, and any of the zeros, the y-intercept, peaks and valleys, holes and dots, and asymptotes.
   Hidden points are not announced in graph mode either.
+  The same box can lock tools on that graph: drawing on it, points of interest, the slope, limits,
+  derivatives, asymptotes, tangent and normal lines, secant lines, horizontal lines, and making it
+  wider or narrower. Each is a check box that starts with "Lock". "Use these locks on every graph in
+  this notebook" gives them to all graphs at once. In the student copy a locked tool is refused from
+  its key, the menus and Ctrl+Enter, and the student hears, for example, "Your teacher locked
+  tangent lines on this graph." A graph the student makes in the copy gets the same locks, except
+  drawing. Teacher mode cannot be turned on in a locked copy.
 - Preview student copy: shows exactly what students get, read only, with graphs that sound as theirs
   will.
 - Save student copy, or save it as Word or PDF. Hidden parts are removed from these files, not just

@@ -12,6 +12,7 @@ pub mod graph_mode;
 pub mod guide;
 pub mod html;
 pub mod linecheck;
+pub mod locks;
 pub mod mathml;
 pub mod clipboard;
 pub mod mathdraw;

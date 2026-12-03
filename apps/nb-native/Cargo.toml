@@ -16,6 +16,7 @@ accessible-doc = { path = "../../crates/accessible-doc" }
 nb-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 eframe = { version = "0.37", default-features = false, features = ["accesskit", "default_fonts", "glow", "clipboard"] }
 rfd = "0.18"
 cpal = "0.18"

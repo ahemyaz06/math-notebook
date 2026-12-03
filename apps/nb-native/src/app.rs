@@ -41,7 +41,7 @@ enum Dialog {
     Message { title: String, text: String, first: bool },
     Recovery { drafts: Vec<(String, String)>, selected: usize, first: bool, error: String },
     GraphMenu { title: String, items: Vec<(String, GKey)>, selected: usize, first: bool },
-    StudentGraph { id: String, has_formula: bool, hide_formula: bool, hide: Vec<String>, first: bool },
+    StudentGraph { id: String, has_formula: bool, hide_formula: bool, hide: Vec<String>, locks: crate::locks::Locks, every: bool, first: bool },
     Spelling { m: Mistake, to: String, selected: usize, first: bool },
     Table { cols: String, rows: String, header: bool, error: String, first: bool },
     Interval { eq: usize, main: String, text: String, error: String, first: bool },
@@ -307,7 +307,11 @@ impl NotebookApp {
                 self.path = Some(path);
                 self.after_load();
                 self.clear_draft();
-                self.say(format!("Opened {}.", self.nb.name));
+                if self.nb.tampered {
+                    self.say(format!("Opened {}. {}", self.nb.name, crate::locks::TAMPERED));
+                } else {
+                    self.say(format!("Opened {}.", self.nb.name));
+                }
             }
             Err(e) => self.say(format!("Could not open it: {e}")),
         }
@@ -821,7 +825,10 @@ impl NotebookApp {
         let step = self.settings.get("step").and_then(|v| v.as_f64()).unwrap_or(0.5);
         match GraphMode::open(id, &rec, step, &mut self.engine) {
             Ok((mut g, words)) => {
-                g.slope_sound = setting_bool(&self.settings, "slope_sound", false);
+                // the teacher's locks (a graph the student made in a locked copy gets the copy's)
+                g.locks = self.nb.graph_locks(id);
+                // (the slope sound setting must not give the slope the teacher locked)
+                g.slope_sound = setting_bool(&self.settings, "slope_sound", false) && !g.locks.has(crate::locks::Lock::Slope);
                 g.instant_steps = setting_bool(&self.settings, "instant_steps", false);
                 self.engine.glide = setting_bool(&self.settings, "pitch_glide", true);
                 g.read_only = self.nb.doc.read_only;
@@ -1212,6 +1219,12 @@ impl NotebookApp {
                     self.say(crate::doc::READ_ONLY);
                     return;
                 }
+                // A student copy with locks stays one: teacher mode would let its graphs be set
+                // again (Graph for students) and a new copy saved without the locks.
+                if !self.nb.teacher && self.nb.is_locked_copy() {
+                    self.say(crate::locks::NO_TEACHER_MODE);
+                    return;
+                }
                 self.nb.teacher = !self.nb.teacher;
                 self.nb.doc.revision += 1;
                 self.sync_checks();
@@ -1247,7 +1260,8 @@ impl NotebookApp {
                     let has_formula = g.get("functions").and_then(|f| f.as_array()).is_some_and(|a| !a.is_empty());
                     let hide_formula = has_formula && g.pointer("/student/hideFormula").and_then(|v| v.as_bool()).unwrap_or(false);
                     let hide: Vec<String> = g.pointer("/student/hide").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default();
-                    self.dialog = Some(Dialog::StudentGraph { id, has_formula, hide_formula, hide, first: true });
+                    let locks = crate::locks::Locks::from_value(g.pointer("/student/locks"));
+                    self.dialog = Some(Dialog::StudentGraph { id, has_formula, hide_formula, hide, locks, every: false, first: true });
                     self.say("Graph for students. Students always get the graph itself: its shape and sound.");
                 }
                 None => self.say("Move to a graph line first (Insert > Graph, or Ctrl+G on an equation)."),
@@ -2861,6 +2875,19 @@ impl NotebookApp {
         match &self.dialog {
             Some(Dialog::Message { text, .. }) => Some(text.clone()),
             Some(Dialog::Update { version, .. }) => Some(Self::update_words(version)),
+            _ => None,
+        }
+    }
+
+    /// For tests: graph mode, when it is open.
+    pub fn graph_mode(&self) -> Option<&GraphMode> {
+        self.graph.as_ref()
+    }
+
+    /// For tests: the graph menu's items (Ctrl+Enter), when it is open.
+    pub fn graph_menu_words(&self) -> Option<Vec<String>> {
+        match &self.dialog {
+            Some(Dialog::GraphMenu { items, .. }) => Some(items.iter().map(|(w, _)| w.clone()).collect()),
             _ => None,
         }
     }
@@ -5145,7 +5172,7 @@ impl NotebookApp {
                     }
                 }
             }
-            Dialog::StudentGraph { id, has_formula, hide_formula, hide, first } => {
+            Dialog::StudentGraph { id, has_formula, hide_formula, hide, locks, every, first } => {
                 let mut save = false;
                 egui::Modal::new(egui::Id::unique("student-graph")).show(ctx, |ui| {
                     ui.heading("Graph for students");
@@ -5169,6 +5196,16 @@ impl NotebookApp {
                             }
                         }
                     }
+                    // What students may not do on this graph. Each box says "Lock ..." in full,
+                    // since Tab goes from box to box and NVDA does not read the line above them.
+                    ui.label("What students may not do on this graph:");
+                    for l in crate::locks::ALL {
+                        let mut on = locks.has(l);
+                        if ui.checkbox(&mut on, l.label()).changed() {
+                            *locks = if on { locks.with(l) } else { locks.without(l) };
+                        }
+                    }
+                    ui.checkbox(every, "Use these locks on every graph in this notebook");
                     ui.horizontal(|ui| {
                         if ui.button("Save").clicked() {
                             save = true;
@@ -5189,6 +5226,16 @@ impl NotebookApp {
                     if let Some((_, g)) = self.nb.graphs.iter_mut().find(|(k, _)| k == id) {
                         g["student"] = serde_json::json!({"hideFormula": *hide_formula, "hide": order});
                     }
+                    let lock_value = locks.to_value();
+                    for (k, g) in self.nb.graphs.iter_mut() {
+                        if (k == id || *every) && g.is_object() {
+                            if !g.get("student").is_some_and(|s| s.is_object()) {
+                                g["student"] = serde_json::json!({});
+                            }
+                            g["student"]["locks"] = lock_value.clone();
+                        }
+                    }
+                    let locked_words: Vec<&str> = locks.list().into_iter().map(|l| l.short()).collect();
                     if let Some(b) = self.nb.doc.blocks.iter_mut().find(|b| b.attr("data-graph-id") == Some(id.as_str())) {
                         b.attrs.retain(|(k, _)| k != "data-student-note");
                         if !note.is_empty() {
@@ -5196,7 +5243,13 @@ impl NotebookApp {
                         }
                     }
                     self.nb.doc.revision += 1;
-                    self.say(if note.is_empty() { "Students get the whole graph.".to_string() } else { format!("For students: {note}") });
+                    let mut said = if note.is_empty() { "Students get the whole graph.".to_string() } else { format!("For students: {note}") };
+                    if !locked_words.is_empty() {
+                        said.push_str(&format!(" Locked{}: {}.", if *every { " on every graph" } else { "" }, locked_words.join(", ")));
+                    } else if *every {
+                        said.push_str(" No locks on any graph.");
+                    }
+                    self.say(said);
                 }
             }
             Dialog::Spelling { m, to, selected, first } => {

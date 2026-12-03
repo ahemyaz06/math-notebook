@@ -129,8 +129,22 @@ fn sample_curve(f: &Function, x0: f64, x1: f64) -> Vec<Value> {
     out
 }
 
-/// The student version of a graph (graphs.js studentCopy).
+/// The student version of a graph (graphs.js studentCopy), with the teacher's locks (locks.rs)
+/// as its "locks" list. A graph that already has locks (one of a student copy) keeps them.
 pub fn student_graph(g: &Value) -> Value {
+    let teacher_locks = crate::locks::Locks::from_value(g.pointer("/student/locks"));
+    let own = crate::locks::Locks::from_value(g.get("locks"));
+    let mut out = student_graph_unlocked(g);
+    let all = teacher_locks.union(own);
+    if !all.is_empty()
+        && let Some(o) = out.as_object_mut()
+    {
+        o.insert("locks".into(), all.to_value());
+    }
+    out
+}
+
+fn student_graph_unlocked(g: &Value) -> Value {
     let rec: GraphRecord = match serde_json::from_value(g.clone()) {
         Ok(r) => r,
         Err(_) => return g.clone(),
@@ -320,7 +334,8 @@ pub fn student_copy(nb: &Notebook) -> Notebook {
             }
         }
         blk.attrs.retain(|(k, _)| k != "data-student-note" && k != "data-short");
-        if g.get("student").is_some() {
+        // (the picture goes when anything is hidden; locks alone keep it)
+        if g.pointer("/student/hideFormula").is_some() {
             blk.attrs.retain(|(k, _)| k != "data-picture");
         }
         let (s, e) = doc.line_range(line);
@@ -331,6 +346,20 @@ pub fn student_copy(nb: &Notebook) -> Notebook {
         doc.atoms.push(crate::doc::Atom { start: s, len: n, kind: AtomKind::Locked });
         doc.atoms.sort_by_key(|x| x.start);
         graphs.push((new_id, student));
+    }
+    // Locks: every graph of a locked copy carries its list (an empty one too), so the file seals
+    // them all and a graph the student makes in the copy is told apart; that graph gets every
+    // lock the copy uses except drawing (it is the student's own graph to draw on).
+    let union = graphs.iter().fold(nb.copy_locks.unwrap_or_default(), |s, (_, v)| s.union(crate::locks::Locks::from_value(v.get("locks"))));
+    if !union.is_empty() || nb.copy_locks.is_some() {
+        for (_, v) in graphs.iter_mut() {
+            if v.get("locks").is_none()
+                && let Some(o) = v.as_object_mut()
+            {
+                o.insert("locks".into(), json!([]));
+            }
+        }
+        copy.copy_locks = Some(union.without(crate::locks::Lock::Change));
     }
     copy.graphs = graphs;
     copy.name = format!("{} (student copy)", nb.name);

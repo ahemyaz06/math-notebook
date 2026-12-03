@@ -249,6 +249,9 @@ pub struct GraphMode {
     pub repeat: bool,
     /// The student preview: the graph cannot be drawn on.
     pub read_only: bool,
+    /// What the teacher locked on this graph of a student copy (locks.rs): checked before every
+    /// key, menu choice and typed answer.
+    pub locks: crate::locks::Locks,
     /// The graph's own functions; `functions` is these, then the lines, then the difference.
     base: Vec<Function>,
     keys: Vec<String>,
@@ -301,6 +304,7 @@ impl GraphMode {
             asking: AskFor::Secant,
             repeat: false,
             read_only: false,
+            locks: crate::locks::Locks::from_value(record.rest.get("locks")),
             keys: (0..functions.len()).map(|i| format!("f{i}")).collect(),
             base: functions.clone(),
             lines: vec![],
@@ -683,6 +687,16 @@ impl GraphMode {
 
     /// What was typed in the question box: the other x of a secant line, an equation, the size.
     pub fn answer(&mut self, text: &str, engine: &mut Engine) -> Result<Vec<Out>, String> {
+        // the box was asked for by a key that was checked; checked again for what it adds
+        let needs = match self.asking {
+            AskFor::Secant => Some(crate::locks::Lock::Secant),
+            AskFor::HorizontalLine => Some(crate::locks::Lock::Lines),
+            AskFor::Equation(_) | AskFor::Size => Some(crate::locks::Lock::Change),
+            AskFor::GoTo => None,
+        };
+        if let Some(l) = needs.filter(|l| self.locks.has(*l)) {
+            return Err(l.refusal().into());
+        }
         match self.asking {
             AskFor::Secant => self.add_secant(text).map(|w| vec![Out::Say(w)]),
             AskFor::Equation(i) => self.answer_equation(i, text, engine),
@@ -1353,14 +1367,40 @@ impl GraphMode {
     }
 
     pub fn key(&mut self, k: GKey, engine: &mut Engine) -> Vec<Out> {
+        // The teacher's locks, first of all: every way to an action (its key, the menus, the
+        // app's own menu bar and shortcuts) comes in here as a GKey.
+        if let Some(lock) = self.locked(k) {
+            return vec![Out::Say(lock.refusal().into())];
+        }
         let was_playing = self.playing.is_some();
-        let out = self.key_here(k, engine);
+        let mut out = self.key_here(k, engine);
         if was_playing && self.playing.is_none() {
             // stopped by this key: the steps still ahead are taken back, the key's own sound stays
             engine.cancel_play();
             self.play_plan.clear();
         }
+        // a locked item stays in the menu, saying so (choosing it says what is locked)
+        if !self.locks.is_empty() {
+            for o in out.iter_mut() {
+                if let Out::Menu { items, .. } = o {
+                    for (words, key) in items.iter_mut() {
+                        if self.locked(*key).is_some() {
+                            words.push_str(crate::locks::LOCKED_SUFFIX);
+                        }
+                    }
+                }
+            }
+        }
         out
+    }
+
+    /// The lock that stops key `k` here, if the teacher set it.
+    pub fn locked(&self, k: GKey) -> Option<crate::locks::Lock> {
+        if self.locks.is_empty() {
+            return None;
+        }
+        // (as key_here reads them: Delete is Backspace, M the menu)
+        crate::locks::lock_for(k, self.edit.on).filter(|l| self.locks.has(*l))
     }
 
     fn key_here(&mut self, k: GKey, engine: &mut Engine) -> Vec<Out> {
