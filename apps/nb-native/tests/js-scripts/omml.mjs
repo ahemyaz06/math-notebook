@@ -1,4 +1,4 @@
-import { latexToOmml } from '../../../../notebook/web/mathml.js';
+import { latexToOmml } from '../../../../reference/notebook/web/mathml.js';
 import { readFileSync } from 'fs';
 const nb = JSON.parse(readFileSync(process.argv[2], 'utf8'));
 const lat = [...nb.html.matchAll(/data-latex="([^"]*)"/g)].map(m => m[1].replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"'));

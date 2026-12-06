@@ -4,9 +4,9 @@ import { fileURLToPath } from 'node:url';
 import { registerHooks } from 'node:module';
 import { pathToFileURL } from 'node:url';
 registerHooks({ resolve(specifier, context, next) { if (specifier.startsWith('/sound/')) return { url: pathToFileURL(fileURLToPath(new URL('../../../../reference/sound-lab/public/', import.meta.url)) + specifier.slice(7)).href, shortCircuit: true }; return next(specifier, context); } });
-const { texToBlocks } = await import(new URL('../../../../notebook/web/tex.js', import.meta.url).href);
+const { texToBlocks } = await import(new URL('../../../../reference/notebook/web/tex.js', import.meta.url).href);
 import { readFileSync } from 'fs';
-const dir = fileURLToPath(new URL('../../../../notebook/test-fixtures/math/', import.meta.url));
+const dir = fileURLToPath(new URL('../../../../reference/notebook/test-fixtures/math/', import.meta.url));
 const out = {};
 for (const f of ['homework.tex', 'tikz-varieties.tex', 'worksheet-tikz.tex']) {
   const r = texToBlocks(readFileSync(dir + f, 'utf8'));

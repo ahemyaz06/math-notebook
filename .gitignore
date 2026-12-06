@@ -1,13 +1,6 @@
-.made-by-export_github
-.venv/
-__pycache__/
-node_modules/
-dist/
-*.log
-*.pid
-local-paths.json
 target/
 runtime/
-recognition-lab/models/
-recognition-lab/bin/
-recognition-lab/outputs/
+dist/
+node_modules/
+local-paths.json
+*.log

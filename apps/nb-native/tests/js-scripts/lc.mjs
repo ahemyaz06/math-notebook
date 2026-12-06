@@ -1,5 +1,5 @@
-import { checkLine } from '../../../../notebook/web/linecheck.js';
-import { plainToLatex } from '../../../../notebook/web/equation.js';
+import { checkLine } from '../../../../reference/notebook/web/linecheck.js';
+import { plainToLatex } from '../../../../reference/notebook/web/equation.js';
 const src = (p) => (p === null ? null : { plain: p, latex: (() => { try { return plainToLatex(p); } catch { return null; } })() });
 const cases = [
   [[], null, 'x^2 + 2x + 1'],

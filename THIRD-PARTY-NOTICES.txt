@@ -1,24 +1,8 @@
 Third-party components
 
 Included in this repository:
-- Temml (notebook/web/vendor/temml.mjs, Temml-Latin-Modern.css, Temml.woff2): MIT License,
-  Copyright (c) 2020 Ron Kok. See notebook/web/vendor/TEMML-LICENSE.txt.
-- Latin Modern Math font (notebook/web/vendor/latinmodernmath.woff2): GUST Font License.
-  https://www.gust.org.pl/projects/e-foundry/latin-modern
-- recognition-lab/demo-images/openstax-*.jpg: unchanged OpenStax textbook figures (Rice
-  University) from the CC BY-NC-SA 4.0 media bundle. Book links, exact image sources and
-  attribution are in recognition-lab/demo-images/SOURCES.md. The other demo images were
-  made for this project.
-- recognition-lab/THIRD-PARTY-NOTICES.txt lists Recognition Lab's own components in detail.
+- Temml (crates/nb-core/assets/temml.mjs): MIT License, Copyright (c) 2020 Ron Kok.
+  See crates/nb-core/assets/TEMML-LICENSE.txt.
 
-Installed separately (not included here; each keeps its own licence):
-- Electron (npm install): MIT. https://github.com/electron/electron
-- pypdfium2 / PDFium: Apache-2.0 / BSD-3-Clause. https://github.com/pypdfium2-team/pypdfium2
-- pdfplumber: MIT. https://github.com/jsvine/pdfplumber
-- RapidOCR ONNX Runtime: Apache-2.0. https://github.com/RapidAI/RapidOCR
-- OpenCV: Apache-2.0. https://opencv.org/license/
-- NumPy: BSD-3-Clause. https://numpy.org/
-- Pillow: MIT-CMU. https://python-pillow.org/
-- ONNX Runtime: MIT. https://github.com/microsoft/onnxruntime
-- The optional AI add-on uses llama.cpp (MIT) and a vision model downloaded by the user under
-  that model's own licence. The optional layout model (Docling Heron-101) is Apache-2.0.
+Every library Math Notebook is built from, with its licence, is listed in
+licences/THIRD-PARTY.txt inside the release zip (made by release/licences.py).

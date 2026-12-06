@@ -108,9 +108,6 @@ More in the guide, under
 - [`crates/graph-scene/`](crates/graph-scene): reads the points of a graph (zeros, peaks and
   valleys, where it crosses the y-axis) from its axes and traced curves. The picture reader uses it.
 - [`nvda-addon/`](nvda-addon): the optional NVDA add-on.
-- [`notebook/`](notebook/README.md): Math Notebook 0.8.2.2, the older Python and Electron version.
-- [`sound-lab/`](sound-lab/README.md) and [`recognition-lab/`](recognition-lab/README.txt): the
-  labs 0.8.2.2 was built with.
 
 ## Building from source
 
@@ -129,11 +126,11 @@ Git Bash) makes the release zip. `cargo test -p nb-native -- --test-threads 1`, 
 
 0.8.2.2 is the last Python and Electron version, kept for its braille export. Its installer and
 portable zip are on the [0.8.2.2 release](https://github.com/ahemyaz06/math-notebook/releases/tag/v0.8.2.2),
-its guide is [notebook/README.md](notebook/README.md), and its changes are in
-[notebook/CHANGELOG.md](notebook/CHANGELOG.md). It gets no new features.
+and its source is at the [v0.8.2.2 tag](https://github.com/ahemyaz06/math-notebook/tree/v0.8.2.2).
+It gets no new features.
 
 ## Licence
 
 MIT, see [LICENSE](LICENSE). The libraries 0.9 is built from are listed in
-`licences/THIRD-PARTY.txt` inside the release zip; 0.8.2.2's third-party parts are in
-[THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
+`licences/THIRD-PARTY.txt` inside the release zip; the third-party parts kept in this repository
+are in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).

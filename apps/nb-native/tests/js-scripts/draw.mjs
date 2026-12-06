@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { registerHooks } from 'node:module';
 import { pathToFileURL } from 'node:url';
 registerHooks({ resolve(specifier, context, next) { if (specifier.startsWith('/sound/')) return { url: pathToFileURL(fileURLToPath(new URL('../../../../reference/sound-lab/public/', import.meta.url)) + specifier.slice(7)).href, shortCircuit: true }; return next(specifier, context); } });
-const W = new URL('../../../../notebook/web/', import.meta.url).href;
+const W = new URL('../../../../reference/notebook/web/', import.meta.url).href;
 const D = await import(W + 'draw.js');
 const { describeDrawn } = await import(W + 'graph-edit.js');
 const { exactly } = await import(W + 'graphs.js');

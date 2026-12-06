@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { registerHooks } from 'node:module';
 import { pathToFileURL } from 'node:url';
 registerHooks({ resolve(specifier, context, next) { if (specifier.startsWith('/sound/')) return { url: pathToFileURL(fileURLToPath(new URL('../../../../reference/sound-lab/public/', import.meta.url)) + specifier.slice(7)).href, shortCircuit: true }; return next(specifier, context); } });
-const W = new URL('../../../../notebook/web/', import.meta.url).href;
+const W = new URL('../../../../reference/notebook/web/', import.meta.url).href;
 const { makeGraph } = await import(W + 'graphs.js');
 const cases = [
   String.raw`f(x) = \begin{cases} x^{2} & x < 0 \\ x + 1 & x \ge 0 \end{cases}`,

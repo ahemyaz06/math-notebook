@@ -1,5 +1,5 @@
 //! TikZ and pgfplots graphs in .tex import: the graphs of the old app's own test files
-//! (reference/notebook/test-fixtures/math), against texgraphs_expected.json, made by running
+//! (tests/fixtures), against texgraphs_expected.json, made by running
 //! 0.8.2.2's tex.js texToBlocks with Node. Each graph's words, window, formulas, dots and curves.
 
 use nb_native::teximport::{Block, tex_to_blocks};
@@ -17,7 +17,7 @@ fn near(a: &Value, b: &Value) -> bool {
 #[test]
 fn the_same_graphs_as_the_old_app() {
     let expected: Value = serde_json::from_str(include_str!("texgraphs_expected.json")).unwrap();
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../notebook/test-fixtures/math");
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
     let mut wrong = Vec::new();
     for (file, want) in expected.as_object().unwrap() {
         let got = tex_to_blocks(&std::fs::read_to_string(dir.join(file)).unwrap()).unwrap();

@@ -1,5 +1,5 @@
 //! Import > LaTeX: the same blocks as 0.8.2.2's tex.js on the old app's own test files
-//! (reference/notebook/test-fixtures/math/*.tex). tex_expected.json was made by running tex.js's
+//! (tests/fixtures/*.tex). tex_expected.json was made by running tex.js's
 //! texToBlocks with Node. Graphs (TikZ, pgfplots) are left out on both sides here: they are
 //! compared, graph by graph, in texgraphs.rs.
 
@@ -8,7 +8,7 @@ use nb_native::teximport::{Block, tex_to_blocks};
 #[test]
 fn same_blocks_as_the_old_app() {
     let expected: serde_json::Value = serde_json::from_str(include_str!("tex_expected.json")).unwrap();
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../notebook/test-fixtures/math");
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
     let mut wrong = Vec::new();
     for (file, want) in expected.as_object().unwrap() {
         let src = std::fs::read_to_string(dir.join(file)).unwrap();

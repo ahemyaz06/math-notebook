@@ -304,7 +304,7 @@ fn f9_checks_a_line_and_f8_finds_review_notes() {
 fn importing_a_tex_file() {
     let (mut app, ctx) = setup("<p><br></p>");
     frames(&mut app, &ctx, 2, vec![]);
-    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../notebook/test-fixtures/math/homework.tex");
+    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/homework.tex");
     app.import_tex(&file);
     frames(&mut app, &ctx, 1, vec![]);
     assert!(app.status().starts_with("Imported homework.tex: "), "{}", app.status());
