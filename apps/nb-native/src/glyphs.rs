@@ -11,10 +11,10 @@
 //!   draws "é" as two glyphs).
 //!
 //! egui then counts one character too many, and every place after it is one character off.
-//! Heard by the author (2026-11-30): in an imported PDF one line began with two variation
-//! selectors (left over from the PDF's big curly brackets). After that line NVDA read "P", then
-//! "roblem 15", for the line "Problem 15": every line given to NVDA began one character late,
-//! and the caret could land one character off too.
+//! Example: in an imported PDF one line began with two variation selectors (left over from the
+//! PDF's big curly brackets). After that line NVDA read "P", then "roblem 15", for the line
+//! "Problem 15": every line given to NVDA began one character late, and the caret could land one
+//! character off too.
 //!
 //! So the document is laid out and its glyphs counted. Only when the count is wrong are the
 //! sections (stretches of one look) that are wrong drawn again with stand-ins, in up to three
@@ -221,7 +221,7 @@ mod tests {
 
     #[test]
     fn a_line_that_begins_with_marks_keeps_one_glyph_per_character() {
-        // the Exam Three Review's line in problem 1(c): two variation selectors, then the words
+        // a line from an imported PDF: two variation selectors, then the words
         // (an equation, so in the maths font); and a line of text that begins with an accent
         let text = "i. x in pi/2\n\u{fe03}\u{fe03} iv. x in {0, pi}\nProblem 15\n\u{301}accent first";
         let chars = text.chars().count();

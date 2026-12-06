@@ -1,6 +1,5 @@
 //! Graphs: functions from an equation's LaTeX, their values, points of interest, and the
-//! description a graph line carries. A port of the core of 0.8.2.2's graphs.js and Sound Lab's
-//! graph-math.js. Numbers are checked against hand-worked maths in the tests.
+//! description a graph line carries. Numbers are checked against hand-worked maths in the tests.
 
 use crate::equation::{Node, latex_to_plain, parse_plain};
 use serde::{Deserialize, Serialize};
@@ -33,7 +32,7 @@ pub struct Function {
     pub notes: Vec<String>,
 }
 
-/// Where a row of a function in pieces applies (graphs.js parseCondition).
+/// Where a row of a function in pieces applies.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Range {
     pub lo: f64,
@@ -223,11 +222,11 @@ fn function_side(tree: Node, plain: &str) -> Result<(Option<String>, Node, Strin
         return Err(format!("{plain} has more than one letter that changes ({}).", found.join(", ")));
     };
     let name = name.map(|n| latex_to_plain(&crate::equation::to_latex(&n)));
-    // x = ln(x) is an equation to solve, not a function: graphing ln(x) under the name x was
-    // wrong (Version A's graphs.js says this too)
+    // x = ln(x) is an equation to solve, not a function: graphing ln(x) under the name x
+    // would be wrong
     if name.as_deref().map(str::trim) == Some(var.as_str()) {
         if !found.contains(&var) {
-            // x = 3: no x on the other side, so not "both sides" (the author heard that, 2026-11-28)
+            // x = 3: no x on the other side, so not "both sides": it is a vertical line
             return Err(format!("{plain} is a vertical line, not a function to graph: every point on it has {plain}."));
         }
         return Err(format!("{var} is on both sides of the =, so this is not a function to graph."));
@@ -537,8 +536,8 @@ fn is_name(n: &Node) -> bool {
 impl Function {
     /// A function from an equation's LaTeX: y = ..., f(x) = ..., or an expression in x.
     pub fn from_latex(latex: &str) -> Result<Function, String> {
-        // floor and ceiling are not worked out yet: graph mode opened and said "no point here" at
-        // every step (found before the author's test, 2026-11-28)
+        // floor and ceiling are not worked out yet: graph mode would open and say "no point here"
+        // at every step, so they are refused with a reason
         if latex.contains(r"\lfloor") || latex.contains(r"\lceil") {
             return Err("Floor and ceiling brackets cannot be graphed yet.".into());
         }
@@ -578,7 +577,7 @@ impl Function {
         Function::piecewise_plain(&latex_to_plain(name), &plain, latex)
     }
 
-    /// A function in pieces from plain-text rows (graphs.js piecewise).
+    /// A function in pieces from plain-text rows.
     fn piecewise_plain(name: &str, rows: &[(String, String)], latex: &str) -> Result<Function, String> {
         if rows.is_empty() {
             return Err("The cases have no rows.".into());
@@ -1319,7 +1318,7 @@ fn precision8(v: f64) -> f64 {
     (v * k).round() / k
 }
 
-/// A drawing's points of interest and its dots, with the words 0.8.2.2 says for them.
+/// A drawing's points of interest and its dots, with the words said for them.
 fn drawn_landmarks(s: &crate::draw::Shape, x0: f64, x1: f64) -> Vec<Landmark> {
     let mut out = Vec::new();
     for m in s.landmarks() {
@@ -1361,7 +1360,7 @@ pub fn describe(f: &Function, x0: f64, x1: f64) -> Vec<String> {
     describe_hiding(f, x0, x1, &[])
 }
 
-/// What a teacher can keep back from students (graphs.js HIDEABLE): (key, words, kinds).
+/// What a teacher can keep back from students: (key, words, kinds).
 pub const HIDEABLE: [(&str, &str); 6] = [
     ("zeros", "where it crosses the x-axis (zeros)"),
     ("yIntercept", "where it crosses the y-axis"),
@@ -1484,8 +1483,8 @@ fn piecewise_landmarks(f: &Function, x0: f64, x1: f64) -> Vec<Landmark> {
         let (l, r) = (f.y(b - h), f.y(b + h));
         let left_row = row_at(rows, b - eps).is_some();
         let right_row = row_at(rows, b + eps).is_some();
-        // 0.8.2.2 looks for ends from minus B to B, B the larger end of the window: an end there
-        // is where its search stops, so it is not said.
+        // Ends are looked for from minus B to B, B the larger end of the window: an end there
+        // is only where the search stops, not where the curve stops, so it is not said.
         let edge = b.abs() >= x0.abs().max(x1.abs()) - 1e-9;
         if v.is_finite() {
             if l.is_finite() && r.is_finite() && v > l && v > r {
@@ -1550,7 +1549,8 @@ fn piecewise_landmarks(f: &Function, x0: f64, x1: f64) -> Vec<Landmark> {
     out
 }
 
-/// The window's heights: fitted to the curves (tails near asymptotes left out), as graphs.js.
+/// The window's heights: fitted to the curves (tails near asymptotes left out, or one tall
+/// spike would squash the rest of the graph flat).
 pub fn fit_y_range(functions: &[Function], x0: f64, x1: f64) -> [f64; 2] {
     let mut ys = Vec::new();
     for f in functions {
@@ -1600,13 +1600,13 @@ pub fn functions_of(record: &GraphRecord) -> Vec<Function> {
 }
 
 /// The functions a graph record holds, each with its key: drawn functions first ("drawn:0", its
-/// derivatives "d1:drawn:0"), then equations ("eq:0", "d1:eq:0"), as graph-mode.js has them.
+/// derivatives "d1:drawn:0"), then equations ("eq:0", "d1:eq:0").
 pub fn base_of(record: &GraphRecord) -> (Vec<Function>, Vec<String>) {
     let mut out = Vec::new();
     let mut keys = Vec::new();
-    // Curves known by their points come first (graph-mode.js: read, then made). Vertical lines
-    // are not functions of x (a dashed one may be an asymptote); curves of one colour (and one
-    // name) side by side along x are the pieces of one function (groupCurves).
+    // Curves known by their points come first (read from a page), then those made from
+    // equations. Vertical lines are not functions of x (a dashed one may be an asymptote);
+    // curves of one colour (and one name) side by side along x are the pieces of one function.
     let all: Vec<serde_json::Value> = record.rest.get("curves").and_then(|c| c.as_array()).cloned().unwrap_or_default();
     let all: Vec<serde_json::Value> = all.into_iter().filter(|c| c.get("samples").or_else(|| c.get("corners")).is_some()).collect();
     let (verticals, curves): (Vec<&serde_json::Value>, Vec<&serde_json::Value>) = all.iter().partition(|c| is_vertical(c));
@@ -1771,12 +1771,12 @@ mod tests {
     }
     #[test]
     fn a_letter_on_both_sides_is_not_a_function() {
-        // the author's first look: x = ln(x) was graphed as y = ln(x)
+        // x = ln(x) must not be graphed as y = ln(x)
         for l in ["x = \\ln(x)", "x = x^{2} - 2", "y = 2y + 1", "t = \\sin(t)"] {
             let e = Function::from_latex(l).err().unwrap_or_else(|| panic!("{l} was graphed"));
             assert!(e.contains("is on both sides of the ="), "{l}: {e}");
         }
-        // other letters still graph: A = 1200 - 4y^2 goes across in y, x = 1/y as before
+        // other letters still graph: A = 1200 - 4y^2 goes across in y, and so does x = 1/y
         assert_eq!(f("A = 1200 - 4y^{2}").var, "y");
         assert_eq!(f("x = \\frac{1}{y}").var, "y");
         assert_eq!(f("y = \\ln(x)").var, "x");
@@ -1828,7 +1828,7 @@ mod tests {
 
     #[test]
     fn descriptions_in_the_old_words() {
-        // From the author's notebook (0.8.2.2 wrote these): y = ln(x^2 + 1)
+        // Descriptions written by the reference program for a real notebook: y = ln(x^2 + 1)
         let g = make_graph(&["y = \\ln(x^{2} + 1)".into()], 0).unwrap();
         assert_eq!(g.span.y, [-0.35, 4.0]);
         assert_eq!(

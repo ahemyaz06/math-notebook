@@ -1,7 +1,7 @@
 //! F9, the line check: is this line of work still the same maths as the line above it?
-//! A port of 0.8.2.2's web/linecheck.js (and the part of maths.js it uses). Both lines are worked
-//! out at the same fixed numbers and compared; no AI and no algebra system. Anything unsure says
-//! so: a wrong "not the same" would be worse than no answer.
+//! Both lines are worked out at the same fixed numbers and compared; no AI and no algebra
+//! system. Two expressions that agree at many different numbers are almost surely the same.
+//! Anything unsure says so: a wrong "not the same" would be worse than no answer.
 
 use crate::equation::{Node, parse_plain};
 use std::collections::{BTreeSet, HashMap};
@@ -121,7 +121,7 @@ fn sample_points(range: &Range) -> Vec<f64> {
     out
 }
 
-// ---------- the maths (maths.js value) ----------
+// ---------- the maths: an expression's value at a number ----------
 
 #[derive(Clone)]
 struct Def {

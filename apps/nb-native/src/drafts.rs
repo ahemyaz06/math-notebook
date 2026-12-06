@@ -1,6 +1,6 @@
-//! Unsaved work kept as drafts, as 0.8.2.2 does (editor.js checkpointDraft / draftHtml and
-//! desktop/recovery.cjs). The files are nb-core's Recovery: `<pid>-<uuid>.json` in the data
-//! folder's `recovery` folder, the same for Version A, Version B and 0.8.2.2's format.
+//! Unsaved work kept as drafts, so a crash or a power cut loses little typing.
+//! The files are nb-core's Recovery: `<pid>-<uuid>.json` in the data folder's `recovery`
+//! folder (pid: the program's process number).
 //! The caret is kept as an empty `<span class="recovery-caret-<uuid>">` in the draft's HTML.
 
 use crate::doc::{AtomKind, Mark};

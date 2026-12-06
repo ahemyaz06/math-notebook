@@ -1,5 +1,5 @@
-//! The few image steps the figure finder uses, as Recognition Lab's image_ops.py does them
-//! (which gives exactly what OpenCV gives): grey levels, opening with a one-line kernel,
+//! The few image steps the figure finder uses, giving exactly what OpenCV (the usual image
+//! library) gives, without needing OpenCV: grey levels, opening with a one-line kernel,
 //! dilation with a square, and connected components numbered in OpenCV's order.
 //! Black-and-white images are `Mask`s: one bool a pixel, row by row.
 
@@ -236,7 +236,7 @@ mod tests {
         let m = mask(&["#####.##.", ".........", "...######"]);
         let o = open_line(&m, 4, true);
         // An even-length kernel shifts a run by one, as in OpenCV (erosion and dilation share
-        // the anchor): worked through image_ops.py's rule by hand.
+        // the anchor): worked through by hand.
         assert_eq!(o, mask(&["######...", ".........", "....#####"]));
     }
 

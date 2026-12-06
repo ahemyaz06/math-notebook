@@ -1,8 +1,8 @@
-//! Where graphs and pictures are on a page: a port of Recognition Lab's pdf_inspector.py
-//! `inspect_page` as 0.8.2.2 uses it (no layout model). Evidence from the PDF itself (its
+//! Where graphs and pictures are on a page (by rules, no layout model). Evidence from the PDF
+//! itself (its
 //! pictures and drawn shapes) and from the page's picture (crossing horizontal and vertical
 //! lines, as axes are) is joined into candidate boxes, padded to take in nearby labels.
-//! Test: compare/test_inspect.py, against pdf_inspector on every course page.
+//! Test: compare/test_inspect.py, against the Python original (pdf_inspector) on every course page.
 use crate::imageops::{self, Mask};
 use crate::plumb::{Color, Page, words};
 
@@ -256,8 +256,8 @@ fn native_regions(page: &Page) -> Vec<B> {
 const MAX_CANDIDATES_PER_PAGE: usize = 12;
 
 /// The candidate boxes (x0, top, x1, bottom in points, to three places) on page `index` of the
-/// PDF at `path`, whose parsed `page` is given. Only real candidates: pdf_inspector's
-/// whole-page fallback, which 0.8.2.2 skips, is never returned.
+/// PDF at `path`, whose parsed `page` is given. Only real candidates: a box for the whole page
+/// (the "nothing found" fallback) is never returned.
 pub fn inspect_page(path: &std::path::Path, index: usize, page: &Page) -> Result<Vec<B>, String> {
     let (mut width, mut height) = (page.width, page.height);
     if !(width.is_finite() && height.is_finite() && 0.0 < width && width <= 14400.0 && 0.0 < height && height <= 14400.0) {

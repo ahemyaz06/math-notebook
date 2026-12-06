@@ -1,5 +1,6 @@
 //! Functions in pieces (\begin{cases}, and one formula on an interval): the graph's words and
-//! its dots, against cases_expected.json, made by running 0.8.2.2's makeGraph with Node.
+//! its dots, against cases_expected.json, made by running the reference program's (0.8.2.2)
+//! makeGraph with Node.
 
 use nb_native::graph::make_graph_in;
 use serde_json::Value;

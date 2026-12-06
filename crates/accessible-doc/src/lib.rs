@@ -286,7 +286,7 @@ pub struct Options {
     pub hide_object_text_at_start: bool,
     /// A one-character range on an object's first character has that object as its child, so a
     /// screen reader moving by character says the whole object there (NVDA: the maths, then
-    /// the character). On by default, as it was. Off: moving by character gives just the
+    /// the character). On by default. Off: moving by character gives just the
     /// character; ranges of more than one character (a line, a word) still have the object.
     pub object_on_its_first_character: bool,
     /// A range that holds a whole equation, and is longer than one character, reads one space
@@ -302,9 +302,9 @@ pub struct Options {
     /// reading by line). An equation is one word, so with this on the word's text is the space,
     /// and the maths is all that is left to say. Moving by character still reads the typed form.
     ///
-    /// Heard with NVDA 2026.3.1 (2026-11-29): by word the maths once, by character the typed
-    /// characters. Off by default, because it needs a maths reader to be there (NVDA 2026 has
-    /// MathCAT built in): without one, an equation read by line or by word would be silent.
+    /// With NVDA 2026.3.1: by word the maths once, by character the typed characters. Off by
+    /// default, because it needs a maths reader to be there (NVDA 2026 has MathCAT built in):
+    /// without one, an equation read by line or by word would be silent.
     pub math_text_only_in_pieces: bool,
     /// A screen reader's questions are answered on whichever thread they arrive on, not only on
     /// the window's own thread.
@@ -312,8 +312,8 @@ pub struct Options {
     /// Why: a screen reader asks one question at a time and waits for each answer. With this
     /// off, every question waits until the window's thread is free, and a thread that is busy
     /// drawing (a toolkit that redraws after each key, and waits for the screen's refresh) lets
-    /// each one wait. Measured in Math Notebook, 2026-11-29: the caret moved 1.5 ms after the
-    /// key, and NVDA's next question was answered about 115 ms later. With this on, the answer
+    /// each one wait. Measured in Math Notebook: the caret moved 1.5 ms after the key, but NVDA's
+    /// next question was answered about 115 ms later. With this on, the answer
     /// does not wait for the drawing.
     ///
     /// What it asks of the program: `Layout` and `Actions` are then called from other threads

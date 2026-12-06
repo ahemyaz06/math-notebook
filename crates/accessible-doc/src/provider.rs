@@ -787,8 +787,8 @@ impl IRawElementProviderSimple_Impl for LabelProvider_Impl {
         // A label on an empty paragraph is that paragraph's text (its name is read as the text,
         // see GetText), so it is a Text element: NVDA reads a Text element's words and adds no
         // role. A named Group, NVDA's Word support calls "embedded object" (wordDocument.py,
-        // _getControlFieldForUIAObject): the author heard "Your answer to problem 2, embedded
-        // object" (2026-11-29).
+        // _getControlFieldForUIAObject), so a Group would be heard as "Your answer to problem 2,
+        // embedded object".
         let on_empty_line = self.shared.with(|s| s.empty_line_label_at(&label).is_some());
         Ok(match id {
             UIA_ControlTypePropertyId if on_empty_line => VARIANT::from(UIA_TextControlTypeId.0),
@@ -1041,9 +1041,10 @@ struct RangeProvider {
 /// A range's start and end in the text as it is now.
 ///
 /// A screen reader keeps ranges across changes to the text. NVDA remembers the last selection
-/// to say what was selected or unselected, and after the selected text was deleted its old
-/// range pointed at whatever text stood at those numbers now: NVDA said that text, or nothing,
-/// and "unselected" (the author, 2026-11-29). So a range that holds text follows each change, as
+/// to say what was selected or unselected. If ranges kept their numbers, then after the
+/// selected text was deleted the old range would point at whatever text stood there now, and
+/// NVDA would say that text, or nothing, and "unselected". So a range that holds text follows
+/// each change, as
 /// a range in Word does: over deleted text it becomes empty.
 ///
 /// An empty range (a caret's place) keeps its numbers. NVDA finds out that the caret moved by
@@ -1245,8 +1246,8 @@ impl ITextRangeProvider_Impl for RangeProvider_Impl {
                 // A picture that is whole inside this range is read by its name, in place of its
                 // characters: a screen reader takes a picture's words from the text, not from its
                 // name. Not in Word-compatible mode: there NVDA's Word support says the name
-                // itself, and with the name in the text as well it was said twice (the author,
-                // 2026-11-29: "graphic, a parabola opening upward, a parabola opening upward").
+                // itself, and with the name in the text as well it would be said twice ("graphic, a
+                // parabola opening upward, a parabola opening upward").
                 // With Options::math_text_only_in_pieces, an equation that is whole inside a
                 // range of more than one character is read as one space (its maths is said
                 // instead; a range inside the equation still has its typed characters).

@@ -72,15 +72,15 @@ pub struct Mistake {
     pub line: usize,
 }
 
-/// Words of maths that are not spelling mistakes (editor.js MATH_WORDS).
+/// Words of maths that are not spelling mistakes.
 const MATH_WORDS: &[&str] = &[
     "sin", "cos", "tan", "sec", "csc", "cot", "arcsin", "arccos", "arctan", "arcsec", "arccsc", "arccot", "sinh", "cosh", "tanh", "asin",
     "acos", "atan", "ln", "log", "exp", "lim", "sqrt", "cbrt", "dx", "dy", "dt", "du", "dz", "inf", "pgfplots", "latex", "mathml", "cdot",
     "frac", "infty", "quad",
 ];
 
-/// A picture as a notebook keeps it (0.8.2.2's loadPicture): a PNG of at most 900 pixels on its
-/// longest side, as a data address, with its size.
+/// A picture as a notebook keeps it: a PNG of at most 900 pixels on its longest side, stored as a
+/// `data:` address (the bytes in base64 inside the text), with its width and height.
 fn picture_entry(path: &std::path::Path) -> Option<serde_json::Value> {
     picture_entry_bytes(&std::fs::read(path).ok()?)
 }
@@ -108,7 +108,7 @@ pub struct ImportJob {
 }
 
 /// A PDF whose pages are all in but some of whose pictures are still being described: their
-/// waiting lines are filled in as the descriptions arrive (editor.js pollPictures).
+/// waiting lines are filled in as the descriptions arrive.
 struct PictureWait {
     id: String,
     name: String,
@@ -327,7 +327,7 @@ impl NotebookApp {
     }
 
     /// A draft is written 1.5 seconds after the last change, and at least every 30 seconds
-    /// while changes go on (as 0.8.2.2's DRAFT_PAUSE and DRAFT_LONGEST_WAIT).
+    /// while changes go on, so a long typing burst is never left unsaved for long.
     fn keep_draft(&mut self, ctx: &egui::Context) {
         if self.nb.doc.revision != self.draft_rev {
             self.draft_rev = self.nb.doc.revision;
@@ -688,9 +688,9 @@ impl NotebookApp {
     /// Ctrl+Shift+E's text to LaTeX. A whole line of LaTeX must also read back as maths, so a
     /// sentence with LaTeX in it ("Two in a row: a^{2} + b^{2}") does not become one equation.
     fn line_to_latex(text: &str, whole_line: bool) -> Result<String, String> {
-        // A sentence is not maths: "Find the zeros of the function." became the equation
-        // F i n d t h e z e r o s ... (0.9.0 review, 2026-11-29). Faking an equation is the
-        // worst thing the notebook can do, so a line with words stays text and says why.
+        // A sentence is not maths: read as maths, "Find the zeros" would become the letters
+        // F i n d t h e z e r o s multiplied together. Faking an equation is the worst thing
+        // the notebook can do, so a line with words stays text and says why.
         if let Some(w) = Self::word_in(&Self::code_of(text)) {
             return Err(format!("\"{w}\" is a word, not maths. To multiply letters, put spaces or * between them."));
         }
@@ -760,8 +760,7 @@ impl NotebookApp {
     }
 
     /// Insert > Graph from equations: a box for one function on each line (the equations on
-    /// this line are in it to start with). Until 2026-11-29 this item graphed only the equation
-    /// at the cursor, so a graph of two functions could not be made from the menu.
+    /// this line are in it to start with), so one graph can hold several functions.
     fn open_graph_box(&mut self) {
         let line = self.caret_line();
         let text = self.line_equations(line).iter().map(|l| latex_to_plain(l)).collect::<Vec<_>>().join("
@@ -914,7 +913,8 @@ impl NotebookApp {
     pub fn run(&mut self, cmd: Cmd, ctx: &egui::Context) {
         let line = self.caret_line();
         // In graph mode, the commands that change the document's text or formatting would act on
-        // the hidden document under the graph (Ctrl+I said "Italic on" there, the author heard it).
+        // the hidden document under the graph (Ctrl+I would turn italic on there), so they are
+        // refused.
         let changes_document = matches!(
             cmd,
             Cmd::Bold | Cmd::Italic | Cmd::Underline | Cmd::Heading1 | Cmd::Heading2 | Cmd::Heading3 | Cmd::NormalText
@@ -934,8 +934,8 @@ impl NotebookApp {
             return;
         }
         // Undo and redo hold the teacher's document: in the preview they put it back in place of
-        // the student copy, hidden answers and all, editable, and typing there was lost on leaving
-        // the preview (found in the 0.9.0 review, 2026-11-29).
+        // the student copy, hidden answers and all, editable, and typing there would be lost on
+        // leaving the preview. So they are refused while previewing.
         if self.preview.is_some() && matches!(cmd, Cmd::Undo | Cmd::Redo) {
             self.say(crate::doc::READ_ONLY);
             return;
@@ -1029,17 +1029,16 @@ impl NotebookApp {
             },
             Cmd::ToEquation => {
                 // Ctrl+Shift+E goes both ways, and says only what the line is now, in short words:
-                // "Equation." or "Plain text." (the author pressed it many times and could not tell
-                // which way it had gone, 2026-11-28). NVDA reads the line itself.
+                // "Equation." or "Plain text.", so pressing it again and again it is always clear
+                // which way it went. NVDA reads the line itself.
                 //
                 // Which piece it works on, first match wins:
                 // 1. the cursor is on an equation: that equation becomes plain text;
                 // 2. the cursor is in the text an equation was just turned into (Ctrl+T, Ctrl+L or
                 //    this key): that piece becomes an equation again, LaTeX or plain;
                 // 3. else the selection, or the whole line.
-                // Before 2026-11-28 it always took the whole line and read it as typed maths only,
-                // so an equation turned into LaTeX inside a sentence could not come back
-                // ("Could not read it as maths: Unexpected ':'", from the sentence's own colon).
+                // Rule 2 matters inside a sentence: read as a whole line, the sentence's own words
+                // and colon would not parse as maths, and the equation could not come back.
                 let (a, b) = self.selection();
                 if a == b
                     && let Some(i) = self.nb.doc.equation_near(a)
@@ -1063,7 +1062,7 @@ impl NotebookApp {
                     return;
                 }
                 // a comment (# or // to the end) stays words beside the equation, as the guide
-                // says ("Unexpected #" before, 0.9.0 review 2026-11-29)
+                // says; only the part before it is read as maths
                 let code = Self::code_of(&text);
                 let (b, text) = if !code.trim().is_empty() && code.chars().count() < text.chars().count() { (a + code.chars().count(), code) } else { (b, text) };
                 let only_equation = self.nb.doc.atoms.iter().position(|x| {
@@ -1396,7 +1395,6 @@ impl NotebookApp {
 
     /// Q in graph mode: the question the graph belongs to, the nearest line with words above
     /// its graph line (Ctrl+G puts the graph under the equation, so it is the line above that).
-    /// The guide promised Q, as in 0.8.2.2, but 0.9.0 had no Q (review, 2026-11-29).
     fn graph_question(&self) -> String {
         let Some(id) = self.graph.as_ref().map(|g| g.graph_id.clone()) else { return String::new() };
         let Some(at) = self.nb.doc.blocks.iter().position(|b| b.attr("data-graph-id") == Some(id.as_str())) else {
@@ -1485,7 +1483,7 @@ impl NotebookApp {
         }
     }
 
-    /// F9: is this line the same maths as the line above it? (editor.js checkLineCommand)
+    /// F9: is this line the same maths as the line above it?
     fn check_line_words(&self) -> String {
         match self.line_verdict(self.caret_line(), true) {
             Some(v) => v.message,
@@ -1533,7 +1531,7 @@ impl NotebookApp {
             });
         }
         let previous = above.pop();
-        // check as I type, like Version A's: a line with nothing above it to follow from is left alone
+        // check as I type: a line with nothing above it to follow from is left alone
         if previous.is_none() && !at_caret {
             return None;
         }
@@ -1583,13 +1581,13 @@ impl NotebookApp {
             return;
         }
         // coming to a line that does not follow from the line above: the ding again, each time,
-        // so a mistake is not missed (the author's wish, 2026-11-27)
+        // so a mistake is not missed
         let mut ding = false;
         if let Some(l) = arrived.filter(|l| !self.live_lines.contains(l)) {
             self.live_check_line(l);
             ding |= self.nb.doc.blocks.get(l).is_some_and(|b| b.attr("data-live-check").is_some());
         }
-        // as in Version A: a line is checked on leaving it, or after a pause in typing on it
+        // a line is checked on leaving it, or after a pause in typing on it
         let here = self.caret_line();
         let paused = self.live_edit.elapsed() >= Duration::from_millis(1500);
         let (mut lines, waiting): (Vec<usize>, Vec<usize>) = std::mem::take(&mut self.live_lines).into_iter().partition(|&l| paused || l != here);
@@ -1687,11 +1685,10 @@ impl NotebookApp {
         self.say(format!("Review note {} of {}: {} The line reads: {spoken}", k + 1, all.len(), notes.join(" ")));
     }
 
-    /// Import > LaTeX: the .tex file's text, maths and structure (teximport.rs, as tex.js).
     /// File > Import: a file chosen to bring in, by what it is. The Windows file box lets a name
     /// be typed whatever the list shows, so a notebook or any other file can arrive here: a
-    /// notebook (.mathnb) is opened as File > Open opens it (before, it was read as LaTeX and its
-    /// inner code came into the document); a file that is neither PDF, LaTeX nor a notebook is
+    /// notebook (.mathnb) is opened as File > Open opens it (read as LaTeX, its inner HTML would
+    /// land in the document as text); a file that is neither PDF, LaTeX nor a notebook is
     /// refused with a reason.
     pub fn import_file(&mut self, path: &std::path::Path) {
         let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
@@ -1715,6 +1712,7 @@ impl NotebookApp {
         self.say(format!("{name} cannot be imported: File > Import reads PDF and LaTeX files. A notebook opens with File > Open."));
     }
 
+    /// Import > LaTeX: the .tex file's text, maths and structure (teximport.rs does the reading).
     pub fn import_tex(&mut self, path: &std::path::Path) {
         let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
         let text = match std::fs::read(path) {
@@ -2106,13 +2104,11 @@ impl NotebookApp {
         self.set_cursor = Some((end, end));
     }
 
-    /// A picture of a graph (pasted, or Edit > Graph from picture on the clipboard): the picture
-    /// reader reads it, and it goes in under the caret's line as a graph line with its picture,
-    /// then graph mode opens on it, as 0.8.2.2's figures from a PDF. A picture it cannot read as
-    /// a graph becomes a line saying why.
-    /// A pasted picture read here and now, within the pasted-picture limit (nb-core's
-    /// PASTED_PICTURE_LIMIT, 10 seconds), then put in. The menu commands use `paste_picture`, which
-    /// reads in the background so that the window never waits.
+    /// A picture of a graph, read here and now within the pasted-picture limit (nb-core's
+    /// PASTED_PICTURE_LIMIT, 10 seconds). It goes in under the caret's line as a graph line with
+    /// its picture, and graph mode opens on it; a picture that cannot be read as a graph becomes
+    /// a line saying why. This call blocks, so the menu commands use `paste_picture` instead,
+    /// which reads on a background thread and never makes the window wait.
     pub fn graph_from_picture(&mut self, bytes: &[u8]) {
         match nb_core::pipeline::read_picture_bytes_within(bytes, nb_core::pipeline::PASTED_PICTURE_LIMIT) {
             Ok(numbers) => self.picture_read(bytes.to_vec(), numbers),
@@ -2795,8 +2791,6 @@ impl NotebookApp {
         }
     }
 
-    /// The message about pictures that ran out of time, for any PDF with such a line in the
-    /// document (also when none of its pictures is still waiting). Once for each picture.
     /// Help > Check for updates (`asked`), or the check at start: asks GitHub on a thread of its
     /// own (crate::update), so the window never waits for the network.
     fn start_update_check(&mut self, asked: bool, ctx: &egui::Context) {
@@ -2820,7 +2814,7 @@ impl NotebookApp {
 
     /// The outcome of a check for a newer version, once it has arrived. A newer version is
     /// always told; that there is none, or that GitHub could not be asked, only when the user
-    /// asked (a check at start stays quiet then, as in 0.8.2.2).
+    /// asked (a check at start stays quiet then, so starting the program is never noisy).
     fn poll_update(&mut self, ctx: &egui::Context) {
         let Some((asked, rx)) = &self.update_check else { return };
         let asked = *asked;
@@ -2897,6 +2891,8 @@ impl NotebookApp {
         self.update_check.is_some()
     }
 
+    /// The message about pictures that ran out of time, for any PDF with such a line in the
+    /// document (also when none of its pictures is still waiting). Once for each picture.
     fn ask_timed_out(&mut self) {
         if self.dialog.is_some() || self.reader.is_none() {
             return;
@@ -2987,7 +2983,7 @@ impl NotebookApp {
     }
 
     /// Each waiting picture of this PDF whose description has arrived takes its waiting line's
-    /// place (editor.js fillWaitingFigures). If you typed into the waiting line, your words are
+    /// place. If you typed into the waiting line, your words are
     /// kept and the description goes right after them. Returns how many were filled.
     fn fill_waiting_figures(&mut self, doc_id: &str) -> usize {
         let prefix = format!("{doc_id}:");
@@ -3171,7 +3167,7 @@ impl NotebookApp {
     /// The accessible document is there while the setting is on (and there is a window).
     #[cfg(windows)]
     fn keep_uia_document(&mut self, ctx: &egui::Context) {
-        // (MATH_NOTEBOOK_UIA_DOCUMENT=1 turns it on too, for testing before the setting is in nb-core)
+        // (MATH_NOTEBOOK_UIA_DOCUMENT=1 turns it on too, whatever the setting says; for tests)
         let by_env = std::env::var("MATH_NOTEBOOK_UIA_DOCUMENT").as_deref() == Ok("1");
         let wanted = (by_env || setting_bool(&self.settings, "uia_document", true)) && self.hwnd.is_some();
         if wanted && self.uia.is_none() {
@@ -3409,8 +3405,8 @@ impl NotebookApp {
                 Out::Close => {
                     self.graph = None;
                     self.focus_doc = true;
-                    // Shown, not said: graph mode's status line no longer speaks, so NVDA reads the
-                    // document's line whole (saying it cut the graph line's words in two).
+                    // Shown, not said: NVDA reads the document's line whole on its own, and saying
+                    // this too would cut the graph line's words in two.
                     self.status = "Back to the document.".into();
                 }
                 Out::Write { words, latex } => self.write_under_graph(&words, &latex),
@@ -3560,7 +3556,7 @@ impl NotebookApp {
 
     /// Enter and Down where the line asks for more than a new line:
     /// - Enter on a graph line opens graph mode (the line says "Press Enter to explore it by
-    ///   sound"; before, Enter split the line and the graph was not opened: the author, Exam 2);
+    ///   sound"; a graph line is never split by Enter);
     /// - Down on a graph line that is the last line makes a new line after it (as after a table
     ///   in Word), so the caret is never stuck at a graph;
     /// - Enter on an empty list item ends the list there, as in Word.
@@ -3698,9 +3694,10 @@ impl NotebookApp {
         let eq_color = if dark { Color32::from_rgb(140, 190, 255) } else { Color32::from_rgb(0, 70, 160) };
         let quiet = if dark { Color32::from_gray(160) } else { Color32::from_gray(90) };
         let n = chars.len();
-        // Runs of one style: cut where a line, an equation or a mark starts or ends (found once,
-        // not by looking at every equation and mark for every character, as before: that grew
-        // with characters times equations, at every frame).
+        // Runs of one style: cut where a line, an equation or a mark starts or ends. The cut
+        // points are found once and sorted, so this is about (characters + equations) work per
+        // frame; checking every equation and mark for every character would be characters
+        // times equations, which made long documents slow to draw.
         let mut cuts: Vec<usize> = starts.iter().copied().chain(doc.atoms.iter().flat_map(|a| [a.start, a.end()])).chain(doc.marks.iter().flat_map(|m| [m.start, m.end])).filter(|&c| c < n).collect();
         cuts.push(0);
         cuts.push(n);
@@ -3772,7 +3769,7 @@ impl NotebookApp {
         job
     }
 
-    /// The toolbar, as 0.8.2.2's: the paragraph style; Bold, Italic, Underline (pressed or not, at
+    /// The toolbar: the paragraph style; Bold, Italic, Underline (pressed or not, at
     /// the caret); Bullets, Numbering; Equation, Graph, Draw, Check line. Each runs its menu
     /// command. Left and Right move between them, Home and End to the ends; in the style box Up
     /// and Down choose a style; F6 goes on, Escape back to the document. Returns what was chosen.
@@ -3884,10 +3881,10 @@ impl NotebookApp {
         out
     }
 
-    /// Whether the status line says its messages out loud. On unless turned off in Settings
-    /// (since 2026-11-29: off by default, a new user heard nothing of equations, headings, table
-    /// cells or the sound lessons). Off, it is read with F6 or NVDA+End. Graph mode always
-    /// speaks: its words are how it says where you are.
+    /// Whether the status line says its messages out loud. On unless turned off in Settings (off,
+    /// a new user would hear nothing of equations, headings, table cells or the sound lessons).
+    /// Off, it is read with F6 or NVDA+End. Graph mode always speaks: its words are how it says
+    /// where you are.
     fn status_speaks(&self) -> bool {
         self.graph.is_some()
             || setting_bool(&self.settings, "status_speaks", true)
@@ -3909,7 +3906,8 @@ impl NotebookApp {
         };
         let shown = if self.status.is_empty() { where_.clone() } else if where_.is_empty() { self.status.clone() } else { format!("{}   {where_}", self.status) };
         let speaks = self.status_speaks();
-        // (spoken: only the message, as before; a zero-width space makes the same message new again)
+        // (spoken: only the message; a zero-width space makes the same message count as new, so
+        // NVDA says it again)
         let text = if speaks {
             if self.status_flip { format!("{}\u{200B}", self.status) } else { self.status.clone() }
         } else {
@@ -3967,8 +3965,8 @@ impl NotebookApp {
         };
         let rev_before = self.nb.doc.revision;
         let snap = if self.burst_open { None } else { Some(self.snapshot()) };
-        // Ctrl+Right and Ctrl+Left step over an equation as one word, as 0.8.2.2 and Word do:
-        // stepping through its typed letters made NVDA say the whole equation at each step.
+        // Ctrl+Right and Ctrl+Left step over an equation as one word, as Word does: stepping
+        // through its typed letters would make NVDA say the whole equation at each step.
         let (word_step, word_shift) = ui.input(|i| {
             let ctrl = i.modifiers.command && !i.modifiers.alt;
             let dir = if ctrl && i.key_pressed(Key::ArrowRight) { 1 } else if ctrl && i.key_pressed(Key::ArrowLeft) { -1 } else { 0 };
@@ -4017,8 +4015,8 @@ impl NotebookApp {
                 // The accessible document: NVDA reads the word at the caret by the document's own
                 // word rule (accessible-doc's text units), so Ctrl+Right goes to the start of the
                 // next such word and Ctrl+Left to the start of this one or the one before. egui's
-                // own steps stop at word ends and on both sides of punctuation, and NVDA then said
-                // "space", a comma twice, or the line break (the author, 2026-11-28).
+                // own steps stop at word ends and on both sides of punctuation, and NVDA would then
+                // say "space", a comma twice, or the line break.
                 let to = self.doc_word_step(before_word_step.0, word_step);
                 let other = if word_shift { before_word_step.1 } else { to };
                 self.set_cursor = Some((to, other));
@@ -4089,7 +4087,7 @@ impl NotebookApp {
         if typeset {
             self.paint_equations(ui, &galley, origin);
         }
-        // an empty answer line shows its words greyed, as 0.8.2.2 does (its placeholder)
+        // an empty answer line shows its words greyed (a placeholder, like a web form's)
         for line in 0..self.nb.doc.blocks.len() {
             if let Some(words) = self.answer_placeholder(line) {
                 let (s, _) = self.nb.doc.line_range(line);
@@ -4741,7 +4739,7 @@ impl NotebookApp {
                             ui.label(format!("Lesson {} of {}: {ltitle}. {teach}", *lesson + 1, LESSONS.len()));
                             ui.label(ask);
                             // (after a right answer the answer is taken away; Play it again plays
-                            // the sound that was heard, not the first answer's: review 2026-11-29)
+                            // the sound that was heard, not the first answer's)
                             let play_button = ui.button(if *played { "Play it again" } else { "Play" });
                             if play_button.clicked() {
                                 let v = answer.or(*heard).unwrap_or(answers[0].0);
@@ -4901,8 +4899,7 @@ impl NotebookApp {
                 egui::Modal::new(egui::Id::unique("settings")).show(ctx, |ui| {
                     ui.heading("Settings");
                     // Four groups, each a group for screen readers too: NVDA says "Reading,
-                    // grouping" as Tab goes into it, as in a Windows dialog. (The author asked for
-                    // shorter names and groups, and for Settings under Tools, 2026-11-28.)
+                    // grouping" as Tab goes into it, as in a Windows dialog.
                     let group = |ui: &mut egui::Ui, name: &str, add: &mut dyn FnMut(&mut egui::Ui)| {
                         ui.add_space(6.0);
                         ui.scope_builder(egui::UiBuilder::new().accessibility_role(egui::accesskit::Role::Group).accessibility_label(name), |ui| {
@@ -4941,7 +4938,7 @@ impl NotebookApp {
                         if ui.checkbox(&mut v, "Check each line as I type").changed() {
                             changes.insert("check_lines_as_typed".into(), v.into());
                         }
-                        // (as in 0.8.2.2's Settings > Writing; the only time the program goes online)
+                        // (off unless chosen: it is the only time the program goes online)
                         let mut v = on("check_updates", false);
                         if ui.checkbox(&mut v, "Check for a newer version when Math Notebook starts").changed() {
                             changes.insert("check_updates".into(), v.into());

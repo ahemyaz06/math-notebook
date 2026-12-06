@@ -1,4 +1,4 @@
-//! Math Notebook, Version B: a native Rust window (egui + AccessKit for NVDA).
+//! Math Notebook: a native Rust window (egui for drawing, AccessKit to tell NVDA what is on it).
 pub mod app;
 pub mod doc;
 pub mod docx;
@@ -49,14 +49,14 @@ pub fn re(pattern: &str) -> &'static regex::Regex {
     r
 }
 
-/// Portable mode: the folder named "data" beside the program, when there is one (as 0.8.2.2's
-/// portable version kept its data beside it). None: nb-core's usual place is used.
+/// Portable mode: the folder named "data" beside the program, when there is one (so the program
+/// runs from a USB stick and leaves nothing behind). None: nb-core's usual place is used.
 pub fn portable_data_folder(exe: &std::path::Path) -> Option<std::path::PathBuf> {
     let data = exe.parent()?.join("data");
     data.is_dir().then_some(data)
 }
 
-/// A file on this computer that some tests read: the author's own notebook, course PDFs, a graph
+/// A file on this computer that some tests read: a real notebook, course PDFs, a graph
 /// picture. Their places are in `rust-notebook/local-paths.json`, which is not in git, so that no
 /// one's own folders are in the public code. For example:
 /// `{"notebook": "D:\\notes\\math.mathnb", "pdf_folder": "D:\\notes\\math", "graph_picture": "D:\\pictures\\graph.png"}`.

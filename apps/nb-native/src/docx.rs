@@ -1,4 +1,4 @@
-//! Save as Word document (.docx): a port of 0.8.2.2's docx.js. Every equation becomes a real
+//! Save as Word document (.docx). Every equation becomes a real
 //! Word equation (OMML, see omml.rs), so Word, NVDA and MathCAT read it as maths. No Word needed.
 //! The file is a plain ZIP (stored, not compressed), written here.
 

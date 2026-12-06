@@ -1,11 +1,11 @@
 //! The document as a real UI Automation text document (crates/accessible-doc), so NVDA can read
 //! each equation with MathCAT inside the text, in focus mode, as in Word. Behind the setting
-//! "uia_document" (on by default since 2026-11-29, after the author's ear tests).
+//! "uia_document" (on by default).
 //!
 //! egui and AccessKit answer screen readers for the main window. The document gets a child
 //! window of its own (no size, no painting): it holds the keyboard focus while the document is
 //! being edited, answers WM_GETOBJECT with the accessible document, and passes every key on to
-//! the main window, so typing works exactly as before. Dialogs, graph mode and the menus give the
+//! the main window, so typing works the same as without it. Dialogs, graph mode and the menus give the
 //! focus back to the main window and to AccessKit.
 //!
 //! Locks: UI Automation calls back into the layout from inside the document's own calls, so the
@@ -202,10 +202,10 @@ mod imp {
                 let pending = Arc::new(Mutex::new(Pending::default()));
                 // Word-compatible (NVDA without the add-on) and the library's own MathNotebook.MathML (the add-on)
                 // (moving by character onto an equation's first character says just that character,
-                // not the whole equation again: the author, with add-on 0.3.1, 2026-11-27)
+                // not the whole equation again)
                 // (moving by word onto an equation says its maths once, without its typed form after
-                // it; moving by character still reads the typed characters: the author heard this in
-                // the library's demo, 2026-11-29. It needs a maths reader, and NVDA has MathCAT built in.)
+                // it; moving by character still reads the typed characters. It needs a maths reader,
+                // and NVDA has MathCAT built in.)
                 let options = Options {
                     name: "Document".into(),
                     automation_id: "Document".into(),
@@ -213,8 +213,8 @@ mod imp {
                     object_on_its_first_character: false,
                     math_text_only_in_pieces: true,
                     // NVDA's questions are answered at once, not when this window's thread has
-                    // finished drawing: measured 2026-11-29, the caret moved 1.5 ms after a key
-                    // and NVDA's next question waited about 115 ms. (MATH_NOTEBOOK_UIA_ONE_THREAD=1
+                    // finished drawing: measured, the caret moves 1.5 ms after a key, but on the
+                    // window's thread NVDA's next question waits about 115 ms. (MATH_NOTEBOOK_UIA_ONE_THREAD=1
                     // answers on the window's thread again, to compare.)
                     answer_on_any_thread: std::env::var("MATH_NOTEBOOK_UIA_ONE_THREAD").as_deref() != Ok("1"),
                     ..Default::default()
@@ -270,7 +270,7 @@ mod imp {
                     let new_line = self.sent.as_ref().is_some_and(|sent| typed_line_break(sent, &content));
                     self.doc.update(content.clone());
                     self.sent = Some(content);
-                    // Enter: "new line" (the author asked for it, 2026-11-29). NVDA itself says
+                    // Enter: "new line". NVDA itself says
                     // nothing on an empty new line. It waits for a typed word's echo to finish.
                     if new_line {
                         self.doc.announce("new line");

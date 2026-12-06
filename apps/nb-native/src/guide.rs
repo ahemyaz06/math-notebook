@@ -1,14 +1,14 @@
 //! Help > User guide: the user guide (README.md) and the changelog, read as lines with real
-//! headings and links (0.8.2.2's guide.js). Only the little Markdown these files use is
+//! headings and links. Only the little Markdown these files use is
 //! understood: headings, paragraphs, lists (also inside lists), code blocks, `code`, **bold**
 //! and [links](...). The developers' parts (between <!-- dev --> and <!-- /dev -->) are left out.
 
 use regex::Regex;
 use std::collections::HashMap;
 
-/// Version B's own guide (from 0.8.2.2's, without what 0.9 does not have, such as braille).
+/// The user guide, built into the program.
 pub const README: &str = include_str!("../guide/README.md");
-/// The changelog: 0.9 on top, 0.8.2.2's history below.
+/// The changelog: the newest version on top.
 pub const CHANGELOG: &str = include_str!("../../../CHANGELOG.md");
 
 /// The parts for developers and other comments, taken out.

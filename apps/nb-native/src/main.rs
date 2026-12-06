@@ -1,11 +1,11 @@
-// Math Notebook, Version B: the native Rust window.
+// Math Notebook: the native Rust window.
 #![windows_subsystem = "windows"]
 
 use eframe::egui;
 use nb_native::{app, menus};
 
 /// Portable mode: a folder named "data" beside the program keeps the settings, drafts and
-/// imported PDFs there, as 0.8.2.2's portable version did (nothing goes to AppData). Without
+/// imported PDFs there (nothing goes to AppData). Without
 /// that folder, nb-core's usual place is used (%LOCALAPPDATA%\MathNotebookRust). A data folder
 /// given in MATH_NOTEBOOK_DATA always wins.
 fn use_portable_data_folder() {

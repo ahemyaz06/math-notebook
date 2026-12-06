@@ -1,4 +1,4 @@
-//! Background reading, one document at a time (notebook_core.Reader): pages are taken in order,
+//! Background reading, one document at a time: pages are taken in order,
 //! `pages_at_once` at a time, and the editor polls `snapshot` for what is done.
 use crate::{pipeline, pyjson, settings, store};
 use serde_json::{Map, Value, json};

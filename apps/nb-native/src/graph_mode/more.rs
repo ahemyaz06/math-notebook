@@ -1,4 +1,4 @@
-//! 0.9.2: the graph menu in parts, and what the parts added: where a function is concave up
+//! The graph menu in parts, and the commands those parts hold: where a function is concave up
 //! and down, where it rises and falls, its asymptotes (said, and the horizontal and slant ones
 //! as lines to trace), a horizontal line y = c, going to an x, and every point of interest said
 //! in one go.

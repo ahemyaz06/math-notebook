@@ -1,5 +1,4 @@
-//! TikZ and pgfplots graphs in a .tex file, as graphs to explore: a port of 0.8.2.2's tex.js
-//! (axisGraph, tikzPlotGraph, formulaGraph, tikzBlocks, pgfToPlain).
+//! TikZ and pgfplots graphs in a .tex file, as graphs to explore.
 //!
 //! - pgfplots: each \addplot {formula} is a function (pgfplots measures sin in degrees, so
 //!   sin(deg(x)) is the sine of x radians); \addplot coordinates are straight pieces or marks;

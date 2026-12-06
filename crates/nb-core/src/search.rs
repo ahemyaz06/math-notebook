@@ -1,5 +1,5 @@
-//! Search across every page read so far of every imported PDF (a feature the Rust version adds:
-//! the reader is fast enough to read whole books in the background). A line matches when it holds
+//! Search across every page read so far of every imported PDF (the reader is fast enough to
+//! read whole books in the background). A line matches when it holds
 //! every word of the query, ignoring case; graph descriptions are searched too.
 use crate::store;
 use serde_json::{Value, json};

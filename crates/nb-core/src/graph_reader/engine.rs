@@ -1,8 +1,8 @@
-//! The picture reader's three networks, run by ONNX Runtime 1.31 (the same onnxruntime.dll as
-//! 0.8.2.2's Python reader, loaded at run time). Models are plain files in a models folder with
-//! their settings in meta.json, so retrained models drop in without changing code: the
-//! checker's classes, the pixel finder's size, the number reader's alphabet and width all come
-//! from meta.json. (graph_reader/engine.py)
+//! The picture reader's three networks, run by ONNX Runtime 1.31 (onnxruntime.dll, loaded at
+//! run time; ONNX is a file format for trained networks). Models are plain files in a models
+//! folder with their settings in meta.json, so retrained models drop in without changing code:
+//! the checker's classes, the pixel finder's size, the number reader's alphabet and width all
+//! come from meta.json.
 use ort::session::Session;
 use ort::value::Tensor;
 use serde_json::Value;
@@ -129,7 +129,7 @@ pub struct Curves {
 
 impl Curves {
     /// None when the two files are not in the models folder: the reader then works without a
-    /// second opinion, as before.
+    /// second opinion.
     pub fn load(dir: &Path, threads: usize) -> Result<Option<Curves>, String> {
         let (p, a) = (dir.join("curves_prepare.onnx"), dir.join("curves_ask.onnx"));
         if !p.is_file() || !a.is_file() {
@@ -193,7 +193,7 @@ pub struct Models {
 impl Models {
     pub fn load(dir: &Path) -> Result<Models, String> {
         let meta: Value = serde_json::from_str(&std::fs::read_to_string(dir.join("meta.json")).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
-        // 0.8.2.2's onnxruntime sessions use 4 threads.
+        // 4 threads for each network.
         Ok(Models {
             checker: Net::load(&dir.join("checker.onnx"), 4)?,
             pixels: Net::load(&dir.join("pixels.onnx"), 4)?,

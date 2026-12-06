@@ -1,6 +1,5 @@
-//! LaTeX to MathML exactly as the HTML editor makes it (web/mathml.js latexToMathml): the
-//! editor's own Temml, run inside the program by QuickJS (a small JavaScript engine). Both
-//! versions of the notebook therefore give MathCAT the same MathML and NVDA says the same words.
+//! LaTeX to MathML with Temml (a JavaScript LaTeX-to-MathML library), run inside the program by
+//! QuickJS (a small JavaScript engine). MathCAT then turns that MathML into words.
 //! Test: compare/test_tex_mathml.py (same output as Temml in Node for every lecture-note formula).
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Mutex, OnceLock};
@@ -10,8 +9,8 @@ static WORKER: OnceLock<Mutex<Sender<Job>>> = OnceLock::new();
 
 const TEMML: &str = include_str!("../assets/temml.mjs");
 
-/// web/mathml.js: temmlSource (\mbox and \hbox become \text, \nicefrac becomes \tfrac), then
-/// renderToString with the editor's options. Backslashes are made with fromCharCode(92).
+/// First the LaTeX is tidied for Temml (\mbox and \hbox become \text, \nicefrac becomes
+/// \tfrac), then Temml's renderToString runs. Backslashes are made with fromCharCode(92).
 const GLUE: &str = r#"
 globalThis.temml = temml$1;
 const BS = String.fromCharCode(92);
@@ -70,7 +69,7 @@ mod tests {
 }
 
 /// MathML for speech: latex_to_mathml with function names ungrouped, so MathCAT says ln(x) as
-/// "the natural log of x" (Version A's browser does this with mathml.js ungroupFunctionNames).
+/// "the natural log of x".
 /// Exports (Word) keep latex_to_mathml's MathML unchanged.
 pub fn latex_to_speech_mathml(latex: &str, display: bool) -> Result<String, String> {
     latex_to_mathml(latex, display).map(|m| ungroup_function_names(&m))
@@ -79,8 +78,8 @@ pub fn latex_to_speech_mathml(latex: &str, display: bool) -> Result<String, Stri
 /// Temml writes a function's name and its invisible "apply function" sign as a group of their
 /// own (<mrow><mi>ln</mi><mo>&#x2061;</mo></mrow>). MathCAT then says ln(x) as "the natural log
 /// of, times x"; without the group it says "the natural log of x". An mrow draws nothing, so
-/// only the words change. The rule of mathml.js ungroupFunctionNames: not when the group is the
-/// first child of <semantics>, which must stay one element. (Written by Version B, moved here.)
+/// only the words change. Not when the group is the first child of <semantics>, which must
+/// stay one element.
 pub fn ungroup_function_names(mathml: &str) -> String {
     const APPLY: &str = "<mo>\u{2061}</mo></mrow>";
     let mut out = String::with_capacity(mathml.len());
@@ -113,7 +112,8 @@ mod ungroup_tests {
 
     #[test]
     fn function_names_are_not_grouped_apart() {
-        // MathCAT said x = ln(x) as "the natural log of, times x" (the author's second look at B)
+        // ln must be grouped with its bracket, or MathCAT says x = ln(x) as "the natural log of,
+// times x"
         let m = latex_to_speech_mathml(r"x = \ln(x)", true).unwrap();
         assert!(m.contains("<mo>=</mo><mi>ln</mi><mo>\u{2061}</mo><mrow><mo"), "{m}");
         let m = latex_to_speech_mathml(r"3\sin(x) + \log_{2} x", false).unwrap();

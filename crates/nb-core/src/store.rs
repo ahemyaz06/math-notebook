@@ -1,5 +1,5 @@
-//! Documents kept by their SHA-256 fingerprint (notebook_core.py): documents/<id>/source.pdf,
-//! meta.json and pages/<n>.json, in the same files and format as 0.8.2.2.
+//! Documents kept by their SHA-256 fingerprint (a hash of the file's bytes, so the same PDF
+//! imported twice is stored once): documents/<id>/source.pdf, meta.json and pages/<n>.json.
 use crate::pyjson;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};

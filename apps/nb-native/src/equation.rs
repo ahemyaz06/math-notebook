@@ -1,5 +1,5 @@
 //! Plain-text maths (what you type: x^2, sqrt(x+1), (a+b)/(c-d)) <-> LaTeX.
-//! A port of 0.8.2.2's web/equation.js. Both directions are rules, so a conversion never
+//! Both directions are fixed rules (a hand-written parser, no guessing), so a conversion never
 //! changes the mathematics.
 
 use std::fmt;
@@ -1069,8 +1069,8 @@ pub fn latex_to_plain_checked(latex: &str) -> R<String> {
                 }
                 out += "; ";
             } else if let Some(w) = match n {
-                // floor(x) and ceil(x), as they are typed (they came out as the words "lfloor x
-                // rfloor", which could not be read back, 2026-11-28)
+                // floor(x) and ceil(x), as they are typed (written as the words "lfloor x
+                // rfloor" they could not be read back)
                 "lfloor" => Some("floor("),
                 "lceil" => Some("ceil("),
                 "rfloor" | "rceil" => Some(")"),
@@ -1284,7 +1284,7 @@ mod tests {
             }
         }
         assert!(bad.is_empty(), "{} of {} did not come back:\n{}", bad.len(), cases.len(), bad.join("\n"));
-        // the typed forms themselves, as the author will hear them letter by letter
+        // the typed forms themselves, as a screen reader user hears them letter by letter
         assert_eq!(latex_to_plain("y = \\lfloor x \\rfloor"), "y = floor(x)");
         assert_eq!(latex_to_plain(cases[12]), "f(x) = cases(x^2, x < 0; sqrt(x), x >= 0)");
         assert_eq!(plain_to_latex("y = floor(x)").unwrap(), "y = \\lfloor x \\rfloor");
@@ -1298,7 +1298,7 @@ mod tests {
 }
 
 /// LaTeX commands the reader has no meaning for (\hat, \vec, \varepsilon ...): read aloud by
-/// name, but never worked out as numbers (equation.js unreadCommands).
+/// name, but never worked out as numbers.
 pub fn unread_commands(latex: &str) -> Vec<String> {
     const OTHER: &[&str] = &[
         "frac", "dfrac", "tfrac", "cfrac", "nicefrac", "sqrt", "text", "mbox", "hbox", "textrm", "textnormal", "textit", "mathrm",
@@ -1323,7 +1323,7 @@ pub fn unread_commands(latex: &str) -> Vec<String> {
     out
 }
 
-// ---------- where a function applies: an interval after it (equation.js splitDomain) ----------
+// ---------- where a function applies: an interval after it ----------
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Interval {
@@ -1611,7 +1611,7 @@ mod domain_tests {
     use super::*;
     #[test]
     fn intervals_typed_after_an_equation() {
-        // expected values from running 0.8.2.2's equation.js on the same text
+        // expected values from running the reference program's equation.js on the same text
         let cases = [
             ("y = sin x, [0, 2pi]", "y = \\sin x, \\quad x \\in [0, 2\\pi]"),
             ("y = sin x on [0, 2pi)", "y = \\sin x, \\quad x \\in [0, 2\\pi)"),
@@ -1627,7 +1627,7 @@ mod domain_tests {
     }
 }
 
-// ---------- LaTeX with plain pieces in it (equation.js hasPlainPieces, mixedToLatex) ----------
+// ---------- LaTeX with plain pieces in it ----------
 
 /// LaTeX with plain text in it (\frac{1}{2}x^2 + sqrt(x)): written again as LaTeX. None when the
 /// text is LaTeX through and through, or holds something plain text cannot write.

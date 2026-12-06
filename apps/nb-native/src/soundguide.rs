@@ -1,11 +1,10 @@
-//! Help > Sound guide and lessons (0.8.2.2's editor.js sound guide and graph-mode.js guide()
-//! and lesson()). Each sound is a short script of timed notes played by the graph's own sound
-//! engine, on a graph from minus 4 to 4 across and minus 6 to 6 up.
+//! Help > Sound guide and lessons. Each sound is a short script of timed notes played by the
+//! graph's own sound engine, on a graph from minus 4 to 4 across and minus 6 to 6 up.
 //!
-//! Version B makes only the fitted design's notes, and its points of interest have simple note
-//! patterns for now (0.8.2.2's swells, taps and wind are not made yet: new sounds wait for the
-//! author's ear test). So the words here say what Version B plays, and where two sounds are the
-//! same here the quiz and the lessons do not ask to tell them apart.
+//! Only the fitted design's notes are made, and points of interest have simple note patterns
+//! for now (swells, taps and wind are not made yet: a new sound is added only after it has
+//! been tried by ear). So the words here say what the program plays, and where two sounds are
+//! the same the quiz and the lessons do not ask to tell them apart.
 
 use crate::graph::Kind;
 use crate::sound::Engine;

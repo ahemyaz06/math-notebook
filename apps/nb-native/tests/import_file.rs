@@ -1,6 +1,6 @@
 //! File > Import with a file that is not a PDF or LaTeX (a name typed in the Windows file box):
-//! a notebook opens as File > Open opens it, anything else is refused with a reason. Before, a
-//! notebook given to Import was read as LaTeX and its inner code came into the document.
+//! a notebook opens as File > Open opens it, anything else is refused with a reason. (Read as
+//! LaTeX, a notebook's inner HTML would come into the document as text.)
 
 use eframe::egui;
 use nb_native::app::NotebookApp;

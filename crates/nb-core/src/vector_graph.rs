@@ -1,9 +1,8 @@
 //! Reading a graph that a PDF draws with vector instructions (TikZ, pgfplots) straight from
-//! those instructions: a port of Recognition Lab's vector_graph.py (VERSION 4), as 0.8.2.2's
-//! figure finder uses it. The tick labels are real text at exact places and the curves real
+//! those instructions. The tick labels are real text at exact places and the curves real
 //! point lists, so the axes are calibrated and the curves turned into graph coordinates without
 //! guessing; if the numbers do not make an even scale, nothing is read.
-//! Test: compare/test_vector_graph.py, against vector_graph.py on every graph box.
+//! Test: compare/test_vector_graph.py, against the Python original on every graph box.
 use crate::plumb::{Color, Page, Shape, words};
 use serde_json::{Map, Value, json};
 
@@ -446,7 +445,8 @@ fn height_at_zero(points: &[[f64; 2]]) -> Option<f64> {
     None
 }
 
-/// One curve, as the dict vector_graph.py builds (keys in its order), with its page points.
+/// One curve, with its keys in the order the Python original writes them (so the JSON compares
+/// byte for byte), and its page points.
 struct Curve {
     m: Map<String, Value>,
     pixels: Vec<P>,

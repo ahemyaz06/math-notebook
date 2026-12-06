@@ -1,8 +1,8 @@
 //! A curve known only by its points: a student copy whose formula is hidden (its `curves`, made
-//! by teacher.rs as 0.8.2.2's studentGraph does), or a graph read from a PDF. Heights between
+//! by teacher.rs), or a graph read from a PDF. Heights between
 //! two points are on the straight line between them; a null in the samples is a break (a jump,
 //! an asymptote, a gap). The points of interest are the ones the record names, with the words
-//! graph-mode.js sampledFunction says for them.
+//! the record gives for them.
 
 use crate::graph::{Kind, Landmark, say};
 use serde_json::Value;

@@ -177,9 +177,9 @@ impl Text {
         let paragraph_starts = paragraph_starts(&chars);
         // A layout whose lines do not all begin after a line break (every paragraph starts a
         // line) is out of step with the text: it counted characters another way, so its lines
-        // are not used, and each paragraph is one line. (An app's drawing that counted one
-        // glyph too many made every later line start one character late, and NVDA read "P",
-        // then "roblem 15": the notebook, 2026-11-30.)
+        // are not used, and each paragraph is one line. (A drawing that counts one glyph too
+        // many makes every later line start one character late, and NVDA would read "P", then
+        // "roblem 15".)
         let mut starts = match line_starts {
             Some(lines) if layout_fits(&lines, &paragraph_starts, n) => lines,
             _ => paragraph_starts.clone(),
@@ -342,9 +342,8 @@ impl Text {
         }
         let pos = pos.min(n);
         // An empty last line (the text ends with a line break and the caret is after it): the
-        // unit there is empty. A screen reader then says "blank". (It was given the line above,
-        // so after Enter at the end, and on the last line, NVDA read the line above again: the
-        // author, 2026-11-29.)
+        // unit there is empty. A screen reader then says "blank". (Given the line above instead,
+        // NVDA would read the line above again after Enter at the end.)
         if pos == n && self.chars[n - 1] == '\n' {
             return (n, n);
         }
@@ -564,7 +563,7 @@ mod tests {
         // a text that does not end with a line break: the last line is the caret's line at the end
         let t = Text::new(&Content { text: "one\ntwo".into(), ..Default::default() }, None);
         assert_eq!(t.enclosing(7, Unit::Line), (4, 7));
-        // an empty line in the middle is its line break, as before
+        // an empty line in the middle is its line break
         let t = Text::new(&Content { text: "one\n\ntwo".into(), ..Default::default() }, None);
         assert_eq!(t.enclosing(4, Unit::Line), (4, 5));
     }

@@ -3,7 +3,7 @@
 //! words, the document an edit field called "Document", the status line silent unless asked to speak.
 //!
 //! Run with MATH_NOTEBOOK_TEST=1 (silent). Add MATH_NOTEBOOK_TEST_MATHCAT=1 to have the names in
-//! MathCAT's words (NVDA's rules); otherwise they are the typed form, as 0.8.2.2 says without MathCAT.
+//! MathCAT's words (NVDA's rules); otherwise they are the typed form.
 
 use eframe::egui;
 use egui::accesskit::{Node, NodeId, Role, TreeUpdate};
@@ -72,8 +72,8 @@ fn equations_are_maths_objects_with_spoken_names() {
     // its lines are text runs: the heading's text is there
     let runs: Vec<&str> = nodes.values().filter(|n| n.role() == Role::TextRun).filter_map(|n| n.value()).collect();
     assert!(runs.iter().any(|r| r.starts_with("q2")), "{runs:?}");
-    // the status line speaks (on by default since 2026-11-29: off, a new user heard nothing of
-    // the equations' words); turned off in Settings it is quiet, and F6 or NVDA+End reads it
+    // the status line speaks (on by default: off, a new user would hear nothing of the
+    // equations' words); turned off in Settings it is quiet, and F6 or NVDA+End reads it
     let status = nodes.values().find(|n| n.role() == Role::Status).expect("status line");
     assert_eq!(status.live(), Some(egui::accesskit::Live::Polite));
     app.set_setting_here("status_speaks", serde_json::json!(false));
@@ -128,8 +128,8 @@ fn menu_keys_work_from_the_document() {
 
 #[test]
 fn an_equation_in_a_sentence_goes_to_latex_and_back() {
-    // the author's test, 2026-11-28: Ctrl+L inside "Greek and constants: ..." and then
-    // Ctrl+Shift+E said "Could not read it as maths: Unexpected ':'" (the sentence's colon)
+    // Ctrl+L on an equation inside a sentence, then Ctrl+Shift+E: only that piece goes back,
+    // not the whole sentence (whose colon would not read as maths)
     use nb_native::menus::Cmd;
     let eq = r#"<span class="eq" contenteditable="false" data-latex="\pi r^{2}"></span>"#;
     let start = format!("<p>Greek: {eq}, and more.</p><p>Version 2.5.1, pages 3-4.</p>");
@@ -161,7 +161,7 @@ fn an_equation_in_a_sentence_goes_to_latex_and_back() {
     frames(&mut app, &ctx, 1, vec![down]);
     app.run(Cmd::ToEquation, &ctx);
     frames(&mut app, &ctx, 1, vec![]);
-    // (its first word is found before its 2.5.1, since 2026-11-29: a sentence is never maths)
+    // (its first word is found before its 2.5.1: a sentence is never maths)
     assert_eq!(app.status(), "Still plain text: \"Version\" is a word, not maths. To multiply letters, put spaces or * between them.");
     assert_eq!(app.nb.doc.to_html(), start);
 }
@@ -470,7 +470,7 @@ fn the_user_guide_and_the_sound_guide() {
 /// The node that has the focus after a frame with these events, and all nodes.
 #[test]
 fn settings_come_in_four_named_groups() {
-    // (the author, 2026-11-28) Reading, Writing, PDFs and Graph sound, each a group a screen
+    // Reading, Writing, PDFs and Graph sound, each a group a screen
     // reader names as Tab goes into it; the first choice has the focus
     let (mut app, ctx) = setup("<p>x</p>");
     frames(&mut app, &ctx, 2, vec![]);
@@ -551,7 +551,7 @@ fn f6_goes_to_the_toolbar_the_status_line_and_back() {
     focus_after(&mut app, &ctx, vec![key(egui::Key::ArrowDown)]);
     assert!(app.nb.doc.to_html().starts_with("<h1>x</h1>"), "{}", app.nb.doc.to_html());
     // F6: the status line, which shows the last message and where you are (here with its
-    // speaking turned off in Settings, as the author may have it)
+    // speaking turned off in Settings)
     app.set_setting_here("status_speaks", serde_json::json!(false));
     let (focus, nodes) = focus_after(&mut app, &ctx, vec![key(egui::Key::F6)]);
     let node = &nodes[&focus];
@@ -634,7 +634,7 @@ fn lines_checked_quietly_as_you_type() {
 
 #[test]
 fn an_equation_put_in_another_way_is_checked_on_leaving_its_line() {
-    // the author's first look: "y = 3x" made an equation under "2 = 3y" and never dinged
+    // "y = 3x" made into an equation under "2 = 3y" must ding (it does not follow)
     let eq = |l: &str| format!(r#"<p class="eq-line"><span class="eq" contenteditable="false" data-latex="{l}" data-display="true"></span></p>"#);
     let (mut app, ctx) = setup(&format!("{}<p><br></p><p>after</p>", eq("2 = 3y")));
     let drafts = std::env::temp_dir().join(format!("nb-native-live-leave-{}", std::process::id()));
@@ -687,11 +687,10 @@ fn an_empty_answer_line_says_and_shows_its_words() {
     let _ = std::fs::remove_dir_all(&drafts);
 }
 
-/// The author, Exam Three Review (2026-11-30): NVDA read "P", then "roblem 15", for the line
-/// "Problem 15", and the same on every line after problem 1(c). That page's big curly brackets
-/// came out of the PDF as two variation selectors at the start of an equation, egui drew one
-/// glyph too many for them, and every row after it began one character late: the lines given to
-/// NVDA, and the caret. (glyphs.rs)
+/// A PDF's big curly brackets can come out as two variation selectors at the start of an
+/// equation. egui draws one glyph too many for them, and every row after it would begin one
+/// character late: the lines given to NVDA ("P", then "roblem 15" for "Problem 15"), and the
+/// caret. glyphs.rs keeps one glyph per character; this checks the rows stay in step.
 #[test]
 fn a_line_that_begins_with_marks_keeps_the_lines_after_it_in_step() {
     let latex = "{\u{fe03} \\quad }\u{fe03}\\text{ iv. }x \\in \\{0, \\pi\\}";
@@ -714,8 +713,8 @@ fn a_line_that_begins_with_marks_keeps_the_lines_after_it_in_step() {
     let (problem, next) = (doc.line_range(3).0, doc.line_range(4).0);
     assert_eq!(doc.line_text(3), "Problem 15");
     assert!(starts.contains(&problem), "a row starts at \"Problem 15\" ({problem}): {starts:?}");
-    // Down from the empty answer line goes to the P, and Down again to the next line. (Before,
-    // the second Down stayed on this line, after the P: NVDA said "p", then "roblem 15".)
+    // Down from the empty answer line goes to the P, and Down again to the next line (not to
+    // just after the P on the same line).
     app.place_caret(doc.line_range(2).0);
     frames(&mut app, &ctx, 2, vec![]);
     frames(&mut app, &ctx, 2, vec![key_event(egui::Key::ArrowDown)]);
@@ -726,8 +725,8 @@ fn a_line_that_begins_with_marks_keeps_the_lines_after_it_in_step() {
 
 #[test]
 fn ctrl_arrows_step_over_an_equation_as_one_word() {
-    // The author's first look: Ctrl+Right went through "1/x" a letter group at a time, and NVDA
-    // said the whole equation at each step. Now it is one word, as in 0.8.2.2 and Word.
+    // Ctrl+Right steps over "1/x" as one word, as in Word; going through it a letter group at a
+    // time would make NVDA say the whole equation at each step.
     let (mut app, ctx) = setup(r#"<p>A sentence with <span class="eq" contenteditable="false" data-latex="rac{1}{x}"></span> inside it.</p>"#);
     frames(&mut app, &ctx, 2, vec![]);
     let eq = app.nb.doc.atoms.iter().find(|a| matches!(a.kind, nb_native::doc::AtomKind::Equation { .. })).map(|a| (a.start, a.end())).unwrap();
@@ -773,7 +772,7 @@ fn the_student_preview_cannot_be_changed_by_commands() {
         assert_eq!(app.nb.doc.to_html(), before, "{cmd:?} changed the preview");
         assert_eq!(app.status(), nb_native::doc::READ_ONLY, "{cmd:?}");
     }
-    // back to the teacher's own document, which is editable as before
+    // back to the teacher's own document, which is editable again
     app.run(Cmd::StudentPreview, &ctx);
     assert!(!app.nb.doc.read_only);
 }
@@ -795,7 +794,7 @@ fn with_a_graph_line() -> (NotebookApp, egui::Context, usize) {
 
 #[test]
 fn enter_on_a_graph_line_opens_graph_mode() {
-    // The author, Exam 2 Review: Enter on a graph line made empty lines above it instead.
+    // Enter on a graph line opens graph mode; it must not split the line into empty lines.
     let (mut app, ctx, line) = with_a_graph_line();
     let lines = app.nb.doc.blocks.len();
     for at in [app.nb.doc.line_range(line).0, app.nb.doc.line_range(line).1] {

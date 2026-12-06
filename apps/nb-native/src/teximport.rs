@@ -1,5 +1,4 @@
-//! Import > LaTeX (.tex): a port of 0.8.2.2's web/tex.js (texToBlocks) and editor.js
-//! (blocksToNodes). Rules, not AI: the source already holds the exact maths; this reads its
+//! Import > LaTeX (.tex). Rules, not AI: the source already holds the exact maths; this reads its
 //! structure: title, sections, paragraphs, inline and display maths, lists, tables, theorems,
 //! the exam class's questions and parts, and the document's own \newcommand definitions.
 //! TikZ drawings and pgfplots graphs become graphs to explore (textikz.rs).
@@ -519,7 +518,7 @@ fn inline_runs(src: &str, style: Style, ctx: &mut Ctx) -> R<Vec<Run>> {
             continue;
         }
         if ch == '~' {
-            // a tie: a space that does not break (as tex.js)
+            // a tie (~): a space that does not break
             push_text(&mut runs, "\u{a0}", style);
             i += 1;
             continue;
@@ -1291,7 +1290,7 @@ pub fn tex_to_blocks(source: &str) -> R<Imported> {
     Ok(Imported { title: title_words, blocks, notes: ctx.notes })
 }
 
-// ---------- blocks as the document's HTML (editor.js blocksToNodes) ----------
+// ---------- blocks as the document's HTML ----------
 
 fn runs_html(runs: &[Run]) -> String {
     let mut out = String::new();

@@ -1,4 +1,4 @@
-//! Graph sounds: the 'fitted' design of Sound Lab's sound-engine.js, played with cpal.
+//! Graph sounds: the 'fitted' design, played with cpal (a Rust library for the sound card).
 //! The lowest note (150 Hz) is the bottom of the graph's window and the highest (1200 Hz) its
 //! top, three octaves apart: the same rise is the same musical step anywhere on the graph.
 //! Below zero the note is rounder; at zero a quiet octave rings with it ("home").
@@ -54,12 +54,12 @@ pub struct Note {
     lp: f32,
     /// Ducked: a newer step started, this one fades out fast.
     duck_at: Option<u64>,
-    /// The line check's ding (Version A's sound exactly): a straight rise over `attack`, then an
+    /// The line check's ding: a straight rise over `attack`, then an
     /// exponential fall from `peak` to 0.0001 at 0.45 s; its colour keeps its level.
     bell: bool,
     /// A step's own note (its note, bass, home octave, slope note): the next step quiets it. The
-    /// bumps for points of interest and the ding are not (the next step quieted them before, so
-    /// a peak stepped over was hardly heard).
+    /// bumps for points of interest and the ding are not (quieted, a peak stepped over quickly
+    /// would hardly be heard).
     step: bool,
     /// Scheduled by a play (Space): taken back if the play is stopped.
     play: bool,
@@ -428,8 +428,8 @@ impl Engine {
     /// The line check's ding (a line that does not follow from the one above): two soft bell
     /// notes falling a fourth, 988 Hz then 740 Hz 0.12 s later, each a sine with a fainter fifth
     /// above, a 15 ms rise and an exponential fall over 0.45 s, in the centre. A falling pair
-    /// says "something to look at" more than a single note does (the author asked for a more
-    /// warning-like ding, 2026-11-27); still quiet, and nothing is spoken. Our own sound.
+    /// says "something to look at" more than a single note does; still quiet, and nothing is
+    /// spoken. Our own sound.
     pub fn ding(&mut self) {
         self.dings += 1;
         if self.muted {
@@ -491,7 +491,7 @@ fn fill(m: &Arc<Mutex<Mixer>>, out: &mut [f32], channels: usize) {
                 s += wave(w, n.phase2) * if n.bell { level } else { level * (0.0005f32 / level.max(1e-4)).powf(k) };
             }
             // one-pole low-pass at the cutoff
-            // (the ding is left unfiltered, as Version A plays it)
+            // (the ding is left unfiltered: its bell notes need their high partials)
             let a = if n.bell { 1.0 } else { 1.0 - (-2.0 * PI * n.cutoff / rate).exp() };
             n.lp += a * (s - n.lp);
             let mut g = n.envelope(t);

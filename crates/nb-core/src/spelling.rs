@@ -1,9 +1,9 @@
-//! Spelling from the Windows spell checker (spelling.py): the same one that draws the red
+//! Spelling from the Windows spell checker: the same one that draws the red
 //! underlines, so they agree. Reached through its COM interface; all calls run on one thread
 //! that owns it. Positions count UTF-16 units, as JavaScript does.
 //!
 //! Under MATH_NOTEBOOK_TEST=1, `add` does not touch the person's real Windows dictionary: the
-//! word is only remembered for this run (0.8.2.2's tests did add to the real dictionary).
+//! word is only remembered for this run.
 use serde_json::{Value, json};
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Mutex, OnceLock};

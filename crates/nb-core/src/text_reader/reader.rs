@@ -1,7 +1,8 @@
-//! A port of 0.8.2.2's `pdf_text_reader.py` (VERSION 12): a page of a LaTeX-made PDF read into
-//! Markdown + LaTeX by rules, from its characters' fonts, sizes and places.
+//! A page of a LaTeX-made PDF read into Markdown + LaTeX by rules, from its characters' fonts,
+//! sizes and places.
 //!
-//! The port keeps the Python's order of work step by step, because the rules depend on it: an
+//! The rules were first written in Python (pdf_text_reader.py). This keeps the Python's order of
+//! work step by step, because the rules depend on it: an
 //! atom's scripts are set and reset as formulas are built, `min` and `max` take the first of
 //! equal candidates, sorting is stable, and `round` rounds ties to even. Atoms are shared and
 //! changed in place, as Python objects are (`At`, a reference-counted cell).
@@ -2152,8 +2153,7 @@ fn row_markdown_math(items: &[At], body: f64) -> String {
     py_strip(&join_tex(&out)).to_string()
 }
 
-/// Reads a page of a LaTeX-made PDF into Markdown + LaTeX. Where 0.8.2.2's reader stops with an
-/// error, this returns that error.
+/// Reads a page of a LaTeX-made PDF into Markdown + LaTeX, or the error that stopped it.
 pub fn read_page(page: &Page, figures: &[Figure]) -> Result<Reading, String> {
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| read_page_inner(page, figures)));
     result.map_err(|e| {

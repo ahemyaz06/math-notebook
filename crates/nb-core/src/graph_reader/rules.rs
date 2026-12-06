@@ -1,7 +1,7 @@
 //! Rules that turn the pixel finder's output into a graph reading: axes, scale, curves and their
 //! points, in the shape of the PDF graph reader's results, with status 'estimated'.
-//! A port of graph_reader/rules.py (picture reader v6). NumPy's least squares and 2x2 solves are
-//! written out here; they can differ from NumPy's in the last binary place, which the outputs
+//! First written in Python with NumPy; the least squares fits and 2x2 solves NumPy did are
+//! written out here. They can differ from NumPy's in the last binary place, which the outputs
 //! (rounded to 2 or 4 places) do not show. compare/test_pictures.py checks it on real pictures.
 use super::numbers::Label;
 use super::pixels::{Mark, Seg};

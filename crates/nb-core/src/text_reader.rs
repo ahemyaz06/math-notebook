@@ -1,6 +1,5 @@
-//! Reading a page's own text by rules: a port of 0.8.2.2's pdf_text_reader.py (reader.rs), and
-//! the small page rules around it from notebook_core.py and checker.py (page numbers, running
-//! heads, maths fonts). The page pipeline that uses them is in pipeline.rs.
+//! Reading a page's own text by rules (reader.rs), and the small page rules around it (page
+//! numbers, running heads, maths fonts). The page pipeline that uses them is in pipeline.rs.
 mod reader;
 pub mod reading_check;
 mod tables;
@@ -93,7 +92,7 @@ pub fn strip_page_numbers(pdf_text: &str) -> String {
     lines.join("\n")
 }
 
-/// notebook_core.drop_page_number: a bare number on the first or last line of a reading, only
+/// Drops the page number: a bare number on the first or last line of a reading, only
 /// when the PDF's own text has it alone on its first or last line.
 pub fn drop_page_number(markdown: &str, pdf_text: &str) -> String {
     let pdf_lines: Vec<&str> = py_splitlines(pdf_text.trim_matches(py_isspace)).into_iter().filter(|l| !l.trim_matches(py_isspace).is_empty()).collect();

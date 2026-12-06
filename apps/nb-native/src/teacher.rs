@@ -1,4 +1,4 @@
-//! Teacher mode (0.8.2.2's editor.js, "Teacher" part): lines and words hidden from students,
+//! Teacher mode: lines and words hidden from students,
 //! answer boxes, graphs for students, and the student copy, which is the teacher's document
 //! with the hidden parts taken out, so nothing hidden is in the student's file at all.
 
@@ -94,7 +94,7 @@ fn graph_formula_key(latex: &str) -> String {
     plain
 }
 
-/// Points along a curve, with null where it breaks (graphs.js sampleCurve).
+/// Points along a curve, with null where it breaks.
 fn sample_curve(f: &Function, x0: f64, x1: f64) -> Vec<Value> {
     let round = |v: f64| {
         if v == 0.0 {
@@ -129,7 +129,7 @@ fn sample_curve(f: &Function, x0: f64, x1: f64) -> Vec<Value> {
     out
 }
 
-/// The student version of a graph (graphs.js studentCopy), with the teacher's locks (locks.rs)
+/// The student version of a graph, with the teacher's locks (locks.rs)
 /// as its "locks" list. A graph that already has locks (one of a student copy) keeps them.
 pub fn student_graph(g: &Value) -> Value {
     let teacher_locks = crate::locks::Locks::from_value(g.pointer("/student/locks"));

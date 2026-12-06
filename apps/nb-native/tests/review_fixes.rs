@@ -1,5 +1,5 @@
-//! What the 0.9.0 review found by hand (2026-11-29), each checked here so it cannot come back:
-//! all 136 tests passed while these were wrong. Headless and silent (MATH_NOTEBOOK_TEST=1).
+//! Mistakes found by hand that the other tests missed, each checked here so it cannot come
+//! back. Headless and silent (MATH_NOTEBOOK_TEST=1).
 
 use eframe::egui;
 use egui::accesskit::{Node, NodeId, Role, TreeUpdate};
@@ -61,8 +61,8 @@ fn eq_line(latex: &str) -> String {
 
 #[test]
 fn a_new_computer_hears_the_status_line() {
-    // uia_document and status_speaks were off by default: the words for an equation reached
-    // the status line, which did not speak, so a new user heard only typed characters
+    // uia_document and status_speaks must be on by default: otherwise the words for an equation
+    // reach a status line that does not speak, and a new user hears only typed characters
     let (mut app, ctx) = setup(&format!("<p>Intro</p>{}", eq_line("y = x^{2} - 4")), "fresh");
     frames(&mut app, &ctx, 2, tap(egui::Key::ArrowDown, false, false));
     std::thread::sleep(std::time::Duration::from_millis(150));

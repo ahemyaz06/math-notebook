@@ -1,4 +1,4 @@
-//! Drawing on a graph with the keyboard (Ctrl+D in graph mode): 0.8.2.2's graph-edit.js.
+//! Drawing on a graph with the keyboard (Ctrl+D in graph mode).
 //! Two keys do most of it: Enter puts a point where the cursor is (the points are joined as
 //! they are put down), and M opens a menu of everything else that can be done at that place,
 //! each with its own key named. The maths is in draw.rs; this is the keys and the words.
@@ -1222,8 +1222,8 @@ mod tests {
 
     #[test]
     fn a_tangent_line_stays_when_drawing_starts() {
-        // The author's first look: a tangent to y = x^2 - 4 at x = -3, then drawing f(x); the
-        // tangent was lost because drawing put f(x) first in the list.
+        // A tangent to y = x^2 - 4 at x = -3, then drawing f(x): the tangent must stay (drawing
+        // puts f(x) first in the list, which must not push the tangent out).
         unsafe { std::env::set_var("MATH_NOTEBOOK_TEST", "1") };
         let mut engine = Engine::new();
         let rec = crate::graph::make_graph(&["y = x^{2} - 4".into()], 0).unwrap();
@@ -1280,7 +1280,7 @@ mod tests {
             g.record.summary,
             "f(x), drawn: touches the x-axis at x = 0; crosses the y-axis at y = 0; valley at 0, 0; sharp corner at 0, 0; starts at minus 2, 2; ends at 2, 2. Shown for x from minus 5 to 5 and y from minus 5 to 5."
         );
-        // the drawing is saved as 0.8.2.2 saves it
+        // the drawing is saved in the .mathnb format: its pieces and their points
         assert_eq!(
             serde_json::to_string(&g.record.rest["drawings"]).unwrap(),
             r#"[{"name":"f","pieces":[{"points":[{"x":-2,"y":2},{"x":0,"y":0},{"x":2,"y":2}]}]}]"#

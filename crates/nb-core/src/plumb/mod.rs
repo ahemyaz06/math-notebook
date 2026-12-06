@@ -1,5 +1,6 @@
-//! A PDF page's characters, lines, rectangles, curves and images exactly as pdfplumber 0.11.9
-//! (on pdfminer.six 20251230) gives them to 0.8.2.2's page reader: same text (including
+//! A PDF page's characters, lines, rectangles, curves and images exactly as the Python library
+//! pdfplumber 0.11.9 (on pdfminer.six 20251230) gives them, because the page reader's rules were
+//! made on pdfplumber's output: same text (including
 //! "(cid:N)" for symbols a font gives no Unicode), same boxes, in pdfplumber's coordinates
 //! (top and bottom measured down from the top of the page).
 //! Test: compare/test_plumb.py, every page of the course PDFs against pdfplumber itself.

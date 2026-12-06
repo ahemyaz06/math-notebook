@@ -1,4 +1,4 @@
-//! PDFium, loaded once from pdfium.dll (the same PDFium build as 0.8.2.2's pypdfium2).
+//! PDFium (Google's PDF library, the one in Chrome), loaded once from pdfium.dll.
 //! PDFium is one library for the whole program and is not thread-safe, so there is exactly one
 //! instance, and it can only be used through `with_pdfium`, which holds the lock (PDF_LOCK).
 use pdfium_render::prelude::*;
@@ -48,7 +48,7 @@ pub fn with_pdfium<R>(f: impl FnOnce(&Pdfium) -> Result<R, String>) -> Result<R,
     f(&shared.0)
 }
 
-/// Number of pages, or the same message 0.8.2.2 gives for a PDF that cannot be opened.
+/// Number of pages, or a message saying why the PDF cannot be opened.
 pub fn page_count(bytes: &[u8]) -> Result<usize, String> {
     with_pdfium(|p| {
         let doc = p.load_pdf_from_byte_slice(bytes, None).map_err(|_| {
@@ -58,8 +58,8 @@ pub fn page_count(bytes: &[u8]) -> Result<usize, String> {
     })
 }
 
-/// The PDF's own text of a page (0-based), as 0.8.2.2's `native_text` gets it from pypdfium2:
-/// PDFium's text in character order, with the characters whose centre is inside one of
+/// The PDF's own text of a page (0-based): PDFium's text in character order, with the
+/// characters whose centre is inside one of
 /// `skip_boxes` (x0, top, x1, bottom, in points from the top left) left out, unless inside one
 /// of `keep_boxes`.
 pub fn native_text(path: &std::path::Path, index: usize, skip_boxes: &[[f64; 4]], keep_boxes: &[[f64; 4]]) -> Result<String, String> {
@@ -129,8 +129,9 @@ pub fn native_text(path: &std::path::Path, index: usize, skip_boxes: &[[f64; 4]]
 }
 
 /// A page drawn as pypdfium2's `page.render(scale=..., crop=...).to_pil().convert('RGB')` draws
-/// it: PDFium's 3-byte BGR bitmap, filled white, annotations drawn, no other flags (forms are
-/// not drawn: 0.8.2.2 never starts PDFium's form support). `crop` is (left, bottom, right, top)
+/// it, so the pictures match the Python reader's pixel for pixel: PDFium's 3-byte BGR bitmap,
+/// filled white, annotations drawn, no other flags (forms are not drawn: PDFium's form support
+/// is never started). `crop` is (left, bottom, right, top)
 /// in points cut off; each is rounded up after scaling, as pypdfium2 does.
 pub fn render_scaled(path: &std::path::Path, index: usize, scale: f64, crop: [f64; 4]) -> Result<image::RgbImage, String> {
     with_pdfium(|p| {
@@ -201,7 +202,7 @@ pub fn render_box(path: &std::path::Path, index: usize, bbox: Option<[f64; 4]>, 
 /// Pictures placed on page `index`, as pypdfium2's get_objects(filter=[IMAGE], max_depth=3)
 /// finds them: (left, bottom, right, top) as PDFium gives them (32-bit floats), and the width
 /// in pixels (0 if PDFium cannot say). Also the page's height. Err where PDFium fails to locate
-/// one (0.8.2.2 then finds no figures on the page).
+/// one (the caller then finds no figures on the page).
 pub fn placed_images(path: &std::path::Path, index: usize) -> Result<(f64, Vec<([f64; 4], u32)>), String> {
     with_pdfium(|p| {
         let b = p.bindings();

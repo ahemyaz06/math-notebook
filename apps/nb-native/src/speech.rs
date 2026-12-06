@@ -1,4 +1,4 @@
-//! Equations in MathCAT's words, as 0.8.2.2's math_speech.py does it: NVDA's own copy of
+//! Equations in MathCAT's words: NVDA's own copy of
 //! MathCAT's rules, the [math] speech settings from the user's nvda.ini, words only (TTS None),
 //! and every MathCAT call on one thread (MathCAT keeps its state per thread).
 //!
@@ -7,10 +7,10 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-/// LaTeX -> MathML, for MathCAT and for exports (nb-core's, shared with Version A). Each is
-/// made once and remembered: the window asks for every equation's words at every frame, and
-/// making the MathML again each time took over a third of a second per key press in a PDF with
-/// many equations, so NVDA read the line before the one the caret had moved to.
+/// LaTeX -> MathML, for MathCAT and for exports (nb-core's converter). Each is made once and
+/// remembered: the window asks for every equation's words at every frame, and making the
+/// MathML again each time takes over a third of a second per key press in a PDF with many
+/// equations, long enough that NVDA reads the line before the one the caret moved to.
 pub fn latex_to_mathml(latex: &str, display: bool) -> Result<String, String> {
     static MADE: Mutex<Option<HashMap<(String, bool), Result<String, String>>>> = Mutex::new(None);
     let key = (latex.to_string(), display);
@@ -82,7 +82,8 @@ mod tests {
 
     #[test]
     fn function_names_are_not_grouped_apart() {
-        // MathCAT said x = ln(x) as "the natural log of, times x" (the author's second look)
+        // ln must be grouped with its bracket, or MathCAT says x = ln(x) as "the natural log of,
+// times x"
         let m = latex_to_mathml("x = \\ln(x)", true).unwrap();
         assert!(m.contains("<mo>=</mo><mi>ln</mi><mo>\u{2061}</mo><mrow><mo"), "{m}");
         let m = latex_to_mathml("3\\sin(x) + \\log_{2} x", false).unwrap();

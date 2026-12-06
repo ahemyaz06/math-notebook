@@ -75,7 +75,7 @@ fn main() -> ExitCode {
             eprintln!("rust: {} ms", t.elapsed().as_millis());
             Ok(serde_json::Value::Array(out).to_string())
         }),
-        // read <pdf> [page|a:b]: each page read by the PDF reading rules (JSON, as 0.8.2.2's read_page)
+        // read <pdf> [page|a:b]: each page read by the PDF reading rules, printed as JSON
         Some("read") if args.len() >= 2 => std::fs::read(&args[1]).map_err(|e| e.to_string()).and_then(|b| {
             let mut doc = nb_core::plumb::Document::load(&b)?;
             let pages: Vec<usize> = match args.get(2) {

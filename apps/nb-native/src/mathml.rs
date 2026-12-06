@@ -1,4 +1,4 @@
-//! MathML -> LaTeX, for MathML pasted from web pages and Word (0.8.2.2's mathml.js mathmlToLatex).
+//! MathML -> LaTeX, for MathML pasted from web pages and Word.
 //! When the MathML carries its own TeX (an annotation, as Temml, MathJax and Wikipedia write),
 //! that is used as it is.
 
@@ -451,7 +451,7 @@ mod tests {
         assert_eq!(mathml_to_latex("<math><mfrac><mn>1</mn><msup><mi>x</mi><mn>2</mn></msup></mfrac></math>").unwrap(), "\\frac{1}{x^2}");
         assert_eq!(mathml_to_latex("<math><mi>sin</mi><mo>&#x2061;</mo><mi>θ</mi></math>").unwrap(), "\\sin \\theta");
         assert_eq!(mathml_to_latex("<mml:math><mml:msqrt><mml:mi>x</mml:mi></mml:msqrt></mml:math>").unwrap(), "\\sqrt{x}");
-        // (expected values from running 0.8.2.2's mathml.js on the same MathML)
+        // (expected values from running the reference program's mathml.js on the same MathML)
         assert_eq!(
             mathml_to_latex("<math><mrow><mo stretchy='true' fence='true'>(</mo><mi>a</mi><mo>+</mo><mi>b</mi><mo stretchy='true' fence='true'>)</mo></mrow><mo>=</mo><munderover><mo>∑</mo><mrow><mi>k</mi><mo>=</mo><mn>0</mn></mrow><mi>n</mi></munderover><msub><mi>c</mi><mi>k</mi></msub></math>").unwrap(),
             "\\left( a+b \\right)=\\sum_{k=0}^nc_k"
@@ -459,7 +459,7 @@ mod tests {
     }
 }
 
-// ---------- pasting HTML (editor.js cleanNodes with PASTE_ATTRS) ----------
+// ---------- pasting HTML: only the elements and attributes the notebook knows are kept ----------
 
 const ALLOWED_TAGS: &[&str] = &["h1", "h2", "h3", "h4", "p", "div", "span", "strong", "em", "b", "i", "u", "br", "hr", "table", "tbody", "thead", "tr", "th", "td", "ul", "ol", "li"];
 const PASTE_ATTRS: &[&str] = &["scope", "start"];

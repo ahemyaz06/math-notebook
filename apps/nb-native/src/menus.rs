@@ -1,4 +1,4 @@
-//! The menus of 0.8.2.2 (desktop/main.cjs), as real Windows menus, and the same Word-style keys.
+//! The menus, as real Windows menus (muda), with Word-style keys.
 //! One table holds every command, its menu, its name and its key, so the menu bar, the
 //! shortcuts and the F1 list can never disagree.
 
@@ -38,7 +38,7 @@ pub fn menus() -> Vec<(&'static str, Vec<Entry>)> {
         ("&File", vec![
             Item("&New", "Ctrl+N", Cmd::New),
             Item("&Open notebook…", "Ctrl+O", Cmd::Open),
-            // (Import was a menu of its own until 2026-11-29; the author: it fits in File, as in Word)
+            // (Import is in File, as in Word)
             Sub("&Import", vec![
                 Item("&PDF…", "Ctrl+Shift+I", Cmd::ImportPdf),
                 Item("&LaTeX (.tex)…", "", Cmd::ImportTex),
@@ -305,8 +305,8 @@ mod tests {
             }
         }
         assert!(bad.is_empty(), "{bad:?}");
-        // main.cjs has 50 accelerators, plus Cut, Copy, Paste and Select all (Ctrl+X, C, V, A),
-        // and the graph from a picture (Ctrl+Alt+V) and Search all PDFs (Ctrl+Shift+F)
+        // 50 menu keys, plus Cut, Copy, Paste and Select all (Ctrl+X, C, V, A), and the graph
+        // from a picture (Ctrl+Alt+V) and Search all PDFs (Ctrl+Shift+F)
         let keyed = listed().iter().filter(|(_, k)| !k.is_empty()).count();
         assert_eq!(keyed, 56);
         let s = shortcuts();
@@ -322,9 +322,9 @@ mod tests {
 
     #[test]
     fn items_are_in_the_agreed_menus() {
-        // (2026-11-28) Settings under Tools; the update check in Help (0.9.1); the picture graph under
-        // Insert; changing a table under Format; the review note beside F8; Math > Graph only what
-        // works from the document (graph mode has its own menu and F1 list)
+        // Settings under Tools; the update check in Help; the picture graph under Insert; changing
+        // a table under Format; the review note beside F8; Math > Graph only what works from the
+        // document (graph mode has its own menu and F1 list)
         let all = listed();
         let at = |name: &str| all.iter().find(|(n, _)| n.ends_with(name)).map(|(n, _)| n.clone()).unwrap_or_else(|| panic!("{name} is missing"));
         assert!(at("Settings…").starts_with("Tools"), "{}", at("Settings…"));
@@ -334,7 +334,7 @@ mod tests {
         assert!(at("Remove the review note on this line").starts_with("Edit"));
         let graph: Vec<&(String, String)> = all.iter().filter(|(n, _)| n.starts_with("Math") && n.contains("Graph")).collect();
         assert_eq!(graph.len(), 5, "{graph:?}");
-        // (2026-11-29) Import is a submenu of File; nothing in the menus says "not in this version"
+        // Import is a submenu of File; nothing in the menus says "not in this version"
         assert!(at("LaTeX (.tex)…").starts_with("File: Import"), "{}", at("LaTeX (.tex)…"));
         assert!(!all.iter().any(|(n, _)| n.contains("Copy graph as LaTeX")));
     }

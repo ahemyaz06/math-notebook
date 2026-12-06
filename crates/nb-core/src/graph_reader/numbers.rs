@@ -1,6 +1,5 @@
 //! Axis numbers: text blobs in the pixel finder's map, cut out of the picture, read by the number
-//! reader, and turned into values ('-3', '0.5', '3π/2', '1/4'). (graph_reader/numbers.py,
-//! tickchars.py, imgops.connected_boxes)
+//! reader, and turned into values ('-3', '0.5', '3π/2', '1/4').
 use super::engine::Models;
 use super::pixels::Seg;
 use crate::pilresize::{Filter, Img, resize};

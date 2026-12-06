@@ -3,9 +3,9 @@
 //! installs anything.
 //!
 //! - It reads the whole list of releases, not GitHub's "latest": "latest" never gives a
-//!   pre-release, so a beta user would not hear of the next beta (docs/PUBLISHING-PLAN.md, 14).
+//!   pre-release, so a beta user would not hear of the next beta.
 //! - Version numbers are compared number by number, so 0.10.0 is newer than 0.9.2 (as text it
-//!   would not be). The same rule as 0.8.2.2's check (desktop/main.cjs, isNewer).
+//!   would not be: "1" sorts before "9").
 //! - The program goes online only here: when the user asks, or at start when "Check for a newer
 //!   version when Math Notebook starts" is on (off at first). It sends GitHub nothing but the
 //!   question and the name "Math-Notebook".

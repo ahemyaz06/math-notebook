@@ -4,15 +4,16 @@
 #
 # The app module has a name no program has (nbNativeMathNotebook), so NVDA never loads it for
 # another program by its file name.
-# Only MathNotebook.exe and nb-native.exe. Not "Math Notebook.exe": that is the installed 0.8.2.2 app (Electron), which
-# this add-on must never touch. This plugin does nothing else: no keys, no events, no settings.
+# Only MathNotebook.exe and nb-native.exe. Not "Math Notebook.exe": that is the older Electron
+# app (0.8.2.2), which this add-on must never touch. This plugin does nothing else: no keys, no
+# events, no settings.
 
 import appModuleHandler
 import globalPluginHandler
 
 # The native notebook's program file names (without ".exe", in lower case, as NVDA gives them):
-# MathNotebook.exe from 0.9 on, and nb-native.exe as it was built before. Never "math notebook"
-# (with the space): that is the installed 0.8.2.2.
+# MathNotebook.exe, and nb-native.exe (the name of a development build). Never "math notebook"
+# (with the space): that is the older Electron app.
 EXECUTABLES = ("mathnotebook", "nb-native")
 
 

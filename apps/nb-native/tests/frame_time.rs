@@ -1,8 +1,9 @@
 //! How long a frame takes while the caret moves down an imported PDF (NVDA reads the line where
 //! the caret is a moment after the key: a slow frame made it read the line before). Uses
 //! MATH_NOTEBOOK_FRAME_PDF (a PDF path); skipped without it. Prints the times; fails if a frame
-//! with a key takes longer than 50 ms in an optimized build (it took 230 to 400 ms with the
-//! Exam 2 Review before equations' MathML and typed forms were remembered; now about 1 ms).
+//! with a key takes longer than 50 ms in an optimized build (with each equation's MathML and
+//! typed form remembered it is about 1 ms; making them again at each frame took 230 to 400 ms
+//! on a PDF with many equations).
 use eframe::egui;
 use nb_native::app::NotebookApp;
 use std::path::PathBuf;
@@ -29,8 +30,7 @@ fn moving_down_an_imported_pdf_is_quick() {
     }
     nb_native::app::set_fonts(&ctx);
     let mut app = NotebookApp::new(None);
-    // the author's settings (try-version-b/data/settings.json): every line checked on arrival,
-    // the status line speaking
+    // the heaviest settings: every line checked on arrival, the status line speaking
     for (k, v) in [("check_lines_as_typed", true), ("status_speaks", true), ("say_equations", true)] {
         app.set_setting_here(k, serde_json::Value::Bool(v));
     }

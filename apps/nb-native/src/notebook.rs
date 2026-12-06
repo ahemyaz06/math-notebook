@@ -1,5 +1,5 @@
 //! .mathnb files: JSON {format: 'math-notebook', version: 1, name, teacher?, html, graphs, pictures}
-//! as 0.8.2.2's editor.js writes them (serialize / loadNotebook).
+//! (the same format the earlier JavaScript program wrote, so old notebooks still open).
 
 use crate::doc::Document;
 use crate::graph::GraphRecord;
@@ -108,7 +108,7 @@ impl Notebook {
         }
     }
 
-    /// The file's text. Graphs no longer in the document are left out, as editor.js does.
+    /// The file's text. Graphs no longer in the document are left out, so the file does not grow.
     pub fn to_json(&self) -> String {
         let html = self.doc.to_html();
         let used: BTreeSet<String> = self.doc.blocks.iter().filter_map(|b| b.attr("data-graph-id").map(String::from)).collect();

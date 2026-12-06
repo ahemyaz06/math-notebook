@@ -1,5 +1,5 @@
-//! Reading one page (notebook_core.process_page and friends). Pages are saved as
-//! documents/<id>/pages/<n>.json in 0.8.2.2's record format.
+//! Reading one page of a PDF: its text, maths, graphs and pictures. Pages are saved as
+//! documents/<id>/pages/<n>.json, one record per page.
 use crate::{inspect, pdf, plumb, pyjson, store, text_reader, vector_graph};
 use pdfium_render::prelude::*;
 use serde_json::{Map, Value, json};
@@ -7,10 +7,9 @@ use text_reader::reading_check;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-/// Bumped whenever the Rust page pipeline changes in a way 0.8.2.2's reader_version does not
-/// show (pages read before the figure finder was ported have no graphs), so those pages are
-/// read again. Saved as "rust_pipeline" in each page record.
-pub const RUST_PIPELINE: i64 = 10; // 2: graphs and pictures; 3: typeset check; 4: picture models of VERSION 7; 5: VERSION 6's models again; 6: graphs without numbers to explore; 7: a caution for crowded pictures; 8: VERSION 7 models (0.9.1); 9: first reading with graph-scene's points (kept, markers, function first); 10: multiple-choice items one to a line in label order, tall braces, stacked fractions, accents
+/// Raised whenever the page pipeline changes what it would read from a page, so pages saved
+/// by an older pipeline are read again. Saved as "rust_pipeline" in each page record.
+pub const RUST_PIPELINE: i64 = 10;
 static PAGE_LOCK: Mutex<()> = Mutex::new(());
 const PAGE_PIXELS: i32 = 1024;
 /// Curves this small, outside any figure, on a page without maths fonts: formulas drawn as
@@ -45,7 +44,7 @@ pub fn save_page(id: &str, record: &Value) -> Result<(), String> {
     std::fs::rename(&tmp, &target).map_err(|e| e.to_string())
 }
 
-/// notebook_core.page_check: text taken from the PDF itself has no copying errors; the
+/// The page's check: text taken from the PDF itself has no copying errors; the
 /// reader's own notes say where it was unsure.
 fn page_check(notes: &[(usize, String)]) -> Value {
     let flags: Vec<Value> = notes
@@ -55,7 +54,7 @@ fn page_check(notes: &[(usize, String)]) -> Value {
     json!({"checked": true, "agreement": null, "flags": flags, "math_checked": true, "by": "text reader"})
 }
 
-/// Read one page (1-based) and save it. Returns the page record (0.8.2.2's process_page).
+/// Read one page (1-based) and save it. Returns the page record.
 pub fn process_page(id: &str, number: usize, stage: &dyn Fn(&str)) -> Result<Value, String> {
     if let Some(cached) = load_page(id, number) {
         return Ok(cached);
@@ -65,7 +64,7 @@ pub fn process_page(id: &str, number: usize, stage: &dyn Fn(&str)) -> Result<Val
     Ok(record)
 }
 
-/// A graph or picture found on a page (notebook_core.find_figures).
+/// A graph or picture found on a page.
 struct Found {
     bbox: [f64; 4],
     picture: String,
@@ -325,7 +324,8 @@ pub fn read_page_record(id: &str, number: usize, stage: &dyn Fn(&str)) -> Result
     Ok(record)
 }
 
-/// 0.8.2.2's TYPESET_CHECK_VERSION: corrections use the formula's exact position in the reading.
+/// The typeset check's version, saved with each page: corrections use the formula's exact
+/// position in the reading.
 pub const TYPESET_CHECK_VERSION: i64 = 1;
 
 /// reading_check_available: the "check readings" setting is on and Tectonic is found.
@@ -373,15 +373,15 @@ fn is_blank(image: &std::path::Path) -> Result<bool, String> {
 }
 
 /// A waiting picture read by the picture reader and written into its page.
-/// 0.8.2.2's fill_figure: the page is already in the document with the picture's place marked;
-/// the picture is read now and the result written into the page record (the editor fills it in).
+/// The page is already in the document with the picture's place marked; the picture is read
+/// now and the result written into the page record (the editor fills it in).
 pub fn fill_figure(id: &str, number: usize, line: i64) -> Result<(), String> {
     fill_figure_within(id, number, line, &|| None).map(|_| ())
 }
 
-/// How long a picture may take once its whole PDF has been read (the author's rule: while pages
-/// are still being read a picture may take as long as it needs; after that 3 to 5 seconds, and
-/// the user can try again with longer).
+/// How long a picture may take once its whole PDF has been read. While pages are still being
+/// read a picture may take as long as it needs; after that it gets this long, and the user can
+/// try again with longer, so one hard picture never holds up the rest.
 pub const PICTURE_TIME_LIMIT: std::time::Duration = std::time::Duration::from_secs(5);
 /// PICTURE_TIME_LIMIT, or MATH_NOTEBOOK_PICTURE_LIMIT_MS when set (tests make it tiny to see a
 /// picture run out of time).

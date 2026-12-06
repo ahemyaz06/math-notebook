@@ -1,11 +1,11 @@
 //! A picture reading in the notebook's own graph format and its description in the notebook's
-//! words (graph_reader/describe.py): values rounded to a tenth of a grid step, no colour names
+//! words: values rounded to a tenth of a grid step, no colour names
 //! ("Curve 1", "The curve"), one sentence in front saying the numbers are estimates; a graph
 //! whose axes have no numbers is described by its shape, never by numbers.
 use serde_json::{Map, Value, json};
 
-/// The picture reader's version (picture.VERSION): pictures read by another version are read again.
-/// VERSION 7's models since 0.9.1; 8 reads the points with graph-scene's rules (first.rs).
+/// The picture reader's version: pictures read by another version are read again. Raise it
+/// whenever a change would read the same picture differently.
 pub const READER_VERSION: i64 = 8;
 const ESTIMATE: &str = "Read from the picture, so the numbers are estimates, close to a tenth of a grid step.";
 const LETTERS: &str = "Its axes have no numbers, so these places are only rough (the letters that mark the axes cannot be read yet).";
@@ -134,8 +134,8 @@ pub const CAUTION: &str = "The points on this graph lie close together; some may
 /// a reading would say (zeros, turning points, y-crossings, as the notebook rounds them), two of
 /// the same kind between a quarter and half an axis step apart mark a crowded picture, where the
 /// reader also goes wrong elsewhere more often. Such a reading says CAUTION first and keeps its
-/// numbers. Points closer than a quarter step are one point, the first kept, as the bench counts
-/// them. Both points of a pair are usually true, so the pair is not mended, and such readings are
+/// numbers. Points closer than a quarter step are one point, the first kept. Both points of a
+/// pair are usually true, so the pair is not mended, and such readings are
 /// not refused.
 pub fn close_pair(res: &Value) -> bool {
     if res.get("status").and_then(Value::as_str) != Some("estimated") {
@@ -291,7 +291,7 @@ fn main_curves(curves: &[Value]) -> Vec<Value> {
     joined.into_iter().filter(|c| size(c) >= 0.35 * longest).collect()
 }
 
-/// describe.py shape_graph: a graph without numbers as something to explore by ear or by keys:
+/// A graph without numbers as something to explore by ear or by keys:
 /// every curve as points, its turning points and where it meets the axes, and its dots. The units
 /// are STAND-INS (a tenth of the drawn frame; 0 where the axes cross): they tell where things are
 /// against each other and must never be said as coordinates. `units` says so to whoever draws it.

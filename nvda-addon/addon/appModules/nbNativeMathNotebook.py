@@ -10,10 +10,10 @@
 # - says the name of an empty line that has one ("Your answer to problem 1") instead of "blank".
 #
 # Where it acts: an app module is only ever loaded for the program it is registered for, here
-# MathNotebook.exe and nb-native.exe alone (globalPlugins/mathNotebookRegister.py). Inside that program it changes only
-# the elements of the notebook's document window (window class MathNotebookDocument); the menus,
-# the toolbar, dialogs and every other program are left to NVDA as they are. It has no keys of its
-# own and changes no NVDA setting.
+# MathNotebook.exe and nb-native.exe alone (globalPlugins/mathNotebookRegister.py). Inside that
+# program it changes only the elements of the notebook's document window (window class
+# MathNotebookDocument); the menus, the toolbar, dialogs and every other program are left to NVDA
+# as they are. It has no keys of its own and changes no NVDA setting.
 #
 # It uses only NVDA's documented ways for add-ons: an app module, overlay classes, and a custom
 # UI Automation property registered by its GUID. Without this add-on, NVDA still reads the

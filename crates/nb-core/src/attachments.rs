@@ -1,5 +1,5 @@
 //! The notebook carried inside its own PDF, as a standard PDF file attachment
-//! (attachments.py): an exported PDF holds `notebook.mathnb`, so importing it opens the exact
+//! an exported PDF holds `notebook.mathnb`, so importing it opens the exact
 //! document instead of reading the printed page.
 use crate::pdf::with_pdfium;
 

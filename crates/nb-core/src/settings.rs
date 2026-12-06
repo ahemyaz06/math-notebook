@@ -1,4 +1,5 @@
-//! Settings: the same names, defaults, checks and file as 0.8.2.2's settings.py.
+//! Settings: their names, defaults and checks (the same names as the older program used, so
+//! an old settings file still reads).
 //! Saved as settings.json in the data folder. Only the Settings dialog changes it.
 use serde_json::{Map, Value, json};
 use std::sync::Mutex;
@@ -94,19 +95,18 @@ fn spec() -> Vec<(&'static str, Value, Allowed)> {
             json!("rounded"),
             s(&["rounded", "exact"]),
         ),
-        // Rust only (not in 0.8.2.2): Version B's document as an accessible-doc document,
-        // where NVDA reads equations inside the text. On since 2026-11-29: the author ear-tested
-        // it, and with it off a new user heard equations only as typed characters.
+        // The document as an accessible-doc document, where NVDA reads equations inside the
+        // text. On by default: with it off, equations are heard only as typed characters.
         ("uia_document", json!(true), b()),
-        // Rust only: Version B's status line speaks its messages. On since 2026-11-29: with it
-        // off, the words for equations, headings, table cells and the sound lessons reached
-        // nobody on a fresh computer (the author's own copy had it on). Off: F6 or NVDA+End.
+        // The status line speaks its messages. On by default: with it off, the words for
+        // equations, headings, table cells and the sound lessons reach nobody unless they
+        // press F6 or NVDA+End.
         ("status_speaks", json!(true), b()),
-        // Rust only: each line checked as it is typed (F9's check), a soft ding and a tinted
-        // line when it does not follow from the line above. Off until the author has heard it.
+        // Each line checked as it is typed (F9's check), a soft ding and a tinted line when it
+        // does not follow from the line above. Off unless chosen.
         ("check_lines_as_typed", json!(false), b()),
-        // Rust only: a step made with a key sounds its height at once (no slide from the last
-        // height, a quick start); playing (Space) still slides. Off until the author has heard it.
+        // A step made with a key sounds its height at once (no slide from the last height, a
+        // quick start); playing (Space) still slides. Off unless chosen.
         ("instant_steps", json!(false), b()),
     ]
 }
@@ -130,7 +130,7 @@ fn kind(v: &Value) -> &'static str {
     }
 }
 
-/// Python's repr of a JSON value, for the same refusal messages as 0.8.2.2.
+/// Python's repr of a JSON value, for the refusal messages (they show a value as Python would).
 fn py_repr(v: &Value) -> String {
     match v {
         Value::Bool(true) => "True".into(),

@@ -1,5 +1,5 @@
 //! The Windows clipboard with HTML ("HTML Format", as Word, Edge and Chrome put it there), so
-//! equations, headings, lists and tables survive copy and paste, as they do in 0.8.2.2.
+//! equations, headings, lists and tables survive copy and paste between programs.
 
 /// The HTML fragment on the clipboard, if there is one.
 pub fn read_html() -> Option<String> {

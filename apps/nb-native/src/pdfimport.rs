@@ -1,5 +1,5 @@
-//! Import > PDF: each page nb-core read (its Markdown and LaTeX) as lines of the document, as
-//! 0.8.2.2 makes them (markdown.js parseBlocks, editor.js pageBlocks): "Page n" as a heading;
+//! Import > PDF: each page nb-core read (its Markdown and LaTeX) as lines of the document:
+//! "Page n" as a heading;
 //! problems and examples as headings with an answer line after them; display equations on lines
 //! of their own; tables; **bold** and $inline maths$; the reader's notes as review notes (F8).
 
@@ -29,7 +29,7 @@ fn indent(line: &str) -> usize {
     line.len() - line.trim_start().len()
 }
 
-/// The reader's Markdown as blocks (markdown.js parseBlocks).
+/// The reader's Markdown as blocks.
 pub fn parse_blocks(markdown: &str) -> Vec<PBlock> {
     let problem = crate::re(r"^(\d{1,3})\.\s+(.*)$");
     let example = crate::re(r"(?i)^\*{0,2}(Example\s+\d+[a-z]?)\s*[:.]?\*{0,2}\s*(.*)$");
@@ -213,7 +213,7 @@ fn table_html(rows: &[String]) -> String {
     out
 }
 
-/// A note the reviewer sees (F8): the warning attribute 0.8.2.2 writes.
+/// A review note (F8 goes to it): the `data-warning` attribute on the line.
 fn warning(notes: &[String]) -> String {
     format!(r#" data-warning="{}""#, escape_attr(&serde_json::to_string(notes).unwrap()))
 }
@@ -244,7 +244,7 @@ pub struct Sinks<'a> {
     pub picture: &'a mut dyn FnMut(&str) -> Option<String>,
 }
 
-/// A graph line, as editor.js graphLine makes one: short (its first sentence, F4 for the rest)
+/// A graph line: short (its first sentence, F4 for the rest)
 /// when asked, with the page's own picture under it when there is one.
 fn graph_line(graph: Value, prefix: &str, short: bool, figure: Option<&Value>, sinks: &mut Sinks) -> String {
     let words = graph["summary"].as_str().unwrap_or("no description.").to_string();
@@ -324,7 +324,7 @@ fn shape_graph_of(numbers: &Value, summary: &str) -> Option<Value> {
     Some(serde_json::json!({"summary": summary, "span": g["axis_span"], "units": "shape", "curves": curves, "points": g["points"]}))
 }
 
-/// A figure (editor.js figureBlocks): a table, a graph line (read exactly, or estimated from the
+/// A figure: a table, a graph line (read exactly, or estimated from the
 /// picture), a shape-only graph, or a picture line saying why it could not be read.
 fn figure_blocks(lines: &[String], figure: Option<&Value>, sinks: &mut Sinks) -> Vec<String> {
     let mut out = Vec::new();
@@ -377,7 +377,7 @@ pub fn page_html(record: &Value) -> String {
     page_html_with(record, &mut Sinks { doc_id: "", graph: &mut graph, picture: &mut picture })
 }
 
-/// One page record (nb-core's process_page) as the document's HTML (editor.js pageBlocks).
+/// One page record (nb-core's process_page) as the document's HTML.
 pub fn page_html_with(record: &Value, sinks: &mut Sinks) -> String {
     let page = record["page"].as_u64().unwrap_or(0);
     let mut out = Vec::new();
@@ -471,7 +471,7 @@ pub fn page_html_with(record: &Value, sinks: &mut Sinks) -> String {
 }
 
 /// A picture whose description arrived after its page was in the document: the lines that take
-/// the waiting line's place (editor.js fillWaitingFigures, figureBlocks with no lines of its own).
+/// the waiting line's place.
 pub fn figure_html(figure: &Value, sinks: &mut Sinks) -> String {
     figure_blocks(&[], Some(figure), sinks).concat()
 }
@@ -495,7 +495,7 @@ mod tests {
         assert_eq!(
             html,
             concat!(
-                // (the problem's number and its words are one line of the page: the note marks both, as in 0.8.2.2)
+                // (the problem's number and its words are one line of the page: the note marks both)
                 r#"<h2 data-page="2">Page 2</h2><h3>Limits</h3><h3 class="warned" data-warning="[&quot;unsure&quot;]">Problem 1</h3>"#,
                 r#"<p class="warned" data-warning="[&quot;unsure&quot;]">Find <span class="eq" contenteditable="false" data-latex="\lim_{x\to 2} x^2"></span>.</p>"#,
                 r#"<p data-question="">Use <b>this</b>:</p>"#,

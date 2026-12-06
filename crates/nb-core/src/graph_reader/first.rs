@@ -1,8 +1,8 @@
 //! The first reading's points from graph-scene's reader.
 //!
 //! rules.rs finds the axes, the scale, the curves (their colour, ends, dashes and samples) and the
-//! dots. graph-scene reads the same picture's points with the rules that have earned their place
-//! on the bench since then:
+//! dots. graph-scene reads the same picture's points with rules that proved better on a test set
+//! of real pictures:
 //!   - `Options::kept()`: a curve's end counts as a zero only when it is about to reach the axis
 //!     (an asymptote's tail is no zero), and a turn's height is taken from the unsmoothed points;
 //!   - marker plots: six or more evenly stepped solid dots along a curve are its sample markers;
@@ -15,7 +15,7 @@
 //!
 //! How fast: tracing and markers take a few milliseconds; fitting functions 20 to 40 ms a picture
 //! on one core (it tries a few hundred settings for each line). Off when MATH_NOTEBOOK_NEW_POINTS
-//! is 0 (the old points of rules.rs stay).
+//! is 0 (then rules.rs's own points are kept).
 
 use super::numbers::Label;
 use super::pixels::{Mark, Seg};

@@ -1,4 +1,4 @@
-//! A graph drawn by hand (0.8.2.2's draw.js): points put down with the keyboard, joined by
+//! A graph drawn by hand: points put down with the keyboard, joined by
 //! straight lines or smooth curves. Every height is calculated from the points, and a change
 //! that would stop the drawing being a function of x is refused with the reason.
 //!
@@ -508,7 +508,7 @@ pub struct Lim {
 }
 const NONE: Lim = Lim { defined: false, hole: false, y: f64::NAN };
 
-/// A point of interest of a drawn function (draw.js's landmark kinds).
+/// A point of interest of a drawn function.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Mark {
     /// "origin", "x-axis", "y-axis", "endpoint", "maximum", "minimum", "corner".
@@ -983,8 +983,7 @@ impl Shape {
     }
 }
 
-/// A drawing in words, for "describe" and for the graph's line in the document
-/// (graph-edit.js describeDrawn).
+/// A drawing in words, for "describe" and for the graph's line in the document.
 pub fn describe_drawn(f: &Shape) -> Vec<String> {
     let marks = f.landmarks();
     let dots = f.dots();

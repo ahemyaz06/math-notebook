@@ -1,6 +1,7 @@
 //! Asks a window's documents the UI Automation questions NVDA asks, and times each answer: who
 //! answers (the provider description: Chromium's own UIA, or the MSAA/IA2 bridge), the whole text,
-//! moving line by line, and the selection. Used to find why Version A (WebView2) froze NVDA.
+//! moving line by line, and the selection. Useful to find out why a browser-based window
+//! (WebView2) makes NVDA slow or stuck.
 //!   cargo run -p accessible-doc --example chromium_probe -- "<window title>"
 use std::time::Instant;
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx};

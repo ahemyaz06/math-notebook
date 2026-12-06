@@ -1,5 +1,5 @@
-//! Checking what the PDF reader read, by typesetting it again with Tectonic: a port of 0.8.2.2's
-//! reading_check.py. Each equation found on a page is typeset (as a display and in a sentence,
+//! Checking what the PDF reader read, by typesetting it again with Tectonic (a LaTeX engine in
+//! one program). Each equation found on a page is typeset (as a display and in a sentence,
 //! its brackets at the page's sizes) and compared with the page: the same characters, in the same
 //! order, raised or lowered by the same amount, every fraction bar and root over the same
 //! characters. One that differs is tried again as the readings near it (an exponent read as a
@@ -38,8 +38,8 @@ fn py_isspace(c: char) -> bool {
 
 // ---------- Tectonic ----------
 
-/// Tectonic: TECTONIC, else tools/tectonic/tectonic.exe beside the program (or its folder's
-/// parent, as 0.8.2.2 looks beside the notebook folder), else on the PATH. None: no check.
+/// Tectonic: TECTONIC, else tools/tectonic/tectonic.exe beside the program (or in its folder's
+/// parent), else on the PATH. None: no check.
 pub fn find_tectonic() -> Option<PathBuf> {
     let mut c: Vec<PathBuf> = vec![];
     if let Some(p) = std::env::var_os("TECTONIC") {
@@ -69,8 +69,8 @@ fn cache_dir() -> PathBuf {
     std::env::temp_dir().join("math-notebook-retypeset-untrusted")
 }
 
-/// typeset: the PDF of a whole .tex document (cached by its text, in the same cache as 0.8.2.2),
-/// or the error.
+/// typeset: the PDF of a whole .tex document (cached by its text, so the same text is never
+/// typeset twice), or the error.
 fn typeset(tex: &str, timeout: Duration) -> Result<PathBuf, String> {
     let key: String = hex::encode(Sha256::digest(tex.as_bytes()))[..20].to_string();
     let cache = cache_dir();

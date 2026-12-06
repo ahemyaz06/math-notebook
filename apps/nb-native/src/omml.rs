@@ -1,4 +1,4 @@
-//! MathML -> Word equations (OMML): a port of 0.8.2.2's mathml.js (nodeOmml and its helpers).
+//! MathML -> Word equations (OMML, Office Math Markup Language, Word's own XML for maths).
 //! Each piece of MathML maps to one piece of OMML, so Word, NVDA and MathCAT read it as maths.
 
 use crate::html::{self, Element, HNode};

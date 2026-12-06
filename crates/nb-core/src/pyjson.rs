@@ -1,5 +1,5 @@
 //! JSON written exactly as Python's json.dumps writes it, so files and answers from the Rust
-//! core can be compared byte for byte with 0.8.2.2's.
+//! core can be compared byte for byte with the Python original's (compare/).
 use serde_json::Value;
 use std::fmt::Write;
 

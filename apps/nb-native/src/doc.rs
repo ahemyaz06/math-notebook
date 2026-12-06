@@ -7,7 +7,7 @@
 //! - `atoms`: pieces that are edited as a whole: equations (shown as their typed form),
 //!   page breaks, graph descriptions, line breaks.
 //!
-//! It is read from, and written back to, the same HTML that 0.8.2.2 keeps in a .mathnb file.
+//! It is read from, and written back to, the HTML kept inside a .mathnb file.
 
 use crate::equation::latex_to_plain;
 use crate::html::{self, Element, HNode, escape_text, open_tag};
@@ -218,7 +218,7 @@ impl Reader {
                 self.push_atom(&equation_text(&latex), AtomKind::Equation { latex, display, attrs: e.attrs.clone() });
             }
             "math" => {
-                // MathML in the file (pasted into 0.8.2.2 from a web page): an equation, as there.
+                // MathML in the file (an equation pasted from a web page): an equation here too.
                 match crate::mathml::mathml_to_latex(&crate::mathml::outer_html(e)) {
                     Ok(latex) if !latex.is_empty() => {
                         let display = e.attr("display") == Some("block");
@@ -1282,8 +1282,8 @@ mod tests {
 
     #[test]
     fn the_real_notebook_round_trips() {
-        // The author's own notebook, read in place (never copied or changed). Skipped where absent.
-        // (skipped where it is not named in local-paths.json, or not there)
+        // A real notebook on this computer, read in place (never copied or changed). Skipped
+        // when it is not named in local-paths.json, or not there.
         let Some(path) = crate::local_test_file("notebook", "") else { return };
         let Ok(text) = std::fs::read_to_string(path) else { return };
         let v: serde_json::Value = serde_json::from_str(&text).unwrap();

@@ -1,7 +1,6 @@
 //! The picture reader: graphs that are pictures (not drawings) read by three small networks and
-//! rules. A port of 0.8.2.2's graph_reader/: checker ->
-//! pixel finder -> axis numbers -> rules -> the same description as an exact graph, with the
-//! numbers marked as estimates. Being ported in steps; see STATUS-web.md.
+//! rules: checker -> pixel finder -> axis numbers -> rules -> the same description as an exact
+//! graph, with the numbers marked as estimates.
 pub mod engine;
 
 use crate::pilresize::{Filter, Img, resize};

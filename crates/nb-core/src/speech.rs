@@ -1,10 +1,10 @@
-//! Equations said the way NVDA says them in browse mode (math_speech.py): with MathCAT 0.7.2,
+//! Equations said the way NVDA says them in browse mode: with MathCAT 0.7.2,
 //! the version NVDA carries, reading NVDA's own rules folder and the maths settings in the
 //! user's nvda.ini (language, speech style, verbosity). MathCAT is itself written in Rust, so it
 //! is built into the notebook; only its rules come from NVDA.
 //!
-//! Without NVDA's rules, `speak` gives None and the notebook says equations in their typed form,
-//! as 0.8.2.2 does. Tests get None too (MATH_NOTEBOOK_TEST=1) unless MATH_NOTEBOOK_TEST_MATHCAT=1.
+//! Without NVDA's rules, `speak` gives None and the notebook says equations in their typed form.
+//! Tests get None too (MATH_NOTEBOOK_TEST=1) unless MATH_NOTEBOOK_TEST_MATHCAT=1.
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::mpsc::{Sender, channel};
@@ -81,9 +81,9 @@ pub fn nvda_preferences() -> Vec<(String, String)> {
 
 /// The MathCAT add-on's own speech settings (its `%APPDATA%\MathCAT\prefs.yaml`, "Speech"), when
 /// that add-on is installed: it speaks with these and not with nvda.ini's [math] settings, so the
-/// app's words for an equation match what NVDA says in the document. (The author heard ClearSpeak
-/// from NVDA, "the fraction with numerator", while the app said SimpleSpeak's "fraction ... over",
-/// 2026-11-28.) Its ClearSpeak options come as MathCAT's "ClearSpeak_<name>" preferences.
+/// app's words for an equation match what NVDA says in the document (otherwise NVDA could say
+/// ClearSpeak's "the fraction with numerator" while the app says SimpleSpeak's "fraction ...
+/// over"). Its ClearSpeak options come as MathCAT's "ClearSpeak_<name>" preferences.
 pub fn mathcat_addon_preferences() -> Vec<(String, String)> {
     let Some(appdata) = std::env::var_os("APPDATA").map(PathBuf::from) else { return vec![] };
     if !appdata.join("nvda").join("addons").join("MathCAT").is_dir() {

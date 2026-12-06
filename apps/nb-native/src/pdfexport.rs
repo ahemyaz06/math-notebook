@@ -1,8 +1,8 @@
 //! Save as PDF (and Print): a tagged PDF made here, with krilla. Headings are real headings and
 //! the PDF's outline (bookmarks), paragraphs, lists and tables are tagged as such, and each
 //! equation is a Formula whose alternative text is its spoken words (MathCAT, or its typed form),
-//! so a screen reader reads it. The notebook itself goes inside as an attachment (nb-core), as
-//! 0.8.2.2 does, so opening the PDF in the notebook gives back the editable notebook.
+//! so a screen reader reads it. The notebook itself goes inside as an attachment (nb-core), so
+//! opening the PDF in the notebook gives back the editable notebook.
 
 use crate::doc::{AtomKind, Document};
 use crate::equation::latex_to_plain;

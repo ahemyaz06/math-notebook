@@ -86,7 +86,7 @@ pub fn second_reading(curves: &Curves, img: &Img, size: usize, base: Option<&(Sc
     let placed = Placed { size: size as f64, s, dx: dx as f64, dy: dy as f64 };
     let mut net = Network { curves, prepared: &prepared, asked: 0, end };
     let answers = seed::read_picture(&mut net, &px.seg, px.w, px.h, &placed, &SeedOptions::default())?;
-    // 3. its curves, read by the same rules as the bench's best: marker plots, function first
+    // 3. its curves, read by the same rules as the first reading: marker plots, function first
     scene.tracks = seed::to_tracks(&scene, &px.seg, px.w, px.h, &answers, &placed);
     markers::chains(&mut scene, &markers::MarkerOptions::default());
     funcread::shape_tracks(&mut scene, &funcread::FnOptions { merge_gap: 40.0, others: 2.0, ..Default::default() });

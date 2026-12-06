@@ -1,4 +1,4 @@
-//! Graph mode: explore a graph by sound (0.8.2.2's graph-mode.js, the main keys).
+//! Graph mode: explore a graph by sound. The main keys:
 //! J/K (and Right/Left with Shift) step along the selected function, arrows move a free point,
 //! Space plays, period and comma jump between points of interest, Tab changes function,
 //! V reads the point, I describes, S slope, L limits, B bend, D slope sound, N scale,
@@ -58,7 +58,7 @@ pub enum GKey {
     /// Ctrl+Enter or M: the menu of everything.
     Menu,
     RemoveLines,
-    // ---- 0.9.2: the menus' own commands (more.rs) ----
+    // ---- the graph menu's own commands (more.rs) ----
     /// A part of the graph menu: 1 points, 2 this function, 3 derivatives, 4 lines, 5 more.
     Sub(u8),
     /// Where the function is concave up and concave down, and its inflection points.
@@ -75,7 +75,7 @@ pub enum GKey {
     GoTo,
     /// Every point of interest of this function, said in one go.
     ListPoints,
-    // ---- drawing (Ctrl+D): graph-edit.js ----
+    // ---- drawing (Ctrl+D): graph_mode/edit.rs ----
     /// Ctrl+D: drawing on or off.
     Draw,
     Undo,
@@ -205,7 +205,7 @@ pub fn line_words(m: f64, c: f64) -> String {
     }
 }
 
-/// A slope in words, as 0.8.2.2 says it: "slope 2, rising", "flat, slope 0".
+/// A slope in words: "slope 2, rising", "flat, slope 0".
 pub fn slope_words(m: f64) -> String {
     if !m.is_finite() {
         return format!("vertical, going straight {}", if m > 0.0 { "up" } else { "down" });
@@ -744,7 +744,7 @@ impl GraphMode {
             v.push(("Back to the document (Escape)".into(), GKey::Escape));
             return v;
         }
-        // 0.9.2: a short menu, with a part of its own for points, this function, derivatives,
+        // A short menu, with a part of its own for points, this function, derivatives,
         // lines and the rest (more.rs); each part ends with the way back here.
         v.push(("Play the curve from here (Space)".into(), GKey::Space));
         v.push(("Read this point (V)".into(), GKey::V));
@@ -792,8 +792,8 @@ impl GraphMode {
 
     /// A height on the curve being traced. A curve known only by its points (measured from a
     /// page or a picture) is rounded to a half or a tenth; a formula, a drawing or a line is
-    /// said to two decimals, as 0.8.2.2 says it since 2026-11-16 (y = x^2 at 0.5 is "0.25", not
-    /// "0.3": a wrong number is a wrong homework answer).
+    /// said to two decimals (y = x^2 at 0.5 is "0.25", not "0.3": a wrong number is a wrong
+    /// homework answer).
     /// A student copy whose formula is hidden is known by its points too, but they come from the
     /// formula (its record lists what is "hidden"), so it is said as exactly as the teacher's.
     fn height(&self, y: f64) -> String {
@@ -823,9 +823,9 @@ impl GraphMode {
 
     /// What lies past an end of a curve measured from a picture, at x: an arrow drawn there (the
     /// curve continues past what is drawn), or the edge of the picture with no dot (the picture
-    /// stops there, not the curve). None for an end like any other, "The curve ends here". (The
-    /// author, 2026-11-30, at the Exam Three Review's graph: "the curve ends here" and "no more
-    /// points" are not helpful where an arrow says it goes on; say it continues.)
+    /// stops there, not the curve). None for an end like any other, "The curve ends here".
+    /// Where an arrow says the curve goes on, "the curve ends here" would be wrong, so it says
+    /// the curve continues.
     fn beyond_words(&self, x: f64) -> Option<String> {
         let s = self.f().sampled.as_ref()?;
         let near = |v: f64| (v - x).abs() <= self.edge_slack();
@@ -955,8 +955,8 @@ impl GraphMode {
     /// A step that would go off the end of the curve (y = sqrt(x) going left past 0) stops at its
     /// end point and says so, instead of stepping on through "no point" after "no point". A curve
     /// that runs off to infinity there (y = ln(x) near 0) is not an end: the step goes on as
-    /// before. Nor is a single missing point (a hole, or an asymptote on the grid). (The author's
-    /// rule, 2026-11-27: "if the graph has an ending point, stop there; if it stretches, okay.")
+    /// usual. Nor is a single missing point (a hole, or an asymptote on the grid). The rule: if
+    /// the graph has an end point, stop there; if it stretches on, keep going.
     fn curve_end(&mut self, to: f64, engine: &mut Engine) -> Option<String> {
         let (lo, hi) = (self.span.x[0], self.span.x[1]);
         let from = self.x;
@@ -1047,9 +1047,8 @@ impl GraphMode {
             return None;
         }
         let names: Vec<String> = landed.iter().map(|l| self.words_for(l)).collect();
-        // More than two near one step (y = sin(20x): six or more each step) were all read out
-        // (found before the author's test, 2026-11-28): a count instead, and period and comma go
-        // to each one.
+        // More than two near one step (y = sin(20x): six or more each step) would be a long list
+        // at every step: a count instead, and period and comma go to each one.
         let names = if names.len() > 2 { vec![format!("{} points of interest near here; period and comma go to each", names.len())] } else { names };
         Some(if names.is_empty() { self.where_words() } else { format!("{}. {}", self.where_words(), names.join("; ")) })
     }
@@ -1341,8 +1340,8 @@ impl GraphMode {
 
     /// Playing (Space): every step from here to the right edge goes to the sound engine now,
     /// each at its own time, one every play_ms (the bass line under each). The rhythm is the
-    /// sound engine's, sample by sample: it no longer waits for the window's next frame, which
-    /// made each step late by a varying amount, and more so on battery.
+    /// sound engine's, sample by sample. It does not wait for the window's next frame: frames come
+    /// at uneven times (more so on battery), which would make each step late by a varying amount.
     fn schedule_play(&mut self, engine: &mut Engine) {
         let (from, prev) = (self.x, self.prev_y);
         self.play_plan.clear();
@@ -1644,7 +1643,7 @@ mod tests {
         assert_eq!(said(g.key(GKey::K, &mut e)), "x 0.5, y minus 3.75");
         // period: the next point of interest to the right is the zero at 2
         assert_eq!(said(g.key(GKey::Period, &mut e)), "crosses the x-axis at x = 2");
-        assert_eq!(said(g.key(GKey::S, &mut e)), "At x = 2: slope 4, rising steeply."); // 2x at 2, as 0.8.2.2 says it
+        assert_eq!(said(g.key(GKey::S, &mut e)), "At x = 2: slope 4, rising steeply."); // 2x at 2
         assert!(said(g.key(GKey::L, &mut e)).ends_with("The limit is 0."));
         assert_eq!(said(g.key(GKey::Comma, &mut e)), "valley at 0, minus 4; crosses the y-axis at y = minus 4");
         assert!(said(g.key(GKey::B, &mut e)).starts_with("At x = 0 the curve bends upward (concave up): the second derivative is 2."));
@@ -1794,7 +1793,7 @@ mod tests {
         g.x = 0.5;
         assert_eq!(said(g.key(GKey::J, &mut e)), "x 0.3, y 0. The curve ends here.");
         assert_eq!(said(g.key(GKey::K, &mut e)), "x 0.5, y 0.45"); // sqrt(0.2) = 0.447, two decimals
-        // ln(x) runs down to minus infinity at 0: stepping goes on as before
+        // ln(x) runs down to minus infinity at 0: that is not an end, stepping goes on
         let rec = graph::make_graph(&["y = \\ln(x)".into()], 0).unwrap();
         let (mut g, _) = GraphMode::open("g", &rec, 0.5, &mut e).unwrap();
         g.x = 0.5;
@@ -1814,10 +1813,9 @@ mod tests {
         (0..=40).map(|i| i as f64 / 40.0).map(|t| [x0 + (x1 - x0) * t, y0 + (y1 - y0) * t]).collect()
     }
 
-    /// The Exam Three Review's graph (problem 3), read from the PDF's own drawing: f in three
-    /// blue pieces from x = -4.99 to 4.98, on a frame from -5 to 5, with an arrow at each outer
-    /// end (the left piece's start, the right piece's end). The author (2026-11-30): "the curve
-    /// ends here" and "no more points" are not helpful there; it should say the curve continues.
+    /// A graph read from a PDF's own drawing: f in three blue pieces from x = -4.99 to 4.98, on a
+    /// frame from -5 to 5, with an arrow at each outer end (the left piece's start, the right
+    /// piece's end). At those ends it must say the curve continues, not that it ends.
     #[test]
     fn a_curve_with_arrows_says_it_continues_beyond_the_edge() {
         unsafe { std::env::set_var("MATH_NOTEBOOK_TEST", "1") };
@@ -1855,7 +1853,7 @@ mod tests {
     }
 
     /// A curve from a picture that stops at the frame with no arrow is cut off by the picture,
-    /// not ended; one that stops inside the frame with no arrow ends there, as before.
+    /// not ended; one that stops inside the frame with no arrow ends there.
     #[test]
     fn a_curve_cut_off_by_the_frame_reaches_its_edge() {
         unsafe { std::env::set_var("MATH_NOTEBOOK_TEST", "1") };
@@ -1879,7 +1877,7 @@ mod tests {
 
     #[test]
     fn a_function_of_t_is_stepped_in_t() {
-        // Exam 2 Review, problem 3: h(t) = ln(t + t^3), defined for t > 0 only.
+        // h(t) = ln(t + t^3), defined for t > 0 only.
         unsafe { std::env::set_var("MATH_NOTEBOOK_TEST", "1") };
         let mut e = Engine::new();
         let rec = graph::make_graph(&[r"h(t) = \ln (t + t^{3})".into()], 0).unwrap();

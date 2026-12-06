@@ -1,4 +1,4 @@
-//! Unsaved work kept as drafts (desktop/recovery.cjs): one draft file per running copy of the
+//! Unsaved work kept as drafts: one draft file per running copy of the
 //! notebook, `<pid>-<uuid>.json` in the recovery folder. A draft whose program is still running
 //! is never offered to another copy. Files are written beside the target, flushed and then
 //! renamed over it, so a failed write leaves the old draft readable.

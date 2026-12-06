@@ -1,6 +1,6 @@
 //! The pixel finder: a class for every pixel (background, curve, dashed curve, axis, grid, text,
 //! shade, reference line, dot) and marks (dots, arrow tips, ends, ticks, the origin), in the
-//! picture's own pixels. (graph_reader/pixels.py, one network, no vote)
+//! picture's own pixels. One network, run once (no vote between several).
 use super::engine::Models;
 use super::{letterbox, to_input};
 use crate::pilresize::{Filter, Img, resize};
