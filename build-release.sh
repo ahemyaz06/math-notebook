@@ -10,7 +10,7 @@
 #
 # What it makes: dist/MathNotebook-<version>/ and dist/MathNotebook-<version>.zip, with
 # MathNotebook.exe, runtime/ (PDFium, ONNX Runtime, the picture models), "Read me first.txt",
-# the NVDA add-on, and licences/THIRD-PARTY.txt. It stops if the user name is still in the exe.
+# the NVDA add-on, and licences/ (the libraries and the full text of their licences). It stops if the user name is still in the exe.
 #
 # Time: the first run builds every library again, about 6 to 10 minutes with 2 jobs; later runs
 # take about a minute.
@@ -62,7 +62,7 @@ for f in pdfium.dll onnxruntime.dll graph_reader/meta.json graph_reader/pixels.o
 done
 cp "release/Read me first.txt" "$OUT/"
 cp nvda-addon/*.nvda-addon "$OUT/" 2>/dev/null || echo "No NVDA add-on file (python -I nvda-addon/build.py makes it)."
-python -I release/licences.py > "$OUT/licences/THIRD-PARTY.txt"
+python -I release/licences.py "$OUT/licences"
 python -I -c "import shutil,sys; shutil.make_archive(sys.argv[1], 'zip', 'dist', sys.argv[2])" "$OUT" "MathNotebook-$VERSION"
 (cd dist && sha256sum "MathNotebook-$VERSION.zip" > SHA256SUMS.txt)
 echo "Made $OUT.zip"

@@ -10,7 +10,7 @@ use serde_json::Value;
 #[derive(Clone, Debug)]
 pub struct Sampled {
     /// Unbroken runs of points, each in order of x.
-    pub(crate) runs: Vec<Vec<(f64, f64)>>,
+    pub runs: Vec<Vec<(f64, f64)>>,
     pub marks: Vec<Landmark>,
     /// Where (x) an end of its curves is drawn with an arrow: the curve continues past what is
     /// drawn (the record's "continues": "start", "end" or both).

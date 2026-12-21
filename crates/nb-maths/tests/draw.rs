@@ -2,7 +2,7 @@
 //! 0.8.2.2's own draw.js (and describeDrawn) with Node. Every refusal, point of interest, dot,
 //! formula, height and word must be the same.
 
-use nb_native::draw::*;
+use nb_maths::draw::*;
 use serde_json::Value;
 
 fn close(a: f64, b: &Value, what: &str) {

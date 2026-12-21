@@ -1,10 +1,11 @@
 # Scripts that made the expected answers
 
 Each `*_expected.json` in `tests/` was made by running 0.8.2.2's own JavaScript
-(`reference/notebook/web`) with Node on the same inputs, so the Rust port is compared with the
-old app itself. Run from any folder, for example:
+(`reference/notebook/web`, a copy of 0.8.2.2 that is not kept here any more) with Node on the same
+inputs, so the Rust port is compared with the old app itself. The answers for the maths (`draw`,
+`cases`, `linecheck`) are in `crates/nb-maths/tests`. For example:
 
-    node draw.mjs > ../draw_expected.json
+    node draw.mjs > ../../../../crates/nb-maths/tests/draw_expected.json
 
 - `draw.mjs`: drawing on graphs (draw.js), for `draw_expected.json`
 - `cases.mjs`: functions in pieces (graphs.js makeGraph), for `cases_expected.json`

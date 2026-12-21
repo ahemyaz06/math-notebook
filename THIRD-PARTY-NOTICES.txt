@@ -5,4 +5,5 @@ Included in this repository:
   See crates/nb-core/assets/TEMML-LICENSE.txt.
 
 Every library Math Notebook is built from, with its licence, is listed in
-licences/THIRD-PARTY.txt inside the release zip (made by release/licences.py).
+licences/THIRD-PARTY.txt inside the release zip, with the full licence texts beside it (made by
+release/licences.py).

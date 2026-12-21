@@ -106,6 +106,10 @@ fn teacher_locks_first_graph() -> (NotebookApp, egui::Context) {
     app.run(Cmd::TeacherMode, &ctx);
     let first = graph_lines(&app)[0];
     to_line(&mut app, &ctx, first);
+    // the line's own announcement comes after a short pause: heard before the box opens, as when a
+    // person does this, and not on top of what the box says
+    std::thread::sleep(std::time::Duration::from_millis(150));
+    frames(&mut app, &ctx, 1, vec![]);
     app.run(Cmd::StudentGraph, &ctx);
     frames(&mut app, &ctx, 3, vec![]);
     for l in [Lock::Tangent, Lock::Limits, Lock::Secant, Lock::Slope, Lock::Change] {

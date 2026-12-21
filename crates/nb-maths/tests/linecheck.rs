@@ -3,8 +3,8 @@
 //! these 30 pairs (expressions, = lines, equations, lists of answers, plus-or-minus, f'(x),
 //! inequalities, integrals, limits, d/dx, letters a and b, lines naming different functions).
 
-use nb_native::equation::plain_to_latex;
-use nb_native::linecheck::{Source, check_line};
+use nb_maths::equation::plain_to_latex;
+use nb_maths::linecheck::{Source, check_line};
 
 fn src(p: &str) -> Source {
     Source { plain: p.to_string(), latex: plain_to_latex(p).ok() }

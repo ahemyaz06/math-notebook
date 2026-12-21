@@ -1,0 +1,57 @@
+# Runs every test on GitHub's own Windows computer, at every push and for every pull request.
+# The result is the green tick or red cross beside the commit.
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch: # a "Run workflow" button on the Actions page
+
+permissions:
+  contents: read
+
+# a newer push stops the tests of the one before it
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_PROFILE_DEV_DEBUG: 0 # no debugging information: smaller files, quicker to link and to keep
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  tests:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Update Rust
+        shell: bash
+        run: rustup update stable --no-self-update && rustup default stable && rustc --version
+
+      # The libraries are compiled once and kept until Cargo.lock names other versions.
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: tests-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: tests-${{ runner.os }}-
+
+      # PDFium, ONNX Runtime and the picture models are not in the repository: they come from the
+      # newest release's zip.
+      - name: Get the runtime files
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --repo "$GITHUB_REPOSITORY" --pattern 'MathNotebook-*.zip' --pattern SHA256SUMS.txt --dir download
+          (cd download && sha256sum -c SHA256SUMS.txt && unzip -q MathNotebook-*.zip)
+          mv download/MathNotebook-*/runtime runtime
+
+      - name: Test
+        shell: bash
+        run: python -I run_tests.py

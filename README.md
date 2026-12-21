@@ -103,6 +103,8 @@ More in the guide, under
 ## What is in this repository
 
 - [`apps/nb-native/`](apps/nb-native): **Math Notebook 0.9**, the program.
+- [`crates/nb-maths/`](crates/nb-maths): its maths: equations, functions and their graphs, checking a line
+  of working.
 - [`crates/nb-core/`](crates/nb-core): its core: PDF reading, the picture reader, MathCAT speech,
   LaTeX to MathML.
 - [`crates/accessible-doc/`](crates/accessible-doc/README.md): the document NVDA reads like Word,
@@ -121,8 +123,8 @@ cargo build --release -p nb-native
 
 The program is `target\release\MathNotebook.exe`; it needs PDFium, ONNX Runtime and the picture
 models beside it in a `runtime` folder (they are in the release zip). `bash build-release.sh` (in
-Git Bash) makes the release zip. `cargo test -p nb-native -- --test-threads 1`, with
-`MATH_NOTEBOOK_TEST=1` set, runs the tests silently.
+Git Bash) makes the release zip. `python run_tests.py` runs all the tests, silently; those that read
+PDFs and pictures need the same `runtime` folder in this folder. GitHub runs them at every push.
 
 ## The older version, 0.8.2.2
 
@@ -134,5 +136,5 @@ It gets no new features.
 ## Licence
 
 MIT, see [LICENSE](LICENSE). The libraries 0.9 is built from are listed in
-`licences/THIRD-PARTY.txt` inside the release zip; the third-party parts kept in this repository
-are in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
+`licences/THIRD-PARTY.txt` inside the release zip, with the full licence texts beside it; the
+third-party parts kept in this repository are in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).

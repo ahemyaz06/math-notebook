@@ -1,0 +1,11 @@
+[package]
+name = "nb-maths"
+version.workspace = true
+edition.workspace = true
+description = "Math Notebook's maths: equations read and written, functions and their graphs, lines of working checked."
+
+# Kept small on purpose: no window, no sound, no PDF reader. It compiles and is tested in seconds.
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+regex = "1"

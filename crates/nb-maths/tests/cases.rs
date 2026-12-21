@@ -3,7 +3,7 @@
 //! makeGraph with Node.
 //! (The descriptions are our own since they are told from left to right, walk.rs: each checked by hand.)
 
-use nb_native::graph::make_graph_in;
+use nb_maths::graph::make_graph_in;
 use serde_json::Value;
 
 #[test]

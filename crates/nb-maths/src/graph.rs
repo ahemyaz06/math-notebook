@@ -1954,8 +1954,9 @@ pub fn make_graph_in(latex: &[String], derivatives: u8, x: Option<[f64; 2]>, y: 
 /// kind (all crossings, then all peaks) became ones told from left to right. None when there is
 /// nothing to change, or when the words are not only the program's own description: a student copy
 /// that keeps something back, a graph shown as its equation, one with notes from a .tex file, or one
-/// read from a picture.
-pub fn retold(g: &serde_json::Value) -> Option<String> {
+/// read from a picture. `curves_in_words` describes a graph read from a PDF (nb-core's PDF reader does,
+/// so that both use the same words).
+pub fn retold(g: &serde_json::Value, curves_in_words: impl Fn(&serde_json::Value) -> String) -> Option<String> {
     let has = |k: &str| g.get(k).is_some_and(|v| !v.is_null() && *v != serde_json::json!(false) && *v != serde_json::json!([]));
     if ["hidden", "asEquation", "read", "units"].iter().any(|k| has(k)) {
         return None;
@@ -1973,7 +1974,7 @@ pub fn retold(g: &serde_json::Value) -> Option<String> {
             return None;
         }
         curves.as_array_mut()?.sort_by(|a, b| left(a).total_cmp(&left(b)));
-        nb_core::vector_graph::describe(&serde_json::json!({"axis_span": g["span"], "curves": curves, "points": list("points"), "marks": list("marks"), "blank_grid": false}))
+        curves_in_words(&serde_json::json!({"axis_span": g["span"], "curves": curves, "points": list("points"), "marks": list("marks"), "blank_grid": false}))
     } else {
         let rec: GraphRecord = serde_json::from_value(g.clone()).ok()?;
         let (fs, _) = base_of(&rec);

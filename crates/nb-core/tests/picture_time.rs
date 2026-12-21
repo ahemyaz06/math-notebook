@@ -1,7 +1,7 @@
 //! The picture time limit (the author's rule, 2026-11-27): once a PDF's pages are all read, a
 //! picture still waiting for the picture reader has a few seconds; if they run out, the app is
 //! told which page and which picture, and "Try again" reads it with a longer limit.
-//! Uses the course PDFs named in reference/local-paths.json (skipped when that is missing),
+//! Uses the course PDFs named in local-paths.json (skipped when that is missing),
 //! with the limit made 1 ms so the pictures run out of time.
 use nb_core::{pipeline, reader::Reader, store};
 use serde_json::Value;
@@ -19,8 +19,8 @@ fn wait_until(what: &str, limit: Duration, mut done: impl FnMut() -> bool) {
 #[test]
 fn pictures_run_out_of_time_and_can_be_tried_again() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let Ok(paths) = std::fs::read_to_string(root.join("reference/local-paths.json")) else {
-        eprintln!("skipped: no reference/local-paths.json");
+    let Ok(paths) = std::fs::read_to_string(root.join("local-paths.json")) else {
+        eprintln!("skipped: no local-paths.json");
         return;
     };
     let folder = PathBuf::from(serde_json::from_str::<Value>(&paths).unwrap()["pdf_folder"].as_str().unwrap());

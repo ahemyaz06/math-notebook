@@ -53,4 +53,5 @@ https://github.com/ahemyaz06/math-notebook/releases
 
 Licences
 --------
-Math Notebook is MIT licensed. The libraries it is built from are listed in licences\THIRD-PARTY.txt.
+Math Notebook is MIT licensed. The libraries it is built from are listed in licences\THIRD-PARTY.txt,
+and the full text of every licence is in the same folder.

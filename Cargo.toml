@@ -1,7 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/nb-core", "crates/accessible-doc", "apps/nb-native"]
-exclude = ["crates/graph-scene"]
+members = ["crates/nb-maths", "crates/nb-core", "crates/graph-scene", "crates/accessible-doc", "apps/nb-native"]
 
 [workspace.package]
 version = "0.9.3"
@@ -14,6 +13,7 @@ sha2 = "0.10"
 hex = "0.4"
 pdfium-render = { version = "0.8", default-features = false, features = ["pdfium_latest", "thread_safe", "image"] }
 nb-core = { path = "crates/nb-core" }
+nb-maths = { path = "crates/nb-maths" }
 
 [profile.release]
 opt-level = 3

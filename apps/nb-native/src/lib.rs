@@ -1,18 +1,17 @@
 //! Math Notebook: a native Rust window (egui for drawing, AccessKit to tell NVDA what is on it).
+// The maths is a library of its own (crates/nb-maths), under the names it always had here.
+pub use nb_maths::{draw, equation, graph, linecheck, re, sampled, walk};
+
 pub mod app;
 pub mod doc;
 pub mod docx;
-pub mod draw;
 pub mod drafts;
-pub mod equation;
 pub mod export;
 pub mod glyphs;
-pub mod graph;
 pub mod graph_mode;
 pub mod graphpic;
 pub mod guide;
 pub mod html;
-pub mod linecheck;
 pub mod locks;
 pub mod mathml;
 pub mod clipboard;
@@ -23,7 +22,6 @@ pub mod omml;
 pub mod outside;
 pub mod pdfexport;
 pub mod pdfimport;
-pub mod sampled;
 pub mod soundguide;
 pub mod sound;
 pub mod speech;
@@ -31,26 +29,7 @@ pub mod teacher;
 pub mod teximport;
 pub mod textikz;
 pub mod uiadoc;
-pub mod walk;
 pub mod update;
-
-/// A pattern, compiled the first time it is asked for and kept for the rest of the run. Building
-/// a pattern takes far longer than using it, and many are used for every equation on every frame
-/// (that made each key press take 230 to 400 ms in a PDF with many equations). Patterns made from
-/// names (a document's macros) are kept too; there are only ever a few of them.
-pub fn re(pattern: &str) -> &'static regex::Regex {
-    use std::collections::HashMap;
-    use std::sync::Mutex;
-    static MADE: Mutex<Option<HashMap<String, &'static regex::Regex>>> = Mutex::new(None);
-    let mut made = MADE.lock().unwrap_or_else(|e| e.into_inner());
-    let made = made.get_or_insert_with(HashMap::new);
-    if let Some(r) = made.get(pattern) {
-        return r;
-    }
-    let r: &'static regex::Regex = Box::leak(Box::new(regex::Regex::new(pattern).unwrap_or_else(|e| panic!("pattern {pattern:?}: {e}"))));
-    made.insert(pattern.to_string(), r);
-    r
-}
 
 /// Portable mode: the folder named "data" beside the program, when there is one (so the program
 /// runs from a USB stick and leaves nothing behind). None: nb-core's usual place is used.
