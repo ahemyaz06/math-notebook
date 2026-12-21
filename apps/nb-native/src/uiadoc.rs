@@ -32,6 +32,8 @@ mod imp {
         area: egui::Rect,
         ppp: f32,
         parent: isize,
+        /// Lines that are one line for screen readers, however they wrap on the screen.
+        whole: Vec<Range<usize>>,
     }
 
     /// The document asked for (the caret placed, the focus) by a screen reader.
@@ -98,13 +100,7 @@ mod imp {
         fn line_starts(&self) -> Option<Vec<usize>> {
             let g = self.0.lock().unwrap_or_else(|e| e.into_inner());
             let gal = g.galley.as_ref()?;
-            let mut out = Vec::with_capacity(gal.rows.len());
-            let mut at = 0usize;
-            for row in &gal.rows {
-                out.push(at);
-                at += row.char_count_including_newline().0;
-            }
-            Some(out)
+            Some(super::line_starts_of(gal.rows.iter().map(|r| r.char_count_including_newline().0), &g.whole))
         }
     }
 
@@ -198,7 +194,7 @@ mod imp {
                     return None;
                 }
                 *PARENT.lock().unwrap_or_else(|e| e.into_inner()) = parent;
-                let geo = Arc::new(Mutex::new(Geo { galley: None, pos: egui::Pos2::ZERO, area: egui::Rect::NOTHING, parent, ppp: 1.0 }));
+                let geo = Arc::new(Mutex::new(Geo { galley: None, pos: egui::Pos2::ZERO, area: egui::Rect::NOTHING, parent, ppp: 1.0, whole: vec![] }));
                 let pending = Arc::new(Mutex::new(Pending::default()));
                 // Word-compatible (NVDA without the add-on) and the library's own MathNotebook.MathML (the add-on)
                 // (moving by character onto an equation's first character says just that character,
@@ -234,7 +230,8 @@ mod imp {
         }
 
         /// Where the text is now (after each frame's layout).
-        pub fn set_geometry(&mut self, galley: Arc<egui::Galley>, pos: egui::Pos2, area: egui::Rect, ppp: f32) {
+        pub fn set_geometry(&mut self, galley: Arc<egui::Galley>, pos: egui::Pos2, area: egui::Rect, ppp: f32, whole: Vec<Range<usize>>) {
+            let mut changed = false;
             let rows = (galley.rows.len(), (galley.rect.width() * 10.0) as i32);
             {
                 let mut g = self.geo.lock().unwrap_or_else(|e| e.into_inner());
@@ -242,8 +239,12 @@ mod imp {
                 g.pos = pos;
                 g.area = area;
                 g.ppp = ppp;
+                if g.whole != whole {
+                    g.whole = whole;
+                    changed = true;
+                }
             }
-            if rows != self.rows {
+            if rows != self.rows || changed {
                 self.rows = rows;
                 self.doc.layout_changed(); // the lines wrap differently now
             }
@@ -366,3 +367,24 @@ mod imp {
 
 #[cfg(windows)]
 pub use imp::*;
+
+/// Where each line starts for a screen reader: each row on the screen is a line (`rows`: their
+/// lengths), but a stretch in `whole` (a graph's description) is one line however many rows it takes.
+pub fn line_starts_of(rows: impl Iterator<Item = usize>, whole: &[std::ops::Range<usize>]) -> Vec<usize> {
+    let mut out = vec![];
+    let mut at = 0;
+    for n in rows {
+        if !whole.iter().any(|w| w.start < at && at <= w.end) {
+            out.push(at);
+        }
+        at += n;
+    }
+    out
+}
+
+#[test]
+fn a_graph_line_is_one_line() {
+    // "Before" | a graph of 30 characters on three rows | "After" on two rows
+    assert_eq!(line_starts_of([7, 12, 10, 9, 4, 2].into_iter(), &[7..37]), [0, 7, 38, 42]);
+    assert_eq!(line_starts_of([7, 12].into_iter(), &[]), [0, 7]);
+}

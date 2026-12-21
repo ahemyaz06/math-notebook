@@ -146,6 +146,16 @@ pub struct Document {
     pub read_only: bool,
 }
 
+/// A graph's line: "Graph: Description: ...". `prefix` is "Graph", or "Graph, shape only" and such.
+pub fn graph_line_text(prefix: &str, words: &str) -> String {
+    format!("{prefix}: {DESCRIBED}{words} {OPEN_GRAPH}")
+}
+pub const DESCRIBED: &str = "Description: ";
+/// The end of a graph's line in the document.
+pub const OPEN_GRAPH: &str = "Press Enter to explore it by sound.";
+
+/// Said when typing or deleting inside a graph's description.
+pub const DESCRIPTION: &str = "This is the graph's description. Press Enter to change the graph. To remove it, select the whole description and press Delete.";
 pub const READ_ONLY: &str = "Student preview: it cannot be edited. Tools, Teacher, Preview student copy returns to your document.";
 
 pub fn equation_text(latex: &str) -> String {
@@ -506,7 +516,68 @@ impl Document {
     // ---------- editing ----------
 
     /// Insert text at a char position. Returns how many chars went in (0 when refused).
+    /// Is this line a graph's description and nothing else?
+    fn graph_fills_line(&self, line: usize) -> bool {
+        let (s, e) = self.line_range(line);
+        s < e && self.atoms.iter().any(|a| a.kind == AtomKind::Locked && a.start == s && a.end() == e)
+    }
+
+    /// Bold and the like stop at a graph's line: the program writes its words, and a saved file does
+    /// not keep formatting there.
+    pub fn unmark_graphs(&mut self) {
+        let graphs: Vec<(usize, usize)> = self.atoms.iter().filter(|a| a.kind == AtomKind::Locked).map(|a| (a.start, a.end())).collect();
+        for (s, e) in graphs {
+            // (bold turned on with nothing typed yet is an empty mark)
+            let empty = |m: &Mark| m.start == m.end && s <= m.start && m.start <= e;
+            if !self.marks.iter().any(|m| m.start < e && s < m.end || empty(m)) {
+                continue;
+            }
+            self.marks.retain(|m| !empty(m));
+            let mut keep = Vec::new();
+            for m in self.marks.drain(..) {
+                if m.start >= e || m.end <= s {
+                    keep.push(m);
+                    continue;
+                }
+                if m.start < s {
+                    keep.push(Mark { end: s, ..m.clone() });
+                }
+                if e < m.end {
+                    keep.push(Mark { start: e, ..m });
+                }
+            }
+            self.marks = keep;
+        }
+    }
+
+    /// Where something put at `at` goes: beside a graph's description, on a new line of its own.
+    fn beside_graph(&mut self, at: usize) -> usize {
+        let line = self.line_of(at);
+        let (s, e) = self.line_range(line);
+        if !self.graph_fills_line(line) {
+            return at;
+        }
+        let at = if at == s { s } else { e }; // (never inside the description)
+        self.put(at, "\n");
+        if at == s { s } else { e + 1 }
+    }
+
+    /// Text at `at`. Returns how far the caret moves. A graph has its line to itself: text typed at
+    /// its start goes on a new line above it, at its end on a new line below.
     pub fn insert(&mut self, at: usize, s: &str) -> usize {
+        let line = self.line_of(at);
+        if !s.is_empty() && !self.read_only && self.graph_fills_line(line) {
+            let (gs, ge) = self.line_range(line);
+            if at == gs && !s.ends_with('\n') {
+                return self.put(at, &format!("{s}\n")) - 1;
+            } else if at == ge && !s.starts_with('\n') {
+                return self.put(at, &format!("\n{s}"));
+            }
+        }
+        self.put(at, s)
+    }
+
+    fn put(&mut self, at: usize, s: &str) -> usize {
         if s.is_empty() {
             return 0;
         }
@@ -515,7 +586,8 @@ impl Document {
             return 0;
         }
         if self.atoms.iter().any(|a| a.start < at && at < a.end()) {
-            self.refused = Some("Inside an equation. Press Control+E to edit it.".into());
+            let locked = self.atoms.iter().any(|a| a.start < at && at < a.end() && a.kind == AtomKind::Locked);
+            self.refused = Some(if locked { DESCRIPTION } else { "Inside an equation. Press Control+E to edit it." }.into());
             return 0;
         }
         let in_row = self.blocks[self.line_of(at)].row.is_some();
@@ -571,6 +643,7 @@ impl Document {
                 }
             }
         }
+        self.unmark_graphs();
         self.revision += 1;
         n
     }
@@ -584,7 +657,32 @@ impl Document {
             self.refused = Some(READ_ONLY.into());
             return;
         }
-        let (mut a2, mut b2) = (a, b.min(self.char_count()));
+        // Part of a graph's description: not taken out (the program writes it, and the whole
+        // would go with it). The whole of it may go.
+        let whole = b.min(self.char_count());
+        if self.atoms.iter().any(|x| x.kind == AtomKind::Locked && x.start < whole && a < x.end() && (x.start < a || whole < x.end())) {
+            self.refused = Some(DESCRIPTION.into());
+            return;
+        }
+        // Text is not joined to a graph's line: the line break between them stays.
+        let (mut a, mut whole) = (a, whole);
+        let (la, lb) = (self.line_of(a), self.line_of(whole));
+        if la != lb {
+            let ((sa, ea), (sb, eb)) = (self.line_range(la), self.line_range(lb));
+            if self.graph_fills_line(lb) && whole == sb && sa < a {
+                whole -= 1;
+            } else if self.graph_fills_line(la) && a == ea && whole < eb {
+                a += 1;
+                self.cursor_fix = Some(a);
+            }
+            if a >= whole {
+                self.cursor_fix = None;
+                self.refused = Some("A graph has a line to itself.".into());
+                return;
+            }
+        }
+        let graph_goes = self.atoms.iter().any(|x| x.kind == AtomKind::Locked && a <= x.start && x.end() <= whole);
+        let (mut a2, mut b2) = (a, whole);
         for at in &self.atoms {
             if at.start < a2 && a2 < at.end() {
                 a2 = at.start;
@@ -628,6 +726,13 @@ impl Document {
         if self.blocks.is_empty() {
             self.blocks.push(Block::paragraph());
         }
+        // a graph line whose description is gone is an ordinary empty line
+        if graph_goes && self.blocks[line_a].attr("data-graph-id").is_some() {
+            let (s, e) = self.line_range(line_a);
+            if s == e {
+                self.blocks[line_a] = Block::paragraph();
+            }
+        }
         self.revision += 1;
     }
 
@@ -639,6 +744,7 @@ impl Document {
         }
         self.delete(a, b);
         let at = self.cursor_fix.take().unwrap_or(a);
+        let at = self.beside_graph(at);
         let text = equation_text(latex);
         let n = char_len(&text);
         let bi = self.byte(at);
@@ -759,6 +865,7 @@ impl Document {
             }
         } else {
             self.marks.push(Mark { start: a, end: b, tag: tag.into(), attrs: vec![] });
+            self.unmark_graphs();
         }
         self.revision += 1;
     }
@@ -829,6 +936,7 @@ impl Document {
         }
         self.atoms.push(Atom { start: s, len: n, kind: AtomKind::Locked });
         self.atoms.sort_by_key(|x| x.start);
+        self.unmark_graphs();
         self.read_only = was_read_only;
         self.revision += 1;
     }
@@ -849,6 +957,15 @@ impl Document {
         let n = other.char_count();
         if n == 0 {
             return at;
+        }
+        at = self.beside_graph(at);
+        // a pasted graph has its line to itself as well
+        let (s, e) = self.line_range(self.line_of(at));
+        if at < e && other.graph_fills_line(other.blocks.len() - 1) {
+            self.put(at, "\n");
+        }
+        if at > s && other.graph_fills_line(0) {
+            at += self.put(at, "\n");
         }
         let line = self.line_of(at);
         let (ls, _) = self.line_range(line);
@@ -906,6 +1023,22 @@ impl Document {
         let mut d = self.clone();
         d.read_only = false;
         let n = d.char_count();
+        // Part of an equation or of a graph's description is copied as the characters selected:
+        // it stops being an equation (or a description) here. Kept as one, `delete` would take
+        // all of it, and the copy would be empty where the text was.
+        let parts: Vec<(usize, bool)> = d
+            .atoms
+            .iter()
+            .filter(|x| x.start < b && a < x.end() && (x.start < a || b < x.end()))
+            .map(|x| (x.start, matches!(x.kind, AtomKind::Locked)))
+            .collect();
+        for &(start, locked) in &parts {
+            d.atoms.retain(|x| x.start != start);
+            if locked {
+                let line = d.line_of(start);
+                d.blocks[line] = Block::paragraph();
+            }
+        }
         if b < n {
             d.delete(b, n);
         }

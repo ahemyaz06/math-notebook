@@ -243,9 +243,21 @@ the curve. A function with an interval is drawn only there, with a solid dot at 
 and an open dot at an end it leaves out, and the window fits the interval. In graph mode, W makes
 the graph wider (see "The size of the graph" below).
 
-The graph line in the document describes the graph in the course's words: where it crosses the
-axes, its peaks and valleys, holes, vertical asymptotes, and for piecewise functions each piece
-and what happens where they meet (a jump, or a hole with the point somewhere else).
+The graph line in the document tells the graph from left to right, the way the eye follows it: where
+it starts, which way it goes, what it crosses on the way, and where it turns, jumps or ends. For
+y = x^2 - 4: "starts at the left edge, goes down across the x-axis at x = minus 2 to a valley at 0,
+minus 4, on the y-axis; goes up across the x-axis at x = 2 to the right edge". A graph with many
+waves is told for its first part, then how many peaks and valleys it has in all. A graph keeps its
+line to itself: what you type at the start of the line goes on a new line above it, and what you type
+at the end goes on a new line below. When a teacher
+hides the peaks and valleys, which way the graph goes is not told either.
+
+The graph itself is drawn on the same line, above the words, and drawn again when you change it. When
+you come to the line you hear all of it: "Graph: Description: ...". Anywhere on it, Enter opens the
+graph and F4 shortens the description or shows it again. It is one line of ordinary text: Left and
+Right read it by character, Shift with the arrow keys selects part of it or (Shift+Down) all of it,
+and Ctrl+C copies. You cannot type in it, because the program writes it from the graph. Select all of
+it and press Delete to remove the graph.
 
 A graph read from a PDF has a long description (where the curve starts, turns and crosses), so
 its line starts with the first sentence only:
@@ -263,13 +275,14 @@ document. Most of these keys are also in Math > Graph.
 
 You do not have to remember them: Ctrl+Enter (or M) opens a menu of
 everything you can do where you are. Each item says its own key, so you learn the keys as you go.
-Arrow keys move in the menu, Enter chooses, Escape closes it, and a letter shown in brackets also
-works inside the menu. While drawing is on, M is the drawing menu and Ctrl+Enter is still this one.
+Up and Down move in the menu, and Enter or Space does the command. An item that says "submenu" opens
+another menu: Right arrow, Enter or Space opens it, and Left arrow or Escape goes back to the menu
+before. Escape in the first menu closes it. A letter goes to the next item that starts with it.
+While drawing is on, M is the drawing menu and Ctrl+Enter is still this one.
 
-The menu is short, and most commands are in its five parts. Each part ends with "Back to the main
-menu":
+The menu is short, and most commands are in its five submenus:
 
-- Points: next and previous point of interest, every point of interest said in one go, go to an x
+- Points of interest: next and previous point of interest, every point of interest said in one go, go to an x
   you type, the start and the end of the curve.
 - This function: slope, limits, bend, its asymptotes, describe.
 - Derivatives: add the derivative or the second derivative as a curve of its own (or take them
@@ -312,7 +325,7 @@ Asking questions:
 - N: play the lowest note, zero and the highest note of this graph, with the numbers they stand
   for. (While drawing is on, N starts a new piece instead.)
 
-In the menu's parts (no keys of their own):
+In the submenus (no keys of their own):
 
 - Where it is concave up and concave down: every stretch of the graph, from the second derivative,
   then the inflection points. On y = x^3 - 3x shown from minus 5 to 5: "concave down from x = minus 5
@@ -576,6 +589,9 @@ Everything is saved from one place, File > Save as, as in Word: Notebook, Word d
 page. Each opens the same save box, and its Save as type list can switch to any other.
 A PDF or Word copy is a copy: the notebook file itself is saved with Ctrl+S.
 
+- Graphs are drawn in Word and PDF files, above their descriptions. The description is whole there,
+  also when F4 shortened it in the notebook. The picture is marked as decoration, so a screen reader
+  reads "Graph: Description: ..." once.
 - Word: File > Save as > Word document (Ctrl+Shift+W). Every equation is a real Word equation, so
   Word, NVDA and MathCAT read it as maths. You do not need Word installed to make the file. This is
   the best format to share with other screen reader users.
@@ -602,7 +618,8 @@ sheets: Tools > Teacher > Teacher mode. Then, from the same menu:
   this notebook" gives them to all graphs at once. In the student copy a locked tool is refused from
   its key, the menus and Ctrl+Enter, and the student hears, for example, "Your teacher locked
   tangent lines on this graph." A graph the student makes in the copy gets the same locks, except
-  drawing. Teacher mode cannot be turned on in a locked copy.
+  drawing. Teacher mode cannot be turned on in a locked copy. Locks are for practice and homework,
+  not for exams: a student who can see the formula can graph it in a new notebook.
 - Preview student copy: shows exactly what students get, read only, with graphs that sound as theirs
   will.
 - Save student copy, or save it as Word or PDF. Hidden parts are removed from these files, not just

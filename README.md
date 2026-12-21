@@ -6,9 +6,11 @@ NVDA and MathCAT. You can:
 - write notes and homework, typing equations as plain text, such as `(x^2 - 4)/(x - 2)`;
 - check each step of your work against the line above (it never gives the answer);
 - explore graphs by sound, ask where a graph rises, falls or is concave up, find its asymptotes,
-  and draw your own graphs with the keyboard;
+  and draw your own graphs with the keyboard; each graph is drawn in the document and described
+  from left to right;
 - open course PDFs and LaTeX files as real, readable maths, and explore the graphs in them;
-- hand in your work as Word or PDF.
+- hand in your work as Word or PDF;
+- make worksheets with a student copy, where hidden answers are taken out and tools can be locked.
 
 Version 0.9 is a rewrite: Math Notebook moved from Python and Electron to Rust, and is now one
 Windows program. It starts in about half a second and reads PDFs about ten times faster, with the
@@ -18,7 +20,7 @@ course, so read [Good to know](#good-to-know) before relying on it. The [changel
 
 ## Download
 
-Get **MathNotebook-0.9.2.zip** from the [Releases page](https://github.com/ahemyaz06/math-notebook/releases),
+Get **MathNotebook-0.9.3.zip** from the [Releases page](https://github.com/ahemyaz06/math-notebook/releases),
 for 64-bit Windows 10 or 11.
 
 1. Extract all of the zip into a folder you can write to (the Desktop, a USB stick).

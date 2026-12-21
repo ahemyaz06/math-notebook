@@ -10,7 +10,7 @@ use serde_json::Value;
 #[derive(Clone, Debug)]
 pub struct Sampled {
     /// Unbroken runs of points, each in order of x.
-    runs: Vec<Vec<(f64, f64)>>,
+    pub(crate) runs: Vec<Vec<(f64, f64)>>,
     pub marks: Vec<Landmark>,
     /// Where (x) an end of its curves is drawn with an arrow: the curve continues past what is
     /// drawn (the record's "continues": "start", "end" or both).
@@ -149,6 +149,34 @@ impl Sampled {
         self.runs.iter().flat_map(|r| [r[0].0, r[r.len() - 1].0]).collect()
     }
 
+    /// The second derivative at x, from the points: how far the middle of three heights is from
+    /// the line through the other two. The three are a little apart (so the rounding of the
+    /// points does not count as a bend), and moved to one side where the curve ends or has a
+    /// sharp corner between them. 0 where the bend is too small to tell from that rounding.
+    pub fn second(&self, x: f64) -> f64 {
+        if !self.y(x).is_finite() {
+            return f64::NAN;
+        }
+        let all = || self.runs.iter().flatten();
+        let (lo, hi) = all().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), p| (a.min(p.0), b.max(p.0)));
+        let (low, high) = all().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), p| (a.min(p.1), b.max(p.1)));
+        // a formula's curve has 600 points, worked out; one read from a page or a picture has
+        // fewer, measured, and less exact
+        let (part, noise) = if all().count() >= 500 { (0.02, 1e-4) } else { (0.06, 5e-3) };
+        let h = part * (hi - lo);
+        if h <= 0.0 {
+            return f64::NAN;
+        }
+        let corner = |a: f64, b: f64| self.marks.iter().any(|m| m.kind == Kind::Corner && a + 1e-9 < m.x && m.x < b - 1e-9);
+        for c in [x, x + h, x - h] {
+            let v = self.y(c - h) - 2.0 * self.y(c) + self.y(c + h);
+            if v.is_finite() && !corner(c - h, c + h) {
+                return if v.abs() < noise * (high - low) { 0.0 } else { v / (h * h) };
+            }
+        }
+        f64::NAN
+    }
+
     /// The height at x: on the line between the two points around it (NaN off the curve).
     pub fn y(&self, x: f64) -> f64 {
         for r in &self.runs {
@@ -191,6 +219,23 @@ mod tests {
         assert_eq!(s.y(3.5), 1.0);
         let words: Vec<String> = s.marks.iter().map(|m| m.words.clone().unwrap()).collect();
         assert_eq!(words, ["valley at 0, 0", "touches the x-axis at 0"], "turning points first, as graph-mode.js lists them");
+    }
+
+    /// |x - 1| is straight on both sides of its corner (second derivative 0); x^2 - 4 has 2.
+    #[test]
+    fn the_bend_of_a_curve_known_by_its_points() {
+        let of = |f: &dyn Fn(f64) -> f64, shapes: serde_json::Value| {
+            let points: Vec<_> = (0..=600).map(|i| -5.0 + i as f64 / 60.0).map(|x| serde_json::json!([x, (f(x) * 1e6).round() / 1e6])).collect();
+            Sampled::new(&serde_json::json!({"kind": "curve", "samples": points, "shapes": shapes}), &[])
+        };
+        let v = of(&|x| (x - 1.0).abs(), serde_json::json!([{"kind": "corner", "at": [1.0, 0.0]}]));
+        for x in [-5.0, 0.0, 0.9, 1.0, 1.1, 5.0] {
+            assert_eq!(v.second(x), 0.0, "at {x}");
+        }
+        let p = of(&|x| x * x - 4.0, serde_json::json!([]));
+        for x in [-5.0, -2.0, 0.0, 0.3, 5.0] {
+            assert!((p.second(x) - 2.0).abs() < 0.02, "at {x}: {}", p.second(x));
+        }
     }
 
     #[test]

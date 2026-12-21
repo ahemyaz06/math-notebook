@@ -6,7 +6,7 @@ use serde_json::{Map, Value, json};
 
 /// The picture reader's version: pictures read by another version are read again. Raise it
 /// whenever a change would read the same picture differently.
-pub const READER_VERSION: i64 = 8;
+pub const READER_VERSION: i64 = 9;
 const ESTIMATE: &str = "Read from the picture, so the numbers are estimates, close to a tenth of a grid step.";
 const LETTERS: &str = "Its axes have no numbers, so these places are only rough (the letters that mark the axes cannot be read yet).";
 

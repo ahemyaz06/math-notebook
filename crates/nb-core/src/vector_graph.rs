@@ -6,7 +6,7 @@
 use crate::plumb::{Color, Page, Shape, words};
 use serde_json::{Map, Value, json};
 
-pub const VERSION: i64 = 4;
+pub const VERSION: i64 = 5;
 type P = (f64, f64);
 
 const COLORS: [(&str, [f64; 3]); 12] = [
@@ -815,7 +815,12 @@ pub fn read_vector_graph(page: &Page, chars: &[words::WChar], page_words: &[word
     let xv: Vec<f64> = x_labels.iter().map(|w| number(&w.text)).collect();
     let yv: Vec<f64> = y_labels.iter().map(|w| number(&w.text)).collect();
     let span_frame = if grid.len() >= 8 { bounds(&grid) } else { [left + 0.05, upper + 0.05, right - 0.05, lower - 0.05] };
-    let curve_values: Vec<Value> = curves.into_iter().map(|c| Value::Object(c.m)).collect();
+    let mut curve_values: Vec<Value> = curves.into_iter().map(|c| Value::Object(c.m)).collect();
+    // told from left to right
+    curve_values.sort_by(|a, b| {
+        let left = |c: &Value| pt2(&c["start"])[0].min(pt2(&c["end"])[0]);
+        left(a).total_cmp(&left(b))
+    });
     let span = axis_span(&to_graph, span_frame, &xv, &yv, x_step, y_step, &curve_values);
     let labels: Vec<&W> = x_labels.iter().chain(y_labels.iter()).collect();
     let text_box = [
@@ -954,6 +959,133 @@ fn axis_words(c: &Value, near: &str) -> Vec<String> {
     parts
 }
 
+/// A curve told from its left end to its right end, as the eye follows it: "comes in from the
+/// bottom edge at (−1.87, −5), goes up across the x-axis near x = −1 to a peak near (0, 2); goes
+/// down to the solid dot at (2, −2)". None for a curve that is not a function of x (a circle): it
+/// has no left to right. `told`: the dots said on the way (they are not said again).
+fn left_to_right(c: &Value, span: &Value, points: &[&Value], told: &mut [bool]) -> Option<String> {
+    let (sx, sy) = (f64s(&span["x"]), f64s(&span["y"]));
+    let (wide, tall) = (sx[1] - sx[0], sy[1] - sy[0]);
+    let straight = c["kind"] == "straight pieces";
+    let near = if straight { "at" } else { "near" };
+    let mut line: Vec<[f64; 2]> = c.get("samples").or_else(|| c.get("corners"))?.as_array()?.iter().map(pt2).collect();
+    let (mut first, mut last) = ("start", "end");
+    if pt2(&c["start"])[0] > pt2(&c["end"])[0] {
+        line.reverse();
+        (first, last) = (last, first);
+    }
+    let (p0, p1) = (pt2(&c[first]), pt2(&c[last]));
+    if line.len() < 2 || p1[0] - p0[0] < 0.02 * wide || line.windows(2).any(|w| w[1][0] < w[0][0] - 0.005 * wide) {
+        return None;
+    }
+    let height = |x: f64| line.windows(2).find(|w| w[0][0] <= x && x <= w[1][0] && w[1][0] > w[0][0]).map(|w| w[0][1] + (w[1][1] - w[0][1]) * (x - w[0][0]) / (w[1][0] - w[0][0]));
+    let dot_words = |k: usize| format!("{} at {}", points[k]["kind"].as_str().unwrap_or("dot"), pt(pt2(&points[k]["coordinate"])));
+    // a dot drawn at an end of the curve
+    let dot_at = |p: [f64; 2]| {
+        points.iter().position(|q| {
+            let q = pt2(&q["coordinate"]);
+            (q[0] - p[0]).abs() < 0.012 * wide && (q[1] - p[1]).abs() < 0.015 * tall
+        })
+    };
+    let arrow = |side: &str| c["continues"].as_array().is_some_and(|a| a.iter().any(|v| v == side));
+    let edge = |p: [f64; 2]| {
+        let close = |a: f64, b: f64, w: f64| (a - b).abs() <= 0.012 * w;
+        if close(p[0], sx[0], wide) {
+            Some("left")
+        } else if close(p[0], sx[1], wide) {
+            Some("right")
+        } else if close(p[1], sy[0], tall) {
+            Some("bottom")
+        } else if close(p[1], sy[1], tall) {
+            Some("top")
+        } else {
+            None
+        }
+    };
+    let (d0, d1) = (dot_at(p0), dot_at(p1));
+    let begin = match (d0, edge(p0)) {
+        (Some(k), _) => format!("starts at the {}", dot_words(k)),
+        _ if arrow(first) => format!("starts with an arrow at {}", pt(p0)),
+        (None, Some(e)) => format!("comes in from the {e} edge at {}", pt(p0)),
+        _ => format!("starts at {}", pt(p0)),
+    };
+    // where it turns, or bends sharply: each ends a stretch
+    let mut stops: Vec<([f64; 2], String)> = Vec::new();
+    for t in c.get("turning_points").and_then(Value::as_array).into_iter().flatten() {
+        let p = pt2(&t["at"]);
+        let axis = if p[1] == 0.0 { ", touching the x-axis" } else if p[0].abs() < 0.005 { ", on the y-axis" } else { "" };
+        stops.push((p, format!("a {} near {}{axis}", t["kind"].as_str().unwrap_or("turn"), pt(p))));
+    }
+    if let Some(cs) = c.get("corners").and_then(Value::as_array).filter(|cs| cs.len() > 2) {
+        let cs: Vec<[f64; 2]> = cs.iter().map(pt2).collect();
+        for w in cs.windows(3) {
+            let (l, r) = if first == "start" { (w[0][1], w[2][1]) } else { (w[2][1], w[0][1]) };
+            let kind = if w[1][1] > l && w[1][1] > r { "sharp peak" } else if w[1][1] < l && w[1][1] < r { "sharp valley" } else { "corner" };
+            let axis = if w[1][0].abs() < 0.005 && w[1][1].abs() > 0.005 { ", on the y-axis" } else { "" };
+            stops.push((w[1], format!("a {kind} at {}{axis}", pt(w[1]))));
+        }
+    }
+    stops.retain(|(p, _)| p[0] > p0[0] && p[0] < p1[0]);
+    stops.sort_by(|a, b| a.0[0].total_cmp(&b.0[0]));
+    // what it goes across on the way
+    let mut across: Vec<(f64, String)> = Vec::new();
+    let mut dots_on = vec![];
+    for (k, q) in points.iter().enumerate() {
+        let q = pt2(&q["coordinate"]);
+        if Some(k) != d0 && Some(k) != d1 && q[0] > p0[0] && q[0] < p1[0] && height(q[0]).is_some_and(|h| (h - q[1]).abs() < 0.015 * tall) {
+            dots_on.push(q);
+            told[k] = true;
+            let word = points[k]["kind"].as_str().unwrap_or("dot");
+            across.push((q[0], format!("{} {word} at {}", if word.starts_with('o') { "an" } else { "a" }, pt(q))));
+        }
+    }
+    let dotted = |x: f64, y: f64| dots_on.iter().any(|d| (d[0] - x).abs() < 0.012 * wide && (d[1] - y).abs() < 0.015 * tall);
+    let zeros = f64s(c.get("crosses_x_axis_at").unwrap_or(&Value::Null));
+    for &z in zeros.iter().filter(|z| !dotted(**z, 0.0) && ![p0, p1].iter().any(|e| (e[0] - **z).abs() < 0.012 * wide && e[1].abs() < 0.015 * tall)) {
+        across.push((z, if z.abs() < 0.005 { "both axes at the origin".into() } else { format!("the x-axis {near} x = {}", fmt(z)) }));
+    }
+    for z in f64s(c.get("touches_x_axis_at").unwrap_or(&Value::Null)).into_iter().filter(|z| !stops.iter().any(|(p, _)| p[0] == *z)) {
+        across.push((z, format!("the x-axis, only touching it, {near} x = {}", fmt(z))));
+    }
+    if let Some(y) = c.get("crosses_y_axis_at").and_then(Value::as_f64)
+        && !zeros.iter().any(|z| z.abs() < 0.005)
+        && !stops.iter().any(|(p, _)| p[0].abs() < 0.005)
+        && !dotted(0.0, y)
+        && p0[0] < 0.0
+        && p1[0] > 0.0
+    {
+        across.push((0.0, format!("the y-axis {near} y = {}", fmt(y))));
+    }
+    across.sort_by(|a, b| a.0.total_cmp(&b.0));
+    for k in [d0, d1].into_iter().flatten() {
+        told[k] = true;
+    }
+    let end = match (d1, edge(p1)) {
+        (Some(k), _) => format!("the {}", dot_words(k)),
+        _ if arrow(last) => format!("an arrow at {}", pt(p1)),
+        (None, Some(e)) => format!("the {e} edge at {}", pt(p1)),
+        _ => format!("{}, where it ends", pt(p1)),
+    };
+    stops.push((p1, end));
+    let mut parts = vec![];
+    let mut from = p0;
+    let mut before = "";
+    for (p, to) in stops {
+        let rise = p[1] - from[1];
+        let way = if rise.abs() < 0.004 * tall { "level" } else if rise > 0.0 { "up" } else { "down" };
+        let goes = match way {
+            "level" => format!("runs level at y = {}", fmt(p[1])),
+            _ => format!("goes {}{way}{}", if way == before { "on " } else { "" }, if straight && parts.is_empty() { " in a straight line" } else { "" }),
+        };
+        let on: Vec<String> = across.iter().filter(|a| a.0 > from[0] - 1e-9 && a.0 < p[0] - 1e-9).map(|a| a.1.clone()).collect();
+        across.retain(|a| a.0 >= p[0] - 1e-9);
+        parts.push(format!("{goes}{} to {to}", if on.is_empty() { String::new() } else { format!(" {} {}", if on.iter().any(|w| w.contains(" dot at ")) { "through" } else { "across" }, join(on)) }));
+        (from, before) = (p, way);
+    }
+    Some(format!("{begin}, {}", parts.join("; ")))
+}
+
+/// The graph in words: its window, each curve from left to right, then the dots on their own.
 pub fn describe(result: &Value) -> String {
     let span = &result["axis_span"];
     let (sx, sy) = (f64s(&span["x"]), f64s(&span["y"]));
@@ -962,6 +1094,7 @@ pub fn describe(result: &Value) -> String {
         sentences.push("No curves or points are drawn: this is a blank grid, probably space for your answer.".into());
     }
     let points: Vec<&Value> = result["points"].as_array().unwrap().iter().collect();
+    let mut told = vec![false; points.len()];
     for c in result["curves"].as_array().unwrap() {
         let color = c["color"].as_str().unwrap_or("");
         let style = format!("{}{color}", if c["dashed"].as_bool().unwrap() { "dashed " } else { "" });
@@ -971,6 +1104,10 @@ pub fn describe(result: &Value) -> String {
             Some(l) => format!("{l} ({style})"),
             None => a_an(&[style.as_str(), kind].iter().filter(|w| !w.is_empty()).cloned().collect::<Vec<_>>().join(" ")),
         };
+        if let Some(words) = left_to_right(c, span, &points, &mut told) {
+            sentences.push(format!("{name} {words}."));
+            continue;
+        }
         let dot_at = ["start", "end"].map(|side| {
             let s = pt2(&c[side]);
             points.iter().any(|p| { let q = pt2(&p["coordinate"]); (q[0] - s[0]).abs() < 0.03 && (q[1] - s[1]).abs() < 0.03 })
@@ -980,15 +1117,9 @@ pub fn describe(result: &Value) -> String {
             more = axis_words(c, "at ").iter().map(|s| format!(" {s}")).collect::<String>() + &more;
         }
         let corners: Vec<[f64; 2]> = c.get("corners").and_then(Value::as_array).map(|a| a.iter().map(pt2).collect()).unwrap_or_default();
-        if straight && corners.len() == 2 {
-            let ([xa, ya], [xb, yb]) = (corners[0], corners[1]);
-            if (xa - xb).abs() < 0.02 {
-                sentences.push(format!("{name} is a vertical line at x = {}, from y = {} to {}.{more}", fmt(xa), fmt(ya.min(yb)), fmt(ya.max(yb))));
-            } else if (ya - yb).abs() < 0.02 {
-                sentences.push(format!("{name} is a horizontal line at y = {}, from x = {} to {}.{more}", fmt(ya), fmt(xa.min(xb)), fmt(xa.max(xb))));
-            } else {
-                sentences.push(format!("{name} is a straight line from {} to {}.{more}", pt(corners[0]), pt(corners[1])));
-            }
+        if straight && vertical_corners(c) {
+            let ys = || corners.iter().map(|p| p[1]);
+            sentences.push(format!("{name} is a vertical line at x = {}, from y = {} to {}.{more}", fmt(corners[0][0]), fmt(ys().fold(f64::INFINITY, f64::min)), fmt(ys().fold(f64::NEG_INFINITY, f64::max))));
         } else if straight {
             sentences.push(format!("{name} is made of straight pieces joining {}.{more}", join(corners.iter().map(|p| pt(*p)).collect())));
         } else {
@@ -1001,7 +1132,7 @@ pub fn describe(result: &Value) -> String {
             sentences.push(parts.join(" ") + &more);
         }
     }
-    for p in &points {
+    for (p, _) in points.iter().zip(&told).filter(|(_, told)| !**told) {
         let colour = match p["color"].as_str() {
             Some(c) if c != "black" => format!("{c} "),
             _ => String::new(),

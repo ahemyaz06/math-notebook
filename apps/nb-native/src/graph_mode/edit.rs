@@ -633,7 +633,7 @@ impl GraphMode {
         if next == 0 {
             return vec![o, Out::Say(format!("The derivatives of {name} are taken away."))];
         }
-        let first = self.f().shape.as_ref().and_then(|s| draw::describe_drawn(s).into_iter().next()).map(|w| format!(" It {w}.")).unwrap_or_default();
+        let first = self.f().shape.as_ref().and_then(|_| graph::describe(self.f(), self.span.x[0], self.span.x[1]).into_iter().next()).map(|w| format!(" It {w}.")).unwrap_or_default();
         vec![
             o,
             Out::Say(format!(
@@ -1278,7 +1278,7 @@ mod tests {
         // the document's words for the graph, and what I says
         assert_eq!(
             g.record.summary,
-            "f(x), drawn: touches the x-axis at x = 0; crosses the y-axis at y = 0; valley at 0, 0; sharp corner at 0, 0; starts at minus 2, 2; ends at 2, 2. Shown for x from minus 5 to 5 and y from minus 5 to 5."
+            "f(x), drawn: starts at minus 2, 2; goes down to a sharp valley at 0, 0, the origin; goes up; ends at 2, 2. Shown for x from minus 5 to 5 and y from minus 5 to 5."
         );
         // the drawing is saved in the .mathnb format: its pieces and their points
         assert_eq!(

@@ -30,7 +30,7 @@ fn main() -> eframe::Result {
         let words = |latex: &str, display: bool| {
             speech.speak_latex(latex, display).unwrap_or_else(|| format!("Equation: {}", nb_native::equation::latex_to_plain(latex)))
         };
-        let pdf = nb_native::pdfexport::make_pdf(&nb.doc, &nb.name, &words, Some(&nb.to_json())).expect("the PDF");
+        let pdf = nb_native::pdfexport::make_pdf(&nb.doc, &nb.graphs, &nb.name, &words, Some(&nb.to_json())).expect("the PDF");
         std::fs::write(&args[3], pdf).expect("written");
         return Ok(());
     }

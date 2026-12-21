@@ -1,6 +1,7 @@
 //! TikZ and pgfplots graphs in .tex import: the graphs of the old app's own test files
 //! (tests/fixtures), against texgraphs_expected.json, made by running
 //! 0.8.2.2's tex.js texToBlocks with Node. Each graph's words, window, formulas, dots and curves.
+//! (The descriptions are our own since they are told from left to right, walk.rs: each checked by hand.)
 
 use nb_native::teximport::{Block, tex_to_blocks};
 use serde_json::{Value, json};

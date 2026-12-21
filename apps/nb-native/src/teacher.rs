@@ -4,7 +4,7 @@
 
 use crate::doc::{AtomKind, Block, Document, Mark};
 use crate::equation::latex_to_plain;
-use crate::graph::{Function, GraphRecord, Kind, describe_hiding, landmarks, say};
+use crate::graph::{Function, GraphRecord, Kind, describe_hiding, hidden_kinds, landmarks, say};
 #[cfg(test)]
 use crate::graph;
 use crate::notebook::Notebook;
@@ -159,6 +159,11 @@ fn student_graph_unlocked(g: &Value) -> Value {
         }
         return out;
     }
+    // Read from a page, with no formula: its record stays (the curves' points, "units"), less the
+    // points of interest kept back and the words that tell them. Graph mode leaves them out too.
+    if rec.functions.is_empty() && !rec.rest.contains_key("drawing") && !rec.rest.contains_key("drawings") {
+        return page_graph(g, &rec, &hide);
+    }
     let fs: Vec<Function> = rec.functions.iter().filter_map(|f| Function::from_latex(&f.latex).ok()).collect();
     let span = rec.span.clone();
     let n = fs.len();
@@ -186,24 +191,7 @@ fn student_graph_unlocked(g: &Value) -> Value {
     } else {
         String::new()
     };
-    let hidden: Vec<&str> = hide
-        .iter()
-        .flat_map(|h| match h.as_str() {
-            "zeros" => vec!["x-axis", "origin"],
-            "yIntercept" => vec!["y-axis", "origin"],
-            "extrema" => vec!["maximum", "minimum"],
-            "holes" => vec!["open-point", "solid-point", "jump"],
-            "asymptotes" => vec!["asymptote"],
-            "corners" => vec!["corner", "endpoint"],
-            _ => vec![],
-        })
-        .collect();
-    let mut uniq: Vec<&str> = Vec::new();
-    for h in hidden {
-        if !uniq.contains(&h) {
-            uniq.push(h);
-        }
-    }
+    let uniq = hidden_names(&hide);
     let mut o = serde_json::Map::new();
     o.insert("summary".into(), json!(format!("{}. {shown}{task}", words.join(". "))));
     o.insert("span".into(), json!({"x": span.x, "y": span.y}));
@@ -215,14 +203,24 @@ fn student_graph_unlocked(g: &Value) -> Value {
         }
     }
     let points: Vec<Value> = if hide.iter().any(|h| h == "holes") { vec![] } else { rec.points.clone() };
-    o.insert("points".into(), json!(points));
+    o.insert("points".into(), json!(points.clone()));
     let mut curves: Vec<Value> = g.get("curves").and_then(Value::as_array).cloned().unwrap_or_default();
     if !hide_formula {
         o.insert("curves".into(), json!(curves));
         o.insert("functions".into(), serde_json::to_value(&rec.functions).unwrap());
         return Value::Object(o);
     }
-    let hk = hidden_kinds_for(&hide);
+    // (no link to a formula that is not there: graph mode gives a dot with one to that formula)
+    let mut points: Vec<Value> = points
+        .into_iter()
+        .map(|mut p| {
+            if let Some(m) = p.as_object_mut() {
+                m.remove("function");
+            }
+            p
+        })
+        .collect();
+    let hk = hidden_kinds(&hide);
     for (i, f) in fs.iter().enumerate() {
         let marks: Vec<_> = landmarks(f, span.x[0], span.x[1]).into_iter().filter(|l| !hk.contains(&l.kind)).collect();
         let label = names.get(i).cloned().unwrap_or_else(|| if n > 1 { format!("function {}", i + 1) } else { "the function".into() });
@@ -234,26 +232,87 @@ fn student_graph_unlocked(g: &Value) -> Value {
             "touches_x_axis_at": marks.iter().filter(|l| l.kind == Kind::Touches).map(|l| l.x).collect::<Vec<_>>(),
             "crosses_y_axis_at": if hide.iter().any(|h| h == "yIntercept") { Value::Null } else { marks.iter().find(|l| l.kind == Kind::YAxis).map(|l| json!(l.y)).unwrap_or(Value::Null) },
             "asymptotes": marks.iter().filter(|l| l.kind == Kind::Asymptote).map(|l| l.x).collect::<Vec<_>>(),
-            "shapes": [],
+            // sharp corners, and where the curve starts or ends
+            "shapes": marks.iter().filter(|l| matches!(l.kind, Kind::Corner | Kind::End)).map(|l| json!({"kind": if l.kind == Kind::Corner {"corner"} else {"endpoint"}, "at": [l.x, l.y], "label": crate::graph_mode::landmark_words(l)})).collect::<Vec<_>>(),
         }));
+        // a hole of the formula itself, (x^2 - 4)/(x - 2) at 2: an open dot students hear
+        for l in marks.iter().filter(|l| l.kind == Kind::Hole) {
+            if !points.iter().any(|p| p["coordinate"][0].as_f64().is_some_and(|x| (x - l.x).abs() < 1e-6)) {
+                points.push(json!({"kind": "open dot", "coordinate": [l.x, l.y], "label": crate::graph_mode::landmark_words(l)}));
+            }
+        }
     }
+    o.insert("points".into(), json!(points));
     o.insert("curves".into(), json!(curves));
     Value::Object(o)
 }
 
-fn hidden_kinds_for(hide: &[String]) -> Vec<Kind> {
-    let mut out = Vec::new();
+/// The names the file's "hidden" list gives the points each choice keeps back.
+fn hidden_names(hide: &[String]) -> Vec<&'static str> {
+    let mut out: Vec<&'static str> = Vec::new();
     for h in hide {
-        match h.as_str() {
-            "zeros" => out.extend([Kind::Crosses, Kind::Touches]),
-            "yIntercept" => out.push(Kind::YAxis),
-            "extrema" => out.extend([Kind::Peak, Kind::Valley]),
-            "holes" => out.push(Kind::Hole),
-            "asymptotes" => out.push(Kind::Asymptote),
-            _ => {}
+        let names: &[&str] = match h.as_str() {
+            "zeros" => &["x-axis", "origin"],
+            "yIntercept" => &["y-axis", "origin"],
+            "extrema" => &["maximum", "minimum"],
+            "holes" => &["open-point", "solid-point", "jump"],
+            "asymptotes" => &["asymptote"],
+            "corners" => &["corner", "endpoint"],
+            _ => &[],
+        };
+        for n in names {
+            if !out.contains(n) {
+                out.push(n);
+            }
         }
     }
     out
+}
+
+/// The student version of a graph read from a page, with some kinds of points kept back.
+fn page_graph(g: &Value, rec: &GraphRecord, hide: &[String]) -> Value {
+    let mut out = g.clone();
+    let Some(o) = out.as_object_mut() else { return out };
+    for k in ["student", "read"] {
+        o.remove(k);
+    }
+    o.insert("hidden".into(), json!(hidden_names(hide)));
+    let has = |k: &str| hide.iter().any(|h| h == k);
+    if has("holes") {
+        o.insert("points".into(), json!([]));
+    }
+    let mut n = 0;
+    for c in o.get_mut("curves").and_then(Value::as_array_mut).into_iter().flatten() {
+        n += 1;
+        let Some(c) = c.as_object_mut() else { continue };
+        for (key, fields) in
+            [("zeros", &["crosses_x_axis_at", "touches_x_axis_at"][..]), ("yIntercept", &["crosses_y_axis_at"]), ("extrema", &["turning_points"]), ("asymptotes", &["asymptotes"]), ("corners", &["shapes"])]
+        {
+            if has(key) {
+                for f in fields {
+                    c.remove(*f);
+                }
+            }
+        }
+    }
+    let curves = if n == 1 { "A curve".to_string() } else { format!("{n} curves") };
+    let shown = if rec.rest.get("units").and_then(Value::as_str) == Some("shape") {
+        String::new()
+    } else {
+        format!(" Shown for x from {} to {} and y from {} to {}.", say(rec.span.x[0]), say(rec.span.x[1]), say(rec.span.y[0]), say(rec.span.y[1]))
+    };
+    o.insert("summary".into(), json!(format!("{curves} from the page.{shown} Some of its points are for you to find.")));
+    out
+}
+
+/// The end of the comment that follows position `at` with only spaces between, if there is one.
+fn comment_after(doc: &Document, at: usize) -> Option<usize> {
+    doc.marks
+        .iter()
+        .filter(|m| m.start >= at && m.start < m.end && m.attrs.iter().any(|(k, v)| k == "class" && v.split(' ').any(|c| c == "comment")))
+        .filter(|m| doc.text.chars().skip(at).take(m.start - at).all(|c| c == ' ' || c == '\u{a0}'))
+        .map(|m| m.end)
+        .max()
 }
 
 /// Replace chars a..b of the document with text (no equation or mark kept inside).
@@ -270,12 +329,22 @@ pub fn student_copy(nb: &Notebook) -> Notebook {
     let mut copy = nb.clone();
     copy.teacher = false;
     let doc = &mut copy.doc;
-    // hidden words -> blanks (from the end, so positions stay right)
-    let mut hidden: Vec<Mark> = doc.marks.iter().filter(|m| m.attrs.iter().any(|(k, _)| k == "data-teacher") && m.start < m.end).cloned().collect();
-    hidden.sort_by_key(|m| std::cmp::Reverse(m.start));
-    for m in hidden {
-        doc.marks.retain(|x| *x != m);
-        replace_range(doc, m.start, m.end, BLANK);
+    // hidden words -> blanks. Parts that overlap or touch (one hidden inside another) are one
+    // blank: done one by one, the first blank would move the text under the second. From the
+    // end, so positions stay right.
+    let is_hidden = |m: &Mark| m.attrs.iter().any(|(k, _)| k == "data-teacher");
+    let mut parts: Vec<(usize, usize)> = doc.marks.iter().filter(|m| is_hidden(m) && m.start < m.end).map(|m| (m.start, m.end)).collect();
+    doc.marks.retain(|m| !is_hidden(m));
+    parts.sort();
+    let mut blanks: Vec<(usize, usize)> = Vec::new();
+    for (a, b) in parts {
+        match blanks.last_mut() {
+            Some(last) if a <= last.1 => last.1 = last.1.max(b),
+            _ => blanks.push((a, b)),
+        }
+    }
+    for (a, b) in blanks.into_iter().rev() {
+        replace_range(doc, a, b, BLANK);
     }
     // teacher-only lines out (from the last)
     for line in (0..doc.blocks.len()).rev() {
@@ -321,6 +390,8 @@ pub fn student_copy(nb: &Notebook) -> Notebook {
                 .collect();
             eqs.sort_by_key(|e| std::cmp::Reverse(e.0));
             for (a, b) in eqs {
+                // its comment goes too ("# the parabola" may be the answer)
+                let b = comment_after(doc, b).unwrap_or(b);
                 replace_range(doc, a, b, BLANK);
             }
         }
@@ -334,13 +405,13 @@ pub fn student_copy(nb: &Notebook) -> Notebook {
             }
         }
         blk.attrs.retain(|(k, _)| k != "data-student-note" && k != "data-short");
-        // (the picture goes when anything is hidden; locks alone keep it)
-        if g.pointer("/student/hideFormula").is_some() {
+        // (the picture would show what is hidden; locks alone keep it)
+        if hide_formula || g.pointer("/student/hide").and_then(Value::as_array).is_some_and(|h| !h.is_empty()) {
             blk.attrs.retain(|(k, _)| k != "data-picture");
         }
         let (s, e) = doc.line_range(line);
         replace_range(doc, s, e, "");
-        let text = format!("Graph: {summary} Press Enter to explore it by sound.");
+        let text = crate::doc::graph_line_text("Graph", &summary);
         let n = text.chars().count();
         doc.insert(s, &text);
         doc.atoms.push(crate::doc::Atom { start: s, len: n, kind: AtomKind::Locked });
@@ -362,6 +433,15 @@ pub fn student_copy(nb: &Notebook) -> Notebook {
         copy.copy_locks = Some(union.without(crate::locks::Lock::Change));
     }
     copy.graphs = graphs;
+    // Pictures: only those a line of the copy still has. (One left in would put a hidden line's
+    // picture, or the picture of a graph with its formula hidden, in the student's file.)
+    let used: Vec<String> = copy.doc.blocks.iter().filter_map(|b| b.attr("data-picture").map(String::from)).collect();
+    if let Some(all) = copy.pictures.as_mut().and_then(Value::as_object_mut) {
+        all.retain(|name, _| used.contains(name));
+    }
+    if copy.pictures.as_ref().and_then(Value::as_object).is_some_and(|all| all.is_empty()) {
+        copy.pictures = None;
+    }
     copy.name = format!("{} (student copy)", nb.name);
     copy.extra.insert("studentCopy".into(), json!(true));
     copy
@@ -425,11 +505,11 @@ mod tests {
         let (_, sg) = &s.graphs[0];
         assert!(sg.get("functions").is_none(), "no formula in the student's file");
         let summary = sg["summary"].as_str().unwrap();
-        assert!(summary.starts_with("The function: crosses the x-axis at x = minus 2, 2; crosses the y-axis at y = minus 4. Shown for x from minus 5 to 5"), "{summary}");
+        assert!(summary.starts_with("The function: crosses the x-axis at x = minus 2; crosses the y-axis at y = minus 4; crosses the x-axis at x = 2. Shown for x from minus 5 to 5"), "{summary}");
         assert!(summary.ends_with("Its formula is for you to find.") && !summary.contains("valley"), "{summary}");
         assert!(sg["curves"][0]["samples"].as_array().unwrap().len() > 500);
         assert!(sg["curves"][0]["turning_points"].as_array().unwrap().is_empty(), "the valley is hidden");
-        assert!(html.contains("Graph: The function: crosses the x-axis"));
+        assert!(html.contains("Graph: Description: The function: crosses the x-axis"));
     }
 
     #[test]

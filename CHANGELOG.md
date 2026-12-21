@@ -2,6 +2,85 @@
 
 Earlier versions are also described on the [releases page](https://github.com/ahemyaz06/math-notebook/releases).
 
+## 0.9.3 (beta)
+
+### Student copies: make them again if you hid something on a graph
+
+- In 0.9.0, 0.9.1 and 0.9.2, some things a teacher hid could still reach the student. Fixed:
+  - Points hidden on a graph whose formula is shown were still said in graph mode, by period and
+    comma, while stepping, and in the list of points. Hidden corners and asymptotes were said too.
+  - The picture of a hidden line, and the comment beside a hidden formula, stayed in the file.
+  - Hidden words inside other hidden words could leave some letters behind.
+  - Save as PDF and Print in the student preview gave the teacher's document.
+- If you gave students a copy made with one of those versions, make it again with 0.9.3, and ask
+  them to open it in 0.9.3.
+- With the peaks and valleys hidden, where the graph rises and falls is not told, because it gives
+  the turning points away. With anything hidden, where it is concave up and down is not told.
+
+### Teacher locks
+
+- New: a teacher can lock tools on each graph. Tools > Teacher > Graph for students has ten check
+  boxes that start with "Lock": drawing, points of interest, the slope, limits, derivatives,
+  asymptotes, tangent and normal lines, secant lines, horizontal lines, and wider and narrower.
+  "Use these locks on every graph in this notebook" gives them to all graphs at once.
+- In the student copy a locked item is unavailable in the graph menu, and its key says, for
+  example, "Your teacher locked tangent lines on this graph."
+- Changing the student copy's file by hand does not take a lock off: that graph then opens with
+  every lock on.
+- Locks are for practice and homework, not for exams: a student who can see the formula can graph
+  it in a new notebook.
+
+### Graphs are drawn in the document
+
+- The graph is drawn above its description, in the notebook, in graph mode, and in Word and PDF
+  files. It is drawn again when you change the graph.
+- A graph is one line, "Graph: Description: ...". You hear all of it when you come to it, can read
+  it by character, and can select and copy part of it. Enter opens the graph from anywhere on the
+  line, and F4 shortens the description or shows it again.
+- What you type at a graph's line goes on a line of its own. Before, it joined the description.
+
+### Descriptions go from left to right
+
+- A graph is described the way the eye follows it: where it starts, which way it goes, what it
+  crosses, where it turns, and where it ends. For y = x^2 - 4: "starts at the left edge, goes down
+  across the x-axis at x = minus 2 to a valley at 0, minus 4, on the y-axis; goes up across the
+  x-axis at x = 2 to the right edge". Before, each kind of point was listed by itself.
+- Graphs read from a PDF are described the same way, and graphs in your older notebooks get the new
+  words when you open them.
+
+### Graph menu
+
+- The five parts of the graph menu are now real submenus, and so are those of the drawing menu.
+  Right arrow, Enter or Space opens one, and Left arrow or Escape goes back to the item you came
+  from. "Back to the main menu" is gone.
+- Up and Down go round from the last item to the first. Home, End and first letters work.
+
+### Graphs that were wrong
+
+- sin^-1, cos^-1, tan^-1 and the others are graphed as the inverse functions. Some ways of writing
+  them were graphed as 1 / sin x.
+- Peaks and valleys that lie close together are all found: sin(20x) missed 5 of its 32, and x ln x
+  and sin(x)/x missed valleys.
+- Logarithms have their vertical asymptote.
+- No more false points: crossings beside a steep curve such as e^(4x), an asymptote at a hole, and
+  a bend at the corner of |x - 1| when the graph is known by its points.
+- Two asymptotes close together, a corner beside another point, very flat turns, and e^(1/x) are
+  told right.
+
+### Importing
+
+- LaTeX files: "Example 1:" is a heading, as it is from a PDF. Row spacing and drawn rules no longer
+  come in as maths.
+- PDFs: "Example 1 (Melting Snowball):" and an example that starts in the middle of a paragraph are
+  headings. Answer blanks printed side by side, such as "d/dx [c] = ___  d/dx [x^n] = ___", come in
+  one to a line.
+
+### Fixed
+
+- Undo while a graph was playing could close the program.
+- The cursor stays at its letter after undo, and when Shift+F4 changes the lines above it.
+- Copying part of an equation copies the part you selected. As a web page it was empty before.
+
 ## 0.9.2 (beta)
 
 ### Graph mode: a menu in parts, and more to ask

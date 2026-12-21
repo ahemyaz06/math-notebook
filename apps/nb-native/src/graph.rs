@@ -448,18 +448,10 @@ pub fn eval(n: &Node, var: &str, x: f64) -> f64 {
                 let bv = e(base.as_ref().unwrap());
                 if v > 0.0 && bv > 0.0 { v.ln() / bv.ln() } else { f64::NAN }
             } else if let Some(p) = p
-                && matches!(&**p, Node::Neg(one) if matches!(&**one, Node::Num(s) if s == "1"))
+                && crate::linecheck::is_minus_one(p)
+                && let Some(inverse) = crate::linecheck::inverse_of(name)
             {
-                // sin^-1 x is arcsin x
-                let inverse = match name.as_str() {
-                    "sin" => "arcsin",
-                    "cos" => "arccos",
-                    "tan" => "arctan",
-                    "sinh" => "asinh",
-                    "cosh" => "acosh",
-                    "tanh" => "atanh",
-                    other => other,
-                };
+                // sin^-1 x is arcsin x, not 1 / sin x
                 return function_value(inverse, v);
             } else {
                 function_value(name, v)
@@ -737,7 +729,14 @@ impl Function {
     /// The height at x (NaN where it is not defined).
     pub fn y(&self, x: f64) -> f64 {
         if let Some(s) = &self.sampled {
-            return s.y(x);
+            return match self.order {
+                0 => s.y(x),
+                1 => {
+                    let h = 1e-5 * (1.0 + x.abs());
+                    (s.y(x + h) - s.y(x - h)) / (2.0 * h)
+                }
+                _ => s.second(x),
+            };
         }
         if let Some(s) = &self.shape {
             let l = s.limit_at(x);
@@ -888,6 +887,9 @@ pub fn written(v: f64) -> f64 {
 
 /// A number in words for speech: "minus 2.5".
 pub fn say(v: f64) -> String {
+    if !v.is_finite() {
+        return format_number(v);
+    }
     let s = format_number(written(v));
     let s = if let Some((m, e)) = s.split_once('e') { format!("{m} times 10 to the {}", e.trim_start_matches('+')) } else { s };
     s.replace('-', "minus ")
@@ -914,6 +916,26 @@ fn nice(v: f64, up: bool) -> f64 {
 
 const N: usize = 800;
 
+/// Does the curve run off without end as it comes to x from the side `dir`? 1: up, -1: down, 0: no.
+/// Near a height it comes to, each step nearer changes less; running off, it does not (ln x changes
+/// by the same amount each time).
+pub(crate) fn runs_off(f: &Function, x: f64, dir: f64) -> i8 {
+    let h = 1.0 + x.abs();
+    let (a, b, c) = (f.y(x + dir * 1e-3 * h), f.y(x + dir * 1e-5 * h), f.y(x + dir * 1e-7 * h));
+    // Steady up to the last step and then far off: that is rounding ((1 - cos x) / x^2 beside 0 is
+    // 0 / 0 to the computer), not the curve. A curve that runs off is already on its way at b.
+    if a.is_finite() && b.is_finite() && (b - a).abs() < 0.1 * b.abs() && !((c - b).abs() <= 50.0 * (b - a).abs()) {
+        return 0;
+    }
+    if c.is_infinite() {
+        return if c > 0.0 { 1 } else { -1 };
+    }
+    if !c.is_finite() || !b.is_finite() || (c - b).abs() < 0.5 * (b - a).abs() || (c - b).abs() < 1e-3 {
+        return 0;
+    }
+    if c > b { 1 } else { -1 }
+}
+
 /// Points of interest from x0 to x1.
 pub fn landmarks(f: &Function, x0: f64, x1: f64) -> Vec<Landmark> {
     if let Some(s) = &f.shape {
@@ -933,6 +955,9 @@ pub fn landmarks(f: &Function, x0: f64, x1: f64) -> Vec<Landmark> {
     }
     let finite: Vec<f64> = ys.iter().copied().filter(|y| y.is_finite()).collect();
     let scale = finite.iter().fold(0f64, |a, y| a.max(y.abs())).max(1e-12);
+    // The size of the curve near sample i. "Almost zero" is measured against this: beside e^(4x)
+    // at the far end of the window everything else would count as almost zero.
+    let local = |i: usize| ys[i.saturating_sub(40)..=(i + 40).min(N)].iter().filter(|y| y.is_finite()).fold(0f64, |a, y| a.max(y.abs()));
     // Rounding noise is not a shape: cos^2 + sin^2 is flat.
     let flat = finite.iter().fold(f64::INFINITY, |a: f64, &y| a.min(y)) > finite.iter().fold(f64::NEG_INFINITY, |a: f64, &y| a.max(y)) - 1e-9 * scale;
     let step = (x1 - x0) / N as f64;
@@ -945,7 +970,59 @@ pub fn landmarks(f: &Function, x0: f64, x1: f64) -> Vec<Landmark> {
         }
         let lo = ya.min(yb) - (ya - yb).abs() - 1e-9 * scale;
         let hi = ya.max(yb) + (ya - yb).abs() + 1e-9 * scale;
-        ym >= lo && ym <= hi
+        if ym >= lo && ym <= hi {
+            return true;
+        }
+        // A tight turn between the two (sin(20x)): the middle is off the line through them, but
+        // each half is at least twice as near to its own line. Beside a jump it is not.
+        let (q1, q3) = (f.y(xs[a] + step / 4.0), f.y(xs[a] + step * 0.75));
+        let bow = |l: f64, m: f64, r: f64| (m - (l + r) / 2.0).abs();
+        let whole = bow(ya, ym, yb);
+        bow(ya, q1, ym) < 0.5 * whole && bow(ym, q3, yb) < 0.5 * whole
+    };
+
+    // Beside an asymptote the curve can grow past the largest number a computer holds: e^(1/x) does
+    // for every x from 0 to 0.0014. The asymptote is then at the far end of those places. If they
+    // go on past the window (e^x from x = 709 on) there is no asymptote.
+    let far_end = |c: f64| -> Option<f64> {
+        let h = 1.0 + c.abs();
+        for dir in [-1.0, 1.0] {
+            if !(f.y(c + dir * 1e-7 * h).is_infinite() && f.y(c + dir * 1e-5 * h).is_infinite()) {
+                continue;
+            }
+            let mut t = 1e-5 * h;
+            while f.y(c + dir * t).is_infinite() {
+                t *= 1.3;
+                if c + dir * t < x0 - step || c + dir * t > x1 + step {
+                    return None;
+                }
+            }
+            let (mut a, mut b) = (t / 1.3, t);
+            for _ in 0..80 {
+                let m = (a + b) / 2.0;
+                if f.y(c + dir * m).is_infinite() { a = m } else { b = m }
+            }
+            return Some(nice_x(c + dir * b, |_| true));
+        }
+        Some(c)
+    };
+    let mark = |c: f64, out: &mut Vec<Landmark>| {
+        // Both sides of 1 / (x^2 - 2x + 1) run off the same way, and the search above can stop beside
+        // the place: the asymptote is where the curve is highest (or lowest).
+        let off = |c: f64| [-1.0, 1.0].iter().any(|&d| runs_off(f, c, d) != 0);
+        let c = if off(c) {
+            c
+        } else {
+            let high = |x: f64| { let y = f.y(x).abs(); if y.is_nan() { f64::NEG_INFINITY } else { -y } };
+            let top = golden(high, c - step, c + step);
+            let top = nice_x_within(top, 1e-6, |r| !f.y(r).is_finite() || f.y(r).abs() > 1e6);
+            if off(top) { top } else { c }
+        };
+        if let Some(c) = far_end(c)
+            && !out.iter().any(|l| l.kind == Kind::Asymptote && (l.x - c).abs() < step)
+        {
+            out.push(Landmark { kind: Kind::Asymptote, x: c, y: f64::NAN, words: None });
+        }
     };
 
     // vertical asymptotes: the curve runs off between two samples
@@ -970,8 +1047,8 @@ pub fn landmarks(f: &Function, x0: f64, x1: f64) -> Vec<Landmark> {
         let left = f.y(c - 1e-7);
         let right = f.y(c + 1e-7);
         let big = |v: f64| v.is_finite() && v.abs() > 1e5;
-        if (big(left) || big(right)) && !out.iter().any(|l: &Landmark| l.kind == Kind::Asymptote && (l.x - c).abs() < step) {
-            out.push(Landmark { kind: Kind::Asymptote, x: c, y: f64::NAN, words: None });
+        if big(left) || big(right) {
+            mark(c, &mut out);
         }
     }
     // A sign change between two samples that is not a zero: the curve runs off to infinity
@@ -996,9 +1073,27 @@ pub fn landmarks(f: &Function, x0: f64, x1: f64) -> Vec<Landmark> {
         let blows = |v: f64| !v.is_finite() || v.abs() > 1e4 * size;
         if blows(fa) && blows(fb) {
             let c = nice_x((a + b) / 2.0, |r| !f.y(r).is_finite() || f.y(r).abs() > 1e6);
-            if !out.iter().any(|l: &Landmark| l.kind == Kind::Asymptote && (l.x - c).abs() < step) {
-                out.push(Landmark { kind: Kind::Asymptote, x: c, y: f64::NAN, words: None });
-            }
+            mark(c, &mut out);
+        }
+    }
+    let mut breaks: Vec<(f64, f64)> = Vec::new(); // where the curve stops, and the side it is on
+    // Where the curve stops being defined it may run off too slowly for the tests above: ln x is
+    // only minus 16 at 0.0000001.
+    for i in 0..N {
+        let defined = |y: f64| y.is_finite();
+        if defined(ys[i]) == defined(ys[i + 1]) {
+            continue;
+        }
+        let (mut a, mut b) = (xs[i], xs[i + 1]);
+        for _ in 0..80 {
+            let m = (a + b) / 2.0;
+            if defined(f.y(m)) == defined(ys[i]) { a = m } else { b = m }
+        }
+        let dir = if defined(ys[i]) { -1.0 } else { 1.0 };
+        let c = nice_x((a + b) / 2.0, |r| !f.y(r).is_finite() && f.y(r + dir * 1e-7 * (1.0 + r.abs())).is_finite());
+        breaks.push((c, dir));
+        if runs_off(f, c, dir) != 0 {
+            mark(c, &mut out);
         }
     }
     let near_asymptote = |x: f64, out: &Vec<Landmark>| out.iter().any(|l| l.kind == Kind::Asymptote && (l.x - x).abs() < 2.0 * step);
@@ -1019,6 +1114,16 @@ pub fn landmarks(f: &Function, x0: f64, x1: f64) -> Vec<Landmark> {
             && (l - r).abs() < 1e-5 * (1.0 + l.abs())
         {
             out.push(Landmark { kind: Kind::Hole, x, y: tidy(l), words: None });
+            continue;
+        }
+        // (1 - cos x) / x^2: very near 0 rounding spoils it (0 / 0), so the limit is taken from
+        // farther away, where both sides must come together
+        let at = |h: f64| (f.y(x - h), f.y(x + h));
+        let ((a, b), (c, d)) = (at(1e-2), at(1e-3));
+        let (far, close) = ((a + b) / 2.0, (c + d) / 2.0);
+        let size = 1.0 + close.abs();
+        if (c - d).abs() <= 0.2 * (a - b).abs() + 1e-6 * size && (far - close).abs() < 1e-2 * size && (c - d).abs() < 0.1 * size {
+            out.push(Landmark { kind: Kind::Hole, x, y: tidy(to_precision(close, 5)), words: None });
         }
     }
 
@@ -1032,7 +1137,12 @@ pub fn landmarks(f: &Function, x0: f64, x1: f64) -> Vec<Landmark> {
             }
             if ya == 0.0 {
                 let before = if i > 0 { ys[i - 1] } else { f.y(xs[i] - step) };
-                let touches = before.is_finite() && before.signum() == yb.signum() && yb != 0.0;
+                let mut touches = before.is_finite() && before.signum() == yb.signum() && yb != 0.0;
+                // (in a wide window the curve can cross here and come back before the next sample)
+                let (l, r) = (f.y(xs[i] - step / 50.0), f.y(xs[i] + step / 50.0));
+                if l * r < 0.0 && l.abs().min(r.abs()) > 1e-9 * local(i) {
+                    touches = false;
+                }
                 zeros.push((xs[i], touches));
             } else if ya.signum() != yb.signum() && yb != 0.0 {
                 let (mut a, mut b) = (xs[i], xs[i + 1]);
@@ -1061,9 +1171,32 @@ pub fn landmarks(f: &Function, x0: f64, x1: f64) -> Vec<Landmark> {
             }
             if m.abs() <= a.abs() && m.abs() <= b.abs() && a.signum() == m.signum() && b.signum() == m.signum() {
                 let x = golden(|x| f.y(x).abs(), xs[i - 1], xs[i + 1]);
-                if f.y(x).abs() < 1e-7 * scale.max(1.0) {
+                // ((x - 3)^4 is so flat that rounding hides where its lowest point is: 3 is as good)
+                let x = nice_x_within(x, 0.2 * step, |r| f.y(r).abs() <= f.y(x).abs() + 1e-12 * local(i).max(1.0));
+                if f.y(x).abs() < 1e-7 * local(i) {
                     zeros.push((x, true));
                 }
+            }
+        }
+        // between a break and the first sample beside it: -ln(2x - 1) - 3 is 0 at 0.525, close to
+        // its asymptote at 0.5
+        for l in out.iter().filter(|l| l.kind == Kind::Asymptote) {
+            breaks.extend([(l.x, -1.0), (l.x, 1.0)]);
+        }
+        for (c, dir) in breaks {
+            let mut a = c + dir * 1e-9 * (1.0 + c.abs());
+            let Some(i) = (if dir > 0.0 { (0..=N).find(|&i| xs[i] > a) } else { (0..=N).rfind(|&i| xs[i] < a) }) else { continue };
+            let mut b = xs[i];
+            let (ya, yb) = (f.y(a), ys[i]);
+            if ya.is_nan() || !yb.is_finite() || ya == 0.0 || yb == 0.0 || ya.signum() == yb.signum() {
+                continue;
+            }
+            for _ in 0..80 {
+                let m = (a + b) / 2.0;
+                if f.y(m).signum() == ya.signum() { a = m } else { b = m }
+            }
+            if f.y(a).abs() < 1e-3 * (1.0 + yb.abs()) && !zeros.iter().any(|z| (z.0 - a).abs() < 1e-3 * step) {
+                zeros.push(((a + b) / 2.0, false));
             }
         }
         for (x, touches) in zeros {
@@ -1081,11 +1214,33 @@ pub fn landmarks(f: &Function, x0: f64, x1: f64) -> Vec<Landmark> {
             }
             let peak = m >= a && m > b || m > a && m >= b;
             let valley = m <= a && m < b || m < a && m <= b;
-            if !(peak || valley) || (m - a).abs().max((m - b).abs()) < 1e-12 * scale {
+            // Equal samples side by side: the two sides of one turn, or a level stretch. x^20 - 1
+            // has a valley in the middle of one; |x - 1| + |x + 1| does not, it has corners where
+            // the level stretch ends (next to a corner each step changes the height as much as the
+            // step before; next to a flat valley, much more).
+            if m == a {
+                continue;
+            }
+            if m == b {
+                let Some(j) = (i + 1..=N).find(|&j| ys[j] != m) else { continue };
+                if !ys[j].is_finite() || (ys[j] > m) != (a > m) {
+                    continue;
+                }
+                if j - i > 2 {
+                    let steps = |k: usize| ys.get(k + 1).map_or(f64::NAN, |y| y - ys[k]).abs();
+                    let x = nice_x_within((xs[i] + xs[j - 1]) / 2.0, 1.01 * step, |r| f.y(r) == m);
+                    if steps(j + 1) > 1.5 * steps(j) && !near_asymptote(x, &out) {
+                        out.push(Landmark { kind: if a < m { Kind::Peak } else { Kind::Valley }, x, y: tidy(m), words: None });
+                    }
+                    continue;
+                }
+            }
+            if !(peak || valley) || (m - a).abs().max((m - b).abs()) < 1e-12 * local(i) {
                 continue;
             }
             let x = if peak { golden(|x| -f.y(x), xs[i - 1], xs[i + 1]) } else { golden(|x| f.y(x), xs[i - 1], xs[i + 1]) };
             let y0 = f.y(x);
+            let x = nice_x_within(x, 0.2 * step, |r| (f.y(r) - y0).abs() <= 1e-12 * local(i).max(1.0));
             let x = nice_x_within(x, 1e-5, |r| (f.y(r) - y0).abs() < 1e-9 * (1.0 + y0.abs()));
             if near_asymptote(x, &out) {
                 continue;
@@ -1094,6 +1249,41 @@ pub fn landmarks(f: &Function, x0: f64, x1: f64) -> Vec<Landmark> {
             let kind = if peak { Kind::Peak } else { Kind::Valley };
             if !out.iter().any(|l| l.kind == kind && (l.x - x).abs() < step) {
                 out.push(Landmark { kind, x, y, words: None });
+            }
+        }
+        // A turn above the axis with both samples beside it below: it crosses twice between them.
+        let turns: Vec<(f64, f64)> = out.iter().filter(|l| matches!(l.kind, Kind::Peak | Kind::Valley) && l.y != 0.0).map(|l| (l.x, l.y)).collect();
+        for (x, y) in turns {
+            let i = ((x - x0) / step).floor();
+            for s in [x0 + i * step, x0 + (i + 1.0) * step] {
+                let ys = f.y(s);
+                if !ys.is_finite() || ys * y >= 0.0 || asymptote_in(s.min(x), s.max(x), &out) {
+                    continue;
+                }
+                let (mut a, mut b) = (x, s);
+                for _ in 0..80 {
+                    let m = (a + b) / 2.0;
+                    if f.y(m) * y > 0.0 { a = m } else { b = m }
+                }
+                let z = nice_x((a + b) / 2.0, |r| f.y(r).abs() < 1e-9);
+                if f.y(z).abs() < 1e-6 * (1.0 + ys.abs()) && !out.iter().any(|l| matches!(l.kind, Kind::Crosses | Kind::Touches) && (l.x - z).abs() < 1e-3 * step) {
+                    out.push(Landmark { kind: Kind::Crosses, x: z, y: 0.0, words: None });
+                }
+            }
+        }
+        // Where the curve touches the axis it turns, also when it is too flat there to see the turn
+        // in the samples ((x - 1)^10). The turn and the touch are one place.
+        let touched: Vec<f64> = out.iter().filter(|l| l.kind == Kind::Touches).map(|l| l.x).collect();
+        for x in touched.into_iter().filter(|x| x - x0 > step && x1 - x > step) {
+            if let Some(l) = out.iter_mut().find(|l| matches!(l.kind, Kind::Peak | Kind::Valley) && (l.x - x).abs() < 1.5 * step) {
+                (l.x, l.y) = (x, 0.0);
+                continue;
+            }
+            let (l, r) = (f.y(x - 2.0 * step), f.y(x + 2.0 * step));
+            if l > 0.0 && r > 0.0 {
+                out.push(Landmark { kind: Kind::Valley, x, y: 0.0, words: None });
+            } else if l < 0.0 && r < 0.0 {
+                out.push(Landmark { kind: Kind::Peak, x, y: 0.0, words: None });
             }
         }
         // sharp corners: the slope jumps (|x| at 0). A tight smooth bend changes its slope over
@@ -1163,6 +1353,22 @@ pub fn landmarks(f: &Function, x0: f64, x1: f64) -> Vec<Landmark> {
             out.push(Landmark { kind: Kind::Inflection, x, y: tidy(f.y(x)), words: None });
         }
     }
+    // Two asymptotes close together in a wide window, with only a few samples between them: what is
+    // between them is looked at on its own.
+    let mut walls: Vec<f64> = out.iter().filter(|l| l.kind == Kind::Asymptote).map(|l| l.x).collect();
+    walls.sort_by(f64::total_cmp);
+    for w in walls.windows(2) {
+        let gap = w[1] - w[0];
+        if gap > 10.0 * step || gap < 1e-4 * step || !f.y((w[0] + w[1]) / 2.0).is_finite() {
+            continue;
+        }
+        for l in landmarks(f, w[0] + 1e-3 * gap, w[1] - 1e-3 * gap) {
+            let found = |o: &Landmark| o.kind == l.kind && (o.x - l.x).abs() < 1e-2 * gap;
+            if matches!(l.kind, Kind::Crosses | Kind::Touches | Kind::Peak | Kind::Valley | Kind::Corner) && !out.iter().any(found) {
+                out.push(l);
+            }
+        }
+    }
     // the y-axis
     if x0 <= 0.0 && 0.0 <= x1 {
         let y = f.y(0.0);
@@ -1204,7 +1410,9 @@ pub fn horizontal_asymptotes(f: &Function, x0: f64, x1: f64) -> Vec<(i8, f64)> {
         let mut ys = Vec::new();
         for v in [20.0, 50.0, 100.0, 300.0, 700.0, 1e3, 1e4, 1e6, 1e8, 1e10, 1e12] {
             let y = f.y(dir * v);
-            if !y.is_finite() {
+            // (beside a whole number too: sin(pi x) is 0 at each of them, and x^x has no other places)
+            let beside = f.y(dir * (v + 0.3711));
+            if !y.is_finite() || !beside.is_finite() || v >= 1e4 && (beside - y).abs() > 1e-4 * (1.0 + y.abs()) {
                 break;
             }
             ys.push(y);
@@ -1212,7 +1420,13 @@ pub fn horizontal_asymptotes(f: &Function, x0: f64, x1: f64) -> Vec<(i8, f64)> {
         if ys.len() < 5 {
             continue;
         }
-        let l = *ys.last().unwrap();
+        let mut l = *ys.last().unwrap();
+        // Still on its way there: 1 / sqrt(x) is 0.00001 and then 0.000001. Where steps that shrink
+        // like that end up (Aitken's rule).
+        let (p, q) = (ys[ys.len() - 2] - ys[ys.len() - 3], l - ys[ys.len() - 2]);
+        if q != 0.0 && q.abs() < 0.5 * p.abs() && (q * q / (q - p)).abs() < 1e-4 {
+            l -= q * q / (q - p);
+        }
         let off: Vec<f64> = ys.iter().map(|y| (y - l).abs()).collect();
         let n = ys.len();
         if !(off[n - 2] < 1e-4 * (1.0 + l.abs()) && off[n - 3] <= off[n - 4] + 1e-12 && off[n - 2] <= off[n - 3] + 1e-12) {
@@ -1222,7 +1436,7 @@ pub fn horizontal_asymptotes(f: &Function, x0: f64, x1: f64) -> Vec<(i8, f64)> {
         if !inside.is_empty() && inside.iter().all(|v| (v - l).abs() <= 1e-9 * (1.0 + l.abs())) {
             continue;
         }
-        out.push((dir as i8, if l.abs() < 1e-6 { 0.0 } else { to_precision(l, 6) }));
+        out.push((dir as i8, if l.abs() < 2e-6 { 0.0 } else { to_precision(l, 6) }));
     }
     if out.len() == 2 && out[0].1 == out[1].1 {
         return vec![(0, out[0].1)];
@@ -1369,75 +1583,68 @@ pub const HIDEABLE: [(&str, &str); 6] = [
     ("asymptotes", "asymptotes"),
     ("corners", "sharp corners, cusps and where the curve ends"),
 ];
-fn hidden_kinds(hide: &[String]) -> Vec<Kind> {
+/// The kinds of points each choice keeps back.
+pub fn hidden_kinds(hide: &[String]) -> Vec<Kind> {
     let mut out = Vec::new();
     for h in hide {
         match h.as_str() {
             "zeros" => out.extend([Kind::Crosses, Kind::Touches]),
             "yIntercept" => out.push(Kind::YAxis),
             "extrema" => out.extend([Kind::Peak, Kind::Valley]),
-            "holes" => out.push(Kind::Hole),
+            "holes" => out.extend([Kind::Hole, Kind::Jump, Kind::Dot]),
             "asymptotes" => out.push(Kind::Asymptote),
+            "corners" => out.extend([Kind::Corner, Kind::End]),
             _ => {}
         }
     }
     out
 }
 
-/// The description with some kinds of points left out (a student copy).
+/// What a student copy's graph keeps back, as HIDEABLE's keys, from its "hidden" list (the file
+/// names the points themselves: "x-axis", "maximum"...).
+pub fn hidden_keys(record: &GraphRecord) -> Vec<String> {
+    let Some(list) = record.rest.get("hidden").and_then(|h| h.as_array()) else { return vec![] };
+    [("x-axis", "zeros"), ("y-axis", "yIntercept"), ("maximum", "extrema"), ("open-point", "holes"), ("asymptote", "asymptotes"), ("corner", "corners")]
+        .into_iter()
+        .filter(|(name, _)| list.iter().any(|h| h.as_str() == Some(name)))
+        .map(|(_, key)| key.to_string())
+        .collect()
+}
+
+/// The description with some kinds of points left out (a student copy): from left to right
+/// (walk.rs). "beyond" in `hide` keeps back only what is outside the window.
 pub fn describe_hiding(f: &Function, x0: f64, x1: f64, hide: &[String]) -> Vec<String> {
-    if let Some(s) = &f.shape {
-        return crate::draw::describe_drawn(s);
-    }
     if let Some(s) = &f.sampled {
         return s.marks.iter().filter_map(|l| l.words.clone()).collect();
     }
     let hidden = hidden_kinds(hide);
     let marks: Vec<Landmark> = landmarks(f, x0, x1).into_iter().filter(|l| !hidden.contains(&l.kind)).collect();
-    let mut parts = Vec::new();
+    if f.shape.is_some() {
+        return crate::walk::walk(f, x0, x1, &marks);
+    }
     if !(0..=400).any(|i| f.y(x0 + (x1 - x0) * i as f64 / 400.0).is_finite()) {
         return vec![format!("is not defined anywhere from x = {} to {}", say(x0), say(x1))];
     }
-    let crossing: Vec<String> = marks.iter().filter(|l| l.kind == Kind::Crosses).map(|l| say(l.x)).collect();
-    let touching: Vec<String> = marks.iter().filter(|l| l.kind == Kind::Touches).map(|l| say(l.x)).collect();
-    if !crossing.is_empty() {
-        parts.push(format!("crosses the x-axis at x = {}", crossing.join(", ")));
+    if hidden.is_empty() && marks.iter().all(|m| m.kind == Kind::YAxis) {
+        // sqrt(-x^2): defined at one place only; sqrt(x^2 - 4) from minus 2 to 2 at two
+        let places: Vec<f64> = (0..=400).map(|i| x0 + (x1 - x0) * i as f64 / 400.0).filter(|&x| f.y(x).is_finite()).collect();
+        if let [x] = places[..] {
+            return vec![format!("is only the point {}, {}", say(x), say(tidy(f.y(x))))];
+        }
+        if let [x, z] = places[..] {
+            return vec![format!("is only the points {}, {} and {}, {}", say(x), say(tidy(f.y(x))), say(z), say(tidy(f.y(z))))];
+        }
     }
-    if !touching.is_empty() {
-        parts.push(format!("touches the x-axis at x = {}", touching.join(", ")));
-    }
-    if let Some(l) = marks.iter().find(|l| l.kind == Kind::YAxis) {
-        parts.push(format!("crosses the y-axis at y = {}", say(l.y)));
-    }
-    for l in marks.iter().filter(|l| l.kind == Kind::Peak) {
-        parts.push(format!("peak at {}, {}", say(l.x), say(l.y)));
-    }
-    for l in marks.iter().filter(|l| l.kind == Kind::Valley) {
-        parts.push(format!("valley at {}, {}", say(l.x), say(l.y)));
-    }
-    // (a piece's dots, which carry their own words, are said at the end)
-    for l in marks.iter().filter(|l| l.kind == Kind::Hole && l.words.is_none()) {
-        parts.push(format!("hole at {}, {}", say(l.x), say(l.y)));
-    }
-    for l in marks.iter().filter(|l| l.kind == Kind::Asymptote) {
-        parts.push(format!("vertical asymptote at x = {}", say(l.x)));
-    }
+    let mut parts = if hidden.is_empty() { crate::walk::walk(f, x0, x1, &marks) } else { crate::walk::in_order(&marks) };
     for (dir, y) in if hide.iter().any(|h| h == "asymptotes" || h == "beyond") { vec![] } else { horizontal_asymptotes(f, x0, x1) } {
         let side = match dir {
             0 => " on both sides",
             -1 => " as x goes to minus infinity",
             _ => " as x goes to infinity",
         };
-        parts.push(format!("horizontal asymptote y = {}{side}", say(y)));
-    }
-    for l in marks.iter().filter(|l| l.kind == Kind::Corner) {
-        parts.push(l.words.clone().unwrap_or_else(|| format!("sharp corner at {}, {}", say(l.x), say(l.y))));
-    }
-    for l in marks.iter().filter(|l| l.kind == Kind::End) {
-        parts.push(l.words.clone().unwrap_or_else(|| format!("end at {}, {}", say(l.x), say(l.y))));
-    }
-    if !hide.iter().any(|h| h == "holes") {
-        parts.extend(f.dots.iter().map(|d| d.label.clone()));
+        let words = format!("horizontal asymptote y = {}{side}", say(y));
+        // (the one far to the left comes first)
+        if dir == -1 { parts.insert(0, words) } else { parts.push(words) }
     }
     parts
 }
@@ -1743,6 +1950,43 @@ pub fn make_graph_in(latex: &[String], derivatives: u8, x: Option<[f64; 2]>, y: 
     Ok(record)
 }
 
+/// The description written again, for a graph saved by an older version: descriptions grouped by
+/// kind (all crossings, then all peaks) became ones told from left to right. None when there is
+/// nothing to change, or when the words are not only the program's own description: a student copy
+/// that keeps something back, a graph shown as its equation, one with notes from a .tex file, or one
+/// read from a picture.
+pub fn retold(g: &serde_json::Value) -> Option<String> {
+    let has = |k: &str| g.get(k).is_some_and(|v| !v.is_null() && *v != serde_json::json!(false) && *v != serde_json::json!([]));
+    if ["hidden", "asEquation", "read", "units"].iter().any(|k| has(k)) {
+        return None;
+    }
+    let old = g["summary"].as_str()?;
+    let new = if has("curves") {
+        // read exactly from a PDF
+        if has("functions") || !old.starts_with("The graph shows x from") {
+            return None;
+        }
+        let list = |k: &str| g.get(k).filter(|v| v.is_array()).cloned().unwrap_or_else(|| serde_json::json!([]));
+        let mut curves = list("curves");
+        let left = |c: &serde_json::Value| c["start"][0].as_f64().unwrap_or(0.0).min(c["end"][0].as_f64().unwrap_or(0.0));
+        if !curves.as_array()?.iter().all(|c| c["start"].is_array() && c["end"].is_array() && c["continues"].is_array() && c["dashed"].is_boolean()) {
+            return None;
+        }
+        curves.as_array_mut()?.sort_by(|a, b| left(a).total_cmp(&left(b)));
+        nb_core::vector_graph::describe(&serde_json::json!({"axis_span": g["span"], "curves": curves, "points": list("points"), "marks": list("marks"), "blank_grid": false}))
+    } else {
+        let rec: GraphRecord = serde_json::from_value(g.clone()).ok()?;
+        let (fs, _) = base_of(&rec);
+        let first = fs.first()?;
+        let end = summary(&[], &rec.span);
+        if !old.starts_with(&first.label) || !old.ends_with(end.trim_start_matches(". ")) || fs.iter().map(|f| f.dots.len()).sum::<usize>() > rec.points.len() {
+            return None;
+        }
+        summary(&fs, &rec.span)
+    };
+    (new != old).then_some(new)
+}
+
 pub fn summary(fs: &[Function], span: &Span) -> String {
     let pieces: Vec<String> = fs
         .iter()
@@ -1827,16 +2071,15 @@ mod tests {
     }
 
     #[test]
-    fn descriptions_in_the_old_words() {
-        // Descriptions written by the reference program for a real notebook: y = ln(x^2 + 1)
+    fn a_graph_made_of_an_equation() {
         let g = make_graph(&["y = \\ln(x^{2} + 1)".into()], 0).unwrap();
         assert_eq!(g.span.y, [-0.35, 4.0]);
         assert_eq!(
             g.summary,
-            "y = ln(x^2 + 1): touches the x-axis at x = 0; crosses the y-axis at y = 0; valley at 0, 0. Shown for x from minus 5 to 5 and y from minus 0.35 to 4."
+            "y = ln(x^2 + 1): starts at the left edge, goes down to a valley at 0, 0, the origin; goes up to the right edge. Shown for x from minus 5 to 5 and y from minus 0.35 to 4."
         );
         let p = make_graph(&["y = x^{2} - 4".into()], 0).unwrap();
-        assert!(p.summary.starts_with("y = x^2 - 4: crosses the x-axis at x = minus 2, 2; crosses the y-axis at y = minus 4; valley at 0, minus 4."), "{}", p.summary);
+        assert!(p.summary.starts_with("y = x^2 - 4: starts at the left edge, goes down across the x-axis at x = minus 2 to a valley at 0, minus 4, on the y-axis;"), "{}", p.summary);
     }
 
     #[test]

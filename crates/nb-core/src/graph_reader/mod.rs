@@ -128,7 +128,7 @@ pub fn read(models: &engine::Models, picture: &Img) -> Result<serde_json::Value,
     let scores: Map<String, Value> = kinds.iter().map(|(k, v)| (k.clone(), json!(v))).collect();
     if best.0 != "graph" && best.0 != "blank_grid" {
         return Ok(json!({"status": "not_a_graph", "kind": best.0, "kind_scores": scores,
-            "message": format!("This picture looks like {}, so it was not read as a graph.", kind_words(&best.0))}));
+            "message": if best.0 == "not_graph" { "This picture does not look like a graph, so it was not read.".to_string() } else { format!("This picture looks like {}, so it was not read as a graph.", kind_words(&best.0)) }}));
     }
     let size = pixels::pixel_size(img.w, img.h, models.pixel_size());
     let (seg, marks) = pixels::predict(models, size, &img)?;

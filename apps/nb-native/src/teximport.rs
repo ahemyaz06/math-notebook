@@ -640,8 +640,11 @@ pub(crate) fn split_top(src: &str, sep: &str) -> Vec<String> {
 
 fn display_rows(body: &str, ctx: &mut Ctx) -> Vec<Block> {
     let label = crate::re(r"\\(label|tag)\{[^}]*\}|\\nonumber|\\notag");
+    // the space asked for after a row, \\[1mm], is not maths
+    let gap = crate::re(r"^\s*\[\s*-?(?:\d+\.?\d*|\.\d+)\s*(?:pt|in|cm|mm|em|ex|bp|pc)\s*\]");
     split_top(body, "\\\\")
         .into_iter()
+        .map(|row| gap.replace(&row, "").into_owned())
         .map(|row| split_top(&label.replace_all(&row, ""), "&").join(" ").trim().to_string())
         .filter(|r| !r.is_empty())
         .map(|latex| Block::Equation { latex: math_ok(latex, &mut ctx.notes) })
@@ -1273,7 +1276,16 @@ pub fn tex_to_blocks(source: &str) -> R<Imported> {
         if let Block::Heading { level, .. } = b {
             *level = (*level).min(6);
         }
+        // lines drawn inside an equation (\vcenter{\hbox{\rule{0.4pt}{3em}}}) say nothing
+        if let Block::Equation { latex } = b
+            && latex.contains("\\rule")
+        {
+            let bare = crate::re(r"\\rule\s*(?:\[[^\]]*\])?\s*\{[^{}]*\}\s*\{[^{}]*\}").replace_all(latex, "").into_owned();
+            *latex = crate::re(r"\\vcenter\s*\{\s*(?:\\hbox\s*\{\s*\}\s*)?\}|\\hbox\s*\{\s*\}").replace_all(&bare, "").trim().to_string();
+        }
     }
+    // an equation of spaces only (room left on the page) is not an equation
+    blocks.retain(|b| !matches!(b, Block::Equation { latex } if crate::re(r"^(?:\s|~|\\q?quad|\\[,;:! ])*$").is_match(latex)));
     if !ctx.unknown.is_empty() {
         ctx.notes.push(format!(
             "These commands are not known to the notebook, so only their text was kept: {}.",
@@ -1322,10 +1334,67 @@ pub fn blocks_html(blocks: &[Block]) -> String {
     })
 }
 
+/// "Example 1:" in bold at the start of a paragraph or list item, as lecture notes write it, as a
+/// heading at level 3 (as examples are in a PDF's pages), so H and 3 go from example to example.
+/// The rest of the paragraph follows it.
+fn with_example_headings(blocks: &[Block]) -> Vec<Block> {
+    let start = crate::re(r"(?i)^\s*(Example\s+\d+[a-z]?(?:\s*\([^()]{2,60}\))?)\s*[:.]?\s*$");
+    // the heading's words and the runs after them, when these runs start with an example's label
+    let split = |runs: &[Run]| -> Option<(Run, Vec<Run>)> {
+        let first = runs.iter().position(|r| r.line_break || r.latex.is_some() || r.text.as_deref().is_some_and(|t| !t.trim().is_empty()))?;
+        let label = start.captures(runs[first].text.as_deref().filter(|_| runs[first].bold)?)?[1].to_string();
+        let mut rest = runs[first + 1..].to_vec();
+        if let Some(t) = rest.first_mut().and_then(|r| r.text.as_mut()) {
+            *t = t.trim_start_matches([':', ' ', '\u{a0}']).to_string();
+        }
+        rest.retain(|r| r.line_break || r.latex.is_some() || r.text.as_deref().is_some_and(|t| !t.is_empty()));
+        Some((Run { text: Some(label), ..Default::default() }, rest))
+    };
+    let mut out = Vec::new();
+    for b in blocks {
+        match b {
+            Block::Paragraph { runs } => match split(runs) {
+                Some((label, rest)) => {
+                    out.push(Block::Heading { level: 3, runs: vec![label] });
+                    if !rest.is_empty() {
+                        out.push(Block::Paragraph { runs: rest });
+                    }
+                }
+                None => out.push(b.clone()),
+            },
+            // a list whose items are the examples: each is a heading and a paragraph; the items
+            // between them (the parts of an example) stay lists
+            Block::List { ordered, items, start: first } if items.iter().any(|it| split(&it.runs).is_some()) => {
+                let mut part: Vec<Item> = Vec::new();
+                let mut from = *first;
+                for it in items {
+                    let Some((label, rest)) = split(&it.runs) else {
+                        part.push(it.clone());
+                        continue;
+                    };
+                    if !part.is_empty() {
+                        out.push(Block::List { ordered: *ordered, items: std::mem::take(&mut part), start: from });
+                    }
+                    from = None;
+                    out.push(Block::Heading { level: 3, runs: vec![label] });
+                    if !rest.is_empty() {
+                        out.push(Block::Paragraph { runs: rest });
+                    }
+                }
+                if !part.is_empty() {
+                    out.push(Block::List { ordered: *ordered, items: part, start: from });
+                }
+            }
+            _ => out.push(b.clone()),
+        }
+    }
+    out
+}
+
 /// The blocks as HTML; each graph is handed to `add_graph`, which keeps it and gives its id.
 pub fn blocks_html_with(blocks: &[Block], add_graph: &mut dyn FnMut(&serde_json::Value) -> String) -> String {
     let mut out = String::new();
-    for b in blocks {
+    for b in &with_example_headings(blocks) {
         match b {
             Block::Graph { graph } => {
                 let id = add_graph(graph);
@@ -1333,7 +1402,7 @@ pub fn blocks_html_with(blocks: &[Block], add_graph: &mut dyn FnMut(&serde_json:
                 out.push_str(&format!(
                     r#"<p class="graph-line" data-graph-id="{}">{}</p>"#,
                     escape_attr(&id),
-                    escape_text(&format!("Graph: {words} Press Enter to explore it by sound."))
+                    escape_text(&crate::doc::graph_line_text("Graph", &words))
                 ));
             }
             Block::Heading { level, runs } => {

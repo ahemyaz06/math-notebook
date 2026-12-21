@@ -213,7 +213,7 @@ fn primed(n: &Node) -> Option<(u8, &Node)> {
     (order > 0).then_some((order, n))
 }
 
-fn is_minus_one(n: &Node) -> bool {
+pub(crate) fn is_minus_one(n: &Node) -> bool {
     matches!(unwrap(n), Node::Neg(a) if matches!(&**a, Node::Num(v) if v.parse::<f64>().ok() == Some(1.0)))
 }
 
@@ -259,7 +259,7 @@ fn simple_function(name: &str, v: f64) -> Option<f64> {
         _ => return None,
     })
 }
-fn inverse_of(name: &str) -> Option<&'static str> {
+pub(crate) fn inverse_of(name: &str) -> Option<&'static str> {
     Some(match name {
         "sin" => "arcsin",
         "cos" => "arccos",

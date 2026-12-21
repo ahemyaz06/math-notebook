@@ -3,7 +3,7 @@
   "blocks": [
    {
     "type": "graph",
-    "summary": "y = sin(x): crosses the x-axis at x = minus 3.14, 0, 3.14; crosses the y-axis at y = 0; peak at 1.57, 1; valley at minus 1.57, minus 1. Shown for x from minus 4 to 4 and y from minus 2 to 2. Marked: solid dot at 0, 0; solid dot at 1.5708, 1.",
+    "summary": "y = sin(x): starts at the left edge, goes down across the x-axis at x = minus 3.14 to a valley at minus 1.57, minus 1; goes up across both axes at the origin to a peak at 1.57, 1; goes down across the x-axis at x = 3.14 to the right edge. Shown for x from minus 4 to 4 and y from minus 2 to 2. Marked: solid dot at 0, 0; solid dot at 1.5708, 1.",
     "span": {
      "x": [
       -4,
@@ -42,7 +42,7 @@
   "blocks": [
    {
     "type": "graph",
-    "summary": "The function: touches the x-axis at x = 0; crosses the y-axis at y = 0; valley at 0, 0; the curve starts at minus 2, 4; the curve ends at 2, 4. Shown for x from minus 3 to 3 and y from minus 1 to 5. Drawn on the page; its formula is not shown, as on paper.",
+    "summary": "The function: the curve starts at minus 2, 4; goes down to a valley at 0, 0, the origin; goes up; the curve ends at 2, 4. Shown for x from minus 3 to 3 and y from minus 1 to 5. Drawn on the page; its formula is not shown, as on paper.",
     "span": {
      "x": [
       -3,
@@ -65,7 +65,7 @@
    },
    {
     "type": "graph",
-    "summary": "The function: crosses the x-axis at x = 0; crosses the y-axis at y = 0; the curve starts at 0, 0; the curve ends at 4, 2; solid dot at 0, 0. Shown for x from minus 1 to 5 and y from minus 1 to 3. Drawn on the page; its formula is not shown, as on paper.",
+    "summary": "The function: the curve starts at 0, 0; goes up; the curve ends at 4, 2. Shown for x from minus 1 to 5 and y from minus 1 to 3. Drawn on the page; its formula is not shown, as on paper.",
     "span": {
      "x": [
       -1,
@@ -194,7 +194,7 @@
    },
    {
     "type": "graph",
-    "summary": "The function: crosses the y-axis at y = minus 1; vertical asymptote at x = 1; the curve starts at minus 3, minus 0.25. Shown for x from minus 3 to 4 and y from minus 4 to 4. Drawn on the page; its formula is not shown, as on paper.",
+    "summary": "The function: the curve starts at minus 3, minus 0.25; goes down across the y-axis at y = minus 1, without end, beside the vertical asymptote at x = 1; on its other side comes down from the top to the right edge. Shown for x from minus 3 to 4 and y from minus 4 to 4. Drawn on the page; its formula is not shown, as on paper.",
     "span": {
      "x": [
       -3,
@@ -217,7 +217,7 @@
    },
    {
     "type": "graph",
-    "summary": "The function: crosses the x-axis at x = 0; crosses the y-axis at y = 0; peak at 1.57, 1; valley at minus 1.57, minus 1; the curve starts at minus 3.14, 0; the curve ends at 3.14, 0. Shown for x from minus 3.5 to 3.5 and y from minus 1.5 to 1.5. Drawn on the page; its formula is not shown, as on paper.",
+    "summary": "The function: the curve starts at minus 3.14, 0; goes down to a valley at minus 1.57, minus 1; goes up across both axes at the origin to a peak at 1.57, 1; goes down; the curve ends at 3.14, 0. Shown for x from minus 3.5 to 3.5 and y from minus 1.5 to 1.5. Drawn on the page; its formula is not shown, as on paper.",
     "span": {
      "x": [
       -3.5,
@@ -240,7 +240,7 @@
    },
    {
     "type": "graph",
-    "summary": "The function: crosses the x-axis at x = 1.57, 4.71; crosses the y-axis at y = 1; valley at 3.14, minus 1; the curve starts at 0, 1; the curve ends at 6.28, 1. Shown for x from 0 to 6.5 and y from minus 1.5 to 1.5. Drawn on the page; its formula is not shown, as on paper.",
+    "summary": "The function: the curve starts at 0, 1; goes down across the x-axis at x = 1.57 to a valley at 3.14, minus 1; goes up across the x-axis at x = 4.71; the curve ends at 6.28, 1. Shown for x from 0 to 6.5 and y from minus 1.5 to 1.5. Drawn on the page; its formula is not shown, as on paper.",
     "span": {
      "x": [
       0,
@@ -263,7 +263,7 @@
    },
    {
     "type": "graph",
-    "summary": "The function: crosses the x-axis at x = 1; vertical asymptote at x = 0. Shown for x from minus 1 to 4 and y from minus 3 to 3. Drawn on the page; its formula is not shown, as on paper.",
+    "summary": "The function: comes up from the bottom beside the vertical asymptote at x = 0, then across the x-axis at x = 1 to the right edge. Shown for x from minus 1 to 4 and y from minus 3 to 3. Drawn on the page; its formula is not shown, as on paper.",
     "span": {
      "x": [
       -1,
@@ -286,7 +286,7 @@
    },
    {
     "type": "graph",
-    "summary": "The function: crosses the x-axis at x = minus 1, 1; crosses the y-axis at y = minus 1; valley at 0, minus 1; sharp corner at 0, minus 1. Shown for x from minus 3 to 3 and y from minus 2 to 3. Drawn on the page; its formula is not shown, as on paper.",
+    "summary": "The function: starts at the left edge, goes down across the x-axis at x = minus 1 to a sharp valley at 0, minus 1, on the y-axis; goes up across the x-axis at x = 1 to the right edge. Shown for x from minus 3 to 3 and y from minus 2 to 3. Drawn on the page; its formula is not shown, as on paper.",
     "span": {
      "x": [
       -3,
@@ -309,7 +309,7 @@
    },
    {
     "type": "graph",
-    "summary": "The function: crosses the x-axis at x = minus 2; crosses the y-axis at y = 2; peak at 0, 2; the curve starts at minus 2, 0; the curve ends at 2, 4; jump at x = 0: solid dot at 0, 2; jump at x = 0: open dot at 0, 0. Shown for x from minus 3 to 3 and y from minus 1 to 5. Drawn on the page; its formula is not shown, as on paper.",
+    "summary": "The function: the curve starts at minus 2, 0; goes up to x = 0; jump at x = 0: solid dot at 0, 2; jump at x = 0: open dot at 0, 0; peak at 0, 2; goes up; the curve ends at 2, 4. Shown for x from minus 3 to 3 and y from minus 1 to 5. Drawn on the page; its formula is not shown, as on paper.",
     "span": {
      "x": [
       -3,
@@ -384,7 +384,7 @@
    },
    {
     "type": "graph",
-    "summary": "The function: crosses the x-axis at x = 0; crosses the y-axis at y = 0; the curve starts at minus 2, minus 2; the curve ends at 2, 2. Shown for x from minus 3 to 3 and y from minus 3 to 3. Drawn on the page; its formula is not shown, as on paper.",
+    "summary": "The function: the curve starts at minus 2, minus 2; goes up across both axes at the origin; the curve ends at 2, 2. Shown for x from minus 3 to 3 and y from minus 3 to 3. Drawn on the page; its formula is not shown, as on paper.",
     "span": {
      "x": [
       -3,
@@ -422,7 +422,7 @@
   "blocks": [
    {
     "type": "graph",
-    "summary": "The function: crosses the x-axis at x = minus 1.73, 0, 1.73; crosses the y-axis at y = 0; peak at minus 1, 2; valley at 1, minus 2. Shown for x from minus 2.5 to 2.5 and y from minus 3 to 3. Drawn on the page; its formula is not shown, as on paper.",
+    "summary": "The function: starts at the left edge, goes up across the x-axis at x = minus 1.73 to a peak at minus 1, 2; goes down across both axes at the origin to a valley at 1, minus 2; goes up across the x-axis at x = 1.73 to the right edge. Shown for x from minus 2.5 to 2.5 and y from minus 3 to 3. Drawn on the page; its formula is not shown, as on paper.",
     "span": {
      "x": [
       -2.5,
@@ -445,7 +445,7 @@
    },
    {
     "type": "graph",
-    "summary": "The function: crosses the x-axis at x = minus 1, 2; crosses the y-axis at y = minus 1; peak at 1, 2; valley at 0, minus 1; sharp corner at 1, 2; the curve starts at minus 1, 0; solid dot at minus 1, 0; jump at x = 0: solid dot at 0, minus 1; jump at x = 0: open dot at 0, 0. Shown for x from minus 1.5 to 3 and y from minus 1.5 to 2.5. Drawn on the page; its formula is not shown, as on paper. Also drawn: solid dot at 1, 2.",
+    "summary": "The function: the curve starts at minus 1, 0; goes down to x = 0; jump at x = 0: solid dot at 0, minus 1; jump at x = 0: open dot at 0, 0; valley at 0, minus 1; goes up to a sharp peak at 1, 2; goes down across the x-axis at x = 2 to the right edge. Shown for x from minus 1.5 to 3 and y from minus 1.5 to 2.5. Drawn on the page; its formula is not shown, as on paper. Also drawn: solid dot at 1, 2.",
     "span": {
      "x": [
       -1.5,
@@ -497,7 +497,7 @@
    },
    {
     "type": "graph",
-    "summary": "The function: crosses the x-axis at x = 0, 3.14; crosses the y-axis at y = 0; peak at 1.57, 1; valley at 4.71, minus 1; the curve starts at 0, 0; the curve ends at 6.28, minus 0.0032. Shown for x from 0 to 6.5 and y from minus 1.2 to 1.2. Drawn on the page; its formula is not shown, as on paper.",
+    "summary": "The function: the curve starts at 0, 0; goes up to a peak at 1.57, 1; goes down across the x-axis at x = 3.14 to a valley at 4.71, minus 1; goes up; the curve ends at 6.28, minus 0.0032. Shown for x from 0 to 6.5 and y from minus 1.2 to 1.2. Drawn on the page; its formula is not shown, as on paper.",
     "span": {
      "x": [
       0,

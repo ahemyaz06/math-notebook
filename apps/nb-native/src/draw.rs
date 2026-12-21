@@ -8,7 +8,6 @@
 //! points the curve only rises or only falls, so every peak and valley is at a point that was
 //! put down. A corner, a smooth point and a corner give a true parabola.
 
-use crate::graph::say;
 use serde::{Deserialize, Serialize};
 
 const EPS: f64 = 1e-9;
@@ -981,54 +980,6 @@ impl Shape {
             Shape::Derived(d) => d.segs.iter().position(|s| x >= s.x0 - EPS && x <= s.x1 + EPS).map_or(-1, |i| d.runs[i] as i64),
         }
     }
-}
-
-/// A drawing in words, for "describe" and for the graph's line in the document.
-pub fn describe_drawn(f: &Shape) -> Vec<String> {
-    let marks = f.landmarks();
-    let dots = f.dots();
-    let list = |kind: &str| marks.iter().filter(|l| l.kind == kind).collect::<Vec<_>>();
-    let mut parts = Vec::new();
-    let zeros: Vec<&Mark> = marks.iter().filter(|l| l.kind == "x-axis" || l.kind == "origin").collect();
-    let crossing: Vec<String> = zeros.iter().filter(|l| !l.touches).map(|l| say(l.x)).collect();
-    let touching: Vec<String> = zeros.iter().filter(|l| l.touches).map(|l| say(l.x)).collect();
-    if !crossing.is_empty() {
-        parts.push(format!("crosses the x-axis at x = {}", crossing.join(", ")));
-    }
-    if !touching.is_empty() {
-        parts.push(format!("touches the x-axis at x = {}", touching.join(", ")));
-    }
-    if let Some(y) = list("y-axis").first().or(list("origin").first()) {
-        parts.push(format!("crosses the y-axis at y = {}", say(y.y)));
-    }
-    for l in list("maximum") {
-        parts.push(format!("peak at {}, {}", say(l.x), say(l.y)));
-    }
-    for l in list("minimum") {
-        parts.push(format!("valley at {}, {}", say(l.x), say(l.y)));
-    }
-    let mut jumps: Vec<f64> = Vec::new();
-    for d in dots.iter().filter(|d| d.jump) {
-        if !jumps.contains(&d.x) {
-            jumps.push(d.x);
-        }
-    }
-    for x in jumps {
-        parts.push(format!("jump at x = {}", say(x)));
-    }
-    for d in dots.iter().filter(|o| o.hole) {
-        parts.push(format!("hole at {}, {}", say(d.x), say(d.y)));
-    }
-    for l in list("corner") {
-        parts.push(format!("sharp corner at {}, {}", say(l.x), say(l.y)));
-    }
-    for l in list("endpoint") {
-        parts.push(format!("{} at {}, {}{}", if l.start { "starts" } else { "ends" }, say(l.x), say(l.y), if l.included { "" } else { ", not including that point" }));
-    }
-    for d in dots.iter().filter(|o| !o.jump && o.single) {
-        parts.push(format!("{} at {}, {}", d.kind(), say(d.x), say(d.y)));
-    }
-    parts
 }
 
 /// The next free letter for a drawn function: f, g, h, then p, q, r ...

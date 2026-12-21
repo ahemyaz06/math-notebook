@@ -27,7 +27,7 @@ With NVDA
 ---------
 NVDA reads each equation inside the text in MathCAT's words, as in Word, and tables as tables.
 No add-on is needed. The file mathNotebook-*.nvda-addon is the add-on 0.9.0 used for answer
-lines; 0.9.1 does not need it, and it does no harm if it is installed.
+lines; later versions do not need it, and it does no harm if it is installed.
 
 Your files and settings
 -----------------------

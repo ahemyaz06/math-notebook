@@ -199,13 +199,30 @@ fn every_way_to_a_locked_action_is_refused() {
     for _ in 0..lines {
         frames(&mut app, &ctx, 2, tap(egui::Key::ArrowDown, false, false));
     }
-    frames(&mut app, &ctx, 3, tap(egui::Key::Enter, false, false));
+    let (focus, nodes) = frames(&mut app, &ctx, 3, tap(egui::Key::Enter, false, false));
     let part = app.graph_menu_words().expect("the part Lines");
     assert_eq!(part[0], "Add the tangent line here (T), locked by your teacher", "{part:?}");
     assert!(part.iter().any(|w| w == "Add a secant line through this point and another one, locked by your teacher"));
     assert!(part.iter().any(|w| w == "Add a horizontal line, y = a number you type"), "not locked: {part:?}");
+    // a locked item is reached by the arrows but unavailable: NVDA says "unavailable", and
+    // Enter or Space on it does nothing (the menu stays, nothing is said)
+    assert_eq!(nodes[&focus].role(), Role::MenuItem);
+    assert!(nodes[&focus].is_disabled(), "the tangent item is unavailable");
+    let said = app.status().to_string();
     frames(&mut app, &ctx, 3, tap(egui::Key::Enter, false, false));
-    assert_eq!(app.status(), tangent, "chosen from the menu");
+    frames(&mut app, &ctx, 3, tap(egui::Key::Space, false, false));
+    assert_eq!(app.status(), said, "a locked item cannot be chosen");
+    assert_eq!(app.graph_menu_words().as_deref(), Some(&part[..]), "still in the part Lines");
+    // the horizontal line is not locked: it is available
+    let horizontal = part.iter().position(|w| w.starts_with("Add a horizontal line")).unwrap();
+    let mut focus = focus;
+    let mut nodes = nodes;
+    for _ in 0..horizontal {
+        (focus, nodes) = frames(&mut app, &ctx, 2, tap(egui::Key::ArrowDown, false, false));
+    }
+    assert!(!nodes[&focus].is_disabled(), "{:?}", nodes[&focus].label());
+    frames(&mut app, &ctx, 2, tap(egui::Key::Escape, false, false));
+    frames(&mut app, &ctx, 2, tap(egui::Key::Escape, false, false));
     assert!(app.graph_menu_words().is_none());
     // nothing was added by any of them; what is not locked still works
     assert_eq!(line_count(&app), before);
@@ -215,6 +232,12 @@ fn every_way_to_a_locked_action_is_refused() {
     frames(&mut app, &ctx, 2, tap(egui::Key::Escape, false, false));
     explore(&mut app, &ctx, 1);
     assert!(app.graph_mode().unwrap().locks.is_empty());
+    // and its menu has nothing unavailable
+    let (_, nodes) = frames(&mut app, &ctx, 3, tap(egui::Key::Enter, true, false));
+    let words = app.graph_menu_words().expect("the second graph's menu");
+    assert!(words.iter().all(|w| !w.contains("locked")), "{words:?}");
+    assert!(nodes.values().filter(|n| n.role() == Role::MenuItem).all(|n| !n.is_disabled()));
+    frames(&mut app, &ctx, 2, tap(egui::Key::Escape, false, false));
     frames(&mut app, &ctx, 2, tap(egui::Key::T, false, false));
     assert!(app.status().starts_with("Tangent line at x = 0"), "{}", app.status());
 }

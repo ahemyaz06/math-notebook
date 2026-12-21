@@ -104,7 +104,7 @@ fn graphs_and_pictures_from_a_course_pdf() {
     assert_eq!(lines.len(), 2, "{html}");
     for l in &lines {
         assert!(l.contains(r#"data-short="true""#) && l.contains("data-picture=\""), "{l}");
-        assert!(l.contains("Graph: The graph shows x from"), "{l}");
+        assert!(l.contains("Graph: Description: The graph shows x from"), "{l}");
         assert!(l.contains("The rest of the description is hidden; F4 shows it."), "{l}");
     }
     assert_eq!(app.nb.graphs.len(), 4);
@@ -117,7 +117,7 @@ fn graphs_and_pictures_from_a_course_pdf() {
     // curves: its yellow axes are taken for two more curves. Known and left as it is: these
     // models read real pictures better on the whole.
     for l in &shapes {
-        assert!(l.contains("data-picture=\"") && (l.contains(">Graph, shape only: The curve starts") || l.contains(">Graph, shape only: Curve 1 starts")), "{l}");
+        assert!(l.contains("data-picture=\"") && (l.contains(">Graph, shape only: Description: The curve starts") || l.contains(">Graph, shape only: Description: Curve 1 starts")), "{l}");
     }
     for (_, g) in app.nb.graphs.iter().filter(|(_, g)| g["units"] == "shape") {
         let rec: nb_native::graph::GraphRecord = serde_json::from_value(g.clone()).unwrap();

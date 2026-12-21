@@ -53,7 +53,7 @@ fn settle(app: &mut NotebookApp, ctx: &egui::Context) {
 
 const ANSWER: &str = r#"[
   {"tag_name": "v0.10.0", "draft": true, "html_url": "https://github.com/ahemyaz06/math-notebook/releases/tag/v0.10.0"},
-  {"tag_name": "v0.9.2", "draft": false, "prerelease": true, "html_url": "https://github.com/ahemyaz06/math-notebook/releases/tag/v0.9.2"},
+  {"tag_name": "v0.9.99", "draft": false, "prerelease": true, "html_url": "https://github.com/ahemyaz06/math-notebook/releases/tag/v0.9.99"},
   {"tag_name": "v0.9.1", "draft": false, "html_url": "https://github.com/ahemyaz06/math-notebook/releases/tag/v0.9.1"},
   {"tag_name": "v0.8.2.2", "draft": false, "html_url": "https://github.com/ahemyaz06/math-notebook/releases/tag/v0.8.2.2"}
 ]"#;
@@ -66,9 +66,9 @@ fn a_newer_version_is_told_with_its_download_page() {
     app.run(Cmd::CheckUpdates, &ctx);
     assert_eq!(app.status(), "Checking for a newer version.");
     settle(&mut app, &ctx);
-    // the draft (0.10.0) is left out; the pre-release 0.9.2 counts
+    // the draft (0.10.0) is left out; the pre-release 0.9.99 counts
     let words = app.dialog_words().expect("a box says it");
-    assert!(words.starts_with(&format!("Math Notebook 0.9.2 is available. You have {}.", env!("CARGO_PKG_VERSION"))), "{words}");
+    assert!(words.starts_with(&format!("Math Notebook 0.9.99 is available. You have {}.", env!("CARGO_PKG_VERSION"))), "{words}");
     assert!(words.contains("extract it into a new folder"), "{words}");
 }
 
@@ -104,7 +104,7 @@ fn at_start_only_when_turned_on_and_only_a_newer_version_is_told() {
     // on, and a newer version is out: told
     let (mut app, ctx) = setup("start-newer", Some(ANSWER), true);
     settle(&mut app, &ctx);
-    assert!(app.dialog_words().is_some_and(|w| w.starts_with("Math Notebook 0.9.2 is available.")), "{:?}", app.dialog_words());
+    assert!(app.dialog_words().is_some_and(|w| w.starts_with("Math Notebook 0.9.99 is available.")), "{:?}", app.dialog_words());
     // on, but nothing newer, or no answer: nothing is said at start
     let (mut app, ctx) = setup("start-newest", Some(r#"[{"tag_name": "v0.9.1", "draft": false}]"#), true);
     settle(&mut app, &ctx);

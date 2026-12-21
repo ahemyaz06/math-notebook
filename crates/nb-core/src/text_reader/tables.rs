@@ -325,5 +325,5 @@ pub const CMEX_WIDTHS: &[(&str, &[(f64, f64)])] = &[
     (r#"|"#, &[(0.333, 0.6)]),
     (r#"‖"#, &[(0.5, 0.6)]),
 ];
-pub const VERSION: i64 = 12;
+pub const VERSION: i64 = 13;
 pub const DRAWING_NOTE: &str = r#"A drawing is here that the notebook could not read."#;

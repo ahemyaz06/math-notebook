@@ -373,9 +373,9 @@ fn f4_hides_and_shows_a_graph_description() {
     frames(&mut app, &ctx, 1, vec![key(egui::Key::F4, Default::default())]);
     assert_eq!(app.status(), "Description hidden. F4 shows it again.");
     let html = app.nb.doc.to_html();
-    assert!(html.contains(r#"data-short="true">Graph: y = x^2 - 4: crosses the x-axis at x = minus 2, 2; crosses the y-axis at y = minus 4; valley at 0, minus 4. The rest of the description is hidden; F4 shows it. Press Enter to explore it by sound.</p>"#), "{html}");
+    assert!(html.contains(r#"data-short="true">Graph: Description: y = x^2 - 4: starts at the left edge, goes down across the x-axis at x = minus 2 to a valley at 0, minus 4, on the y-axis; goes up across the x-axis at x = 2 to the right edge. The rest of the description is hidden; F4 shows it. Press Enter to explore it by sound.</p>"#), "{html}");
     frames(&mut app, &ctx, 1, vec![key(egui::Key::F4, Default::default())]);
-    assert!(app.status().starts_with("Description shown. y = x^2 - 4: crosses"), "{}", app.status());
+    assert!(app.status().starts_with("Description shown. y = x^2 - 4: starts at the left edge"), "{}", app.status());
     assert!(!app.nb.doc.to_html().contains("data-short"));
     frames(&mut app, &ctx, 1, vec![key(egui::Key::F4, egui::Modifiers { shift: true, ..Default::default() })]);
     assert_eq!(app.status(), "Descriptions hidden for 1 graph. Shift+F4 shows them again.");
@@ -419,7 +419,7 @@ fn a_graph_to_draw_on() {
     let ctrl_shift = egui::Modifiers { ctrl: true, shift: true, command: true, ..Default::default() };
     frames(&mut app, &ctx, 2, vec![key(egui::Key::G, ctrl_shift)]);
     assert!(app.status().starts_with("Editing on. Arrow keys move, Enter puts a point"), "{}", app.status());
-    assert!(app.nb.doc.to_html().contains("Graph: Empty graph, ready to draw on."), "{}", app.nb.doc.to_html());
+    assert!(app.nb.doc.to_html().contains("Graph: Description: Empty graph, ready to draw on."), "{}", app.nb.doc.to_html());
     // a point at (1, 2): right, up, up (step 0.5 is the setting's default)
     let right = key(egui::Key::ArrowRight, none);
     let up = key(egui::Key::ArrowUp, none);
@@ -433,7 +433,7 @@ fn a_graph_to_draw_on() {
     // Escape leaves graph mode: the graph line says what is drawn, and the notebook keeps the point
     frames(&mut app, &ctx, 2, vec![key(egui::Key::Escape, none)]);
     let html = app.nb.doc.to_html();
-    assert!(html.contains("Graph: f(x), drawn: solid dot at 1, 2. Shown for x from minus 5 to 5 and y from minus 5 to 5. Press Enter to explore it by sound."), "{html}");
+    assert!(html.contains("Graph: Description: f(x), drawn: solid dot at 1, 2. Shown for x from minus 5 to 5 and y from minus 5 to 5. Press Enter to explore it by sound."), "{html}");
     let saved = serde_json::to_string(&app.nb.graphs[0].1["drawings"]).unwrap();
     assert_eq!(saved, r#"[{"name":"f","pieces":[{"points":[{"x":1,"y":2}]}]}]"#);
 }

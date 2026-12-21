@@ -6,14 +6,16 @@
 
 use crate::doc::{AtomKind, Document};
 use crate::equation::latex_to_plain;
+use crate::graphpic::{DOT, Ink, NUMBER, Picture};
 use crate::mathdraw::{MBox, Measure, Op};
+use eframe::egui::{Color32, Pos2, Rect, Vec2, pos2, vec2};
 use krilla::Document as Pdf;
 use krilla::destination::XyzDestination;
 use krilla::geom::{PathBuilder, Point};
 use krilla::metadata::Metadata;
 use krilla::outline::{Outline, OutlineNode};
 use krilla::page::PageSettings;
-use krilla::paint::{Fill, Stroke};
+use krilla::paint::{Fill, FillRule, LineJoin, Stroke, StrokeDash};
 use krilla::tagging::{ContentTag, ListNumbering, SpanTag, Tag, TagGroup, TagTree, TableHeaderScope};
 use krilla::text::{Font, TextDirection};
 use std::num::NonZeroU16;
@@ -23,6 +25,8 @@ const PAGE_W: f32 = 612.0;
 const PAGE_H: f32 = 792.0;
 const MARGIN: f32 = 72.0;
 const BODY: f32 = 11.5;
+/// A graph's size in the file, in points (72 an inch): as in the window.
+pub const PICTURE: Vec2 = vec2(crate::graphpic::WIDTH, crate::graphpic::HEIGHT - 6.0);
 
 struct Face {
     font: Font,
@@ -117,6 +121,7 @@ enum Draw {
     Text { x: f32, y: f32, text: String, bold: bool, italic: bool, size: f32, underline: bool, w: f32 },
     Math { x: f32, y: f32, b: MBox, alt: String },
     Line { a: (f32, f32), b: (f32, f32), width: f32 },
+    Graph { r: Rect, inks: Vec<Ink> },
 }
 
 struct Writer<'a> {
@@ -318,7 +323,8 @@ fn build(t: T, drawn: &mut Vec<Vec<Drawn>>, into: &mut TagGroup) {
 }
 
 /// The notebook's document as tagged PDF bytes (with the notebook attached when `attach` is Some).
-pub fn make_pdf(doc: &Document, title: &str, words: &dyn Fn(&str, bool) -> String, attach: Option<&str>) -> Result<Vec<u8>, String> {
+/// `graphs`: the notebook's graphs, drawn above their descriptions.
+pub fn make_pdf(doc: &Document, graphs: &[(String, serde_json::Value)], title: &str, words: &dyn Fn(&str, bool) -> String, attach: Option<&str>) -> Result<Vec<u8>, String> {
     let fonts = Fonts::load()?;
     let mut w = Writer { fonts, words, contents: Vec::new(), page: 0, y: MARGIN, outline: Vec::new() };
     let width = PAGE_W - 2.0 * MARGIN;
@@ -417,6 +423,28 @@ pub fn make_pdf(doc: &Document, title: &str, words: &dyn Fn(&str, bool) -> Strin
             line += 1;
             continue;
         }
+        if let Some(id) = b.attr("data-graph-id") {
+            let text: String = doc.text.chars().skip(s).take(e - s).collect();
+            let g = crate::graphpic::exported(id, &text, graphs);
+            if let Some(pic) = &g.picture {
+                // (on one page with the first lines of its description)
+                w.need(PICTURE.y + BODY * 5.0);
+                let r = Rect::from_min_size(pos2(MARGIN, w.y), PICTURE);
+                w.content(vec![Draw::Graph { r, inks: pic.inks(r, false) }]);
+                w.y += PICTURE.y + 4.0;
+            }
+            let mut words = Vec::new();
+            for (part, bold) in [(&g.name, true), (&g.words, false)] {
+                for word in part.split_whitespace() {
+                    words.push(Piece::Word { text: word.into(), bold, italic: false, underline: false });
+                    words.push(Piece::Space);
+                }
+            }
+            let c = w.flow(&words, BODY, MARGIN, width, false, false, BODY * 0.8);
+            tree.push(T::G(K::P, c));
+            line += 1;
+            continue;
+        }
         let only_eq = {
             let eqs: Vec<_> = doc.atoms.iter().filter(|a| a.start >= s && a.end() <= e && matches!(a.kind, AtomKind::Equation { .. })).collect();
             let text: String = doc.text.chars().skip(s).take(e - s).collect();
@@ -455,6 +483,13 @@ pub fn make_pdf(doc: &Document, title: &str, words: &dyn Fn(&str, bool) -> Strin
                         draw_math(&mut surface, b, *x, *y, &w.fonts.maths);
                         surface.end_tagged();
                         drawn[ci].push(Drawn::Formula(Some(alt.clone()), id));
+                    }
+                    Draw::Graph { r, inks } => {
+                        // (decoration: its description is the text under it)
+                        let artifact = krilla::tagging::Artifact::new(krilla::tagging::ArtifactType::Other, None);
+                        surface.start_tagged(ContentTag::Artifact(artifact));
+                        draw_graph(&mut surface, *r, inks, &w.fonts.regular);
+                        surface.end_tagged();
                     }
                     Draw::Line { a, b, width } => {
                         let artifact = krilla::tagging::Artifact::new(krilla::tagging::ArtifactType::Other, None);
@@ -503,6 +538,77 @@ pub fn make_pdf(doc: &Document, title: &str, words: &dyn Fn(&str, bool) -> Strin
     }
 }
 
+/// A graph, as lines and text (sharp at any size, not a picture made of dots).
+fn draw_graph(surface: &mut krilla::surface::Surface, r: Rect, inks: &[Ink], face: &Face) {
+    let paint = |c: &Color32| krilla::paint::Paint::from(krilla::color::rgb::Color::new(c.r(), c.g(), c.b()));
+    let line = |c: &Color32, width: f32, dash: Option<StrokeDash>| Some(Stroke { paint: paint(c), width, dash, line_join: LineJoin::Round, ..Default::default() });
+    let polygon = |points: &[Pos2], close: bool| {
+        let mut pb = PathBuilder::new();
+        for (k, p) in points.iter().enumerate() {
+            if k == 0 { pb.move_to(p.x, p.y) } else { pb.line_to(p.x, p.y) }
+        }
+        if close {
+            pb.close();
+        }
+        pb.finish()
+    };
+    let corners = [r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom()];
+    let Some(edge) = polygon(&corners, true) else { return };
+    surface.push_clip_path(&edge, &FillRule::NonZero);
+    for ink in inks {
+        let (fill, stroke, path) = match ink {
+            Ink::Ground(c) => (Some(Fill { paint: paint(c), ..Default::default() }), None, polygon(&corners, true)),
+            // (twice as wide, as the half outside the picture is cut off)
+            Ink::Border(c) => (None, line(c, 2.0, None), polygon(&corners, true)),
+            Ink::Line { points, width, colour, dashed } => {
+                let dash = dashed.then(|| StrokeDash { array: vec![6.0, 5.0], offset: 0.0 });
+                (None, line(colour, *width, dash), polygon(points, false))
+            }
+            Ink::Dot { at, fill, edge } => {
+                // (a circle: a polygon of 32 corners is round at this size)
+                let round: Vec<Pos2> = (0..32).map(|k| *at + DOT * Vec2::angled(k as f32 * std::f32::consts::TAU / 32.0)).collect();
+                (Some(Fill { paint: paint(fill), ..Default::default() }), line(edge, 2.0, None), polygon(&round, true))
+            }
+            Ink::Number { at, text, left, colour } => {
+                let w = face.width(text, NUMBER);
+                let (x, y) = if *left { (at.x - w, at.y + NUMBER * 0.35) } else { (at.x - w / 2.0, at.y + NUMBER * 1.05) };
+                surface.set_stroke(None);
+                surface.set_fill(Some(Fill { paint: paint(colour), ..Default::default() }));
+                surface.draw_text(Point::from_xy(x, y), face.font.clone(), NUMBER, text, false, TextDirection::Auto);
+                continue;
+            }
+        };
+        surface.set_fill(fill);
+        surface.set_stroke(stroke);
+        if let Some(path) = path {
+            surface.draw_path(&path);
+        }
+    }
+    surface.set_stroke(None);
+    surface.set_fill(None);
+    surface.pop();
+}
+
+/// Graphs as PNG pictures, for Word: each is drawn as in a PDF, on a page of its own size, and
+/// PDFium (which opens PDFs here) turns that page into dots, three for each point (216 an inch).
+pub struct GraphPng(Face);
+impl GraphPng {
+    pub fn new() -> Option<GraphPng> {
+        Face::load("segoeui.ttf", 0).map(GraphPng)
+    }
+    pub fn make(&self, pic: &Picture) -> Result<Vec<u8>, String> {
+        let mut pdf = Pdf::new();
+        let r = Rect::from_min_size(pos2(0.0, 0.0), PICTURE);
+        let mut page = pdf.start_page_with(PageSettings::from_wh(PICTURE.x, PICTURE.y).ok_or("no page")?);
+        let mut surface = page.surface();
+        draw_graph(&mut surface, r, &pic.inks(r, false), &self.0);
+        surface.finish();
+        page.finish();
+        let bytes = pdf.finish().map_err(|e| format!("{e:?}"))?;
+        nb_core::pdf::first_page_png(&bytes, PICTURE.x as i32 * 3)
+    }
+}
+
 fn line_path(surface: &mut krilla::surface::Surface, a: (f32, f32), b: (f32, f32), width: f32) {
     let mut pb = PathBuilder::new();
     pb.move_to(a.0, a.1);
@@ -538,7 +644,7 @@ mod tests {
         );
         let words = |latex: &str, _: bool| format!("Equation: {}", latex_to_plain(latex));
         let nb = r#"{"format":"math-notebook","version":1,"name":"T","html":"<p>x</p>"}"#;
-        let pdf = make_pdf(&doc, "Limits", &words, Some(nb)).unwrap();
+        let pdf = make_pdf(&doc, &[], "Limits", &words, Some(nb)).unwrap();
         assert!(pdf.starts_with(b"%PDF-"));
         let text = String::from_utf8_lossy(&pdf);
         assert!(text.contains("/StructTreeRoot"), "tagged");

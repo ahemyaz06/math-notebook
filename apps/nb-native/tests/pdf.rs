@@ -13,7 +13,7 @@ fn the_pdf_reads_back() {
     );
     let words = |latex: &str, _: bool| format!("Equation: {}", latex_to_plain(latex));
     let nb = r#"{"format":"math-notebook","version":1,"name":"W","html":"<p>x</p>"}"#;
-    let bytes = nb_native::pdfexport::make_pdf(&doc, "Workshop 31", &words, Some(nb)).unwrap();
+    let bytes = nb_native::pdfexport::make_pdf(&doc, &[], "Workshop 31", &words, Some(nb)).unwrap();
     let (pages, text1, text2) = nb_core::pdf::with_pdfium(|p| {
         let pdf = p.load_pdf_from_byte_slice(&bytes, None).map_err(|e| e.to_string())?;
         let n = pdf.pages().len();

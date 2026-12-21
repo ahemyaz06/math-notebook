@@ -9,6 +9,7 @@ pub mod export;
 pub mod glyphs;
 pub mod graph;
 pub mod graph_mode;
+pub mod graphpic;
 pub mod guide;
 pub mod html;
 pub mod linecheck;
@@ -19,6 +20,7 @@ pub mod mathdraw;
 pub mod menus;
 pub mod notebook;
 pub mod omml;
+pub mod outside;
 pub mod pdfexport;
 pub mod pdfimport;
 pub mod sampled;
@@ -29,6 +31,7 @@ pub mod teacher;
 pub mod teximport;
 pub mod textikz;
 pub mod uiadoc;
+pub mod walk;
 pub mod update;
 
 /// A pattern, compiled the first time it is asked for and kept for the rest of the run. Building

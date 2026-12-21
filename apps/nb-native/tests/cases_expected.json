@@ -1,7 +1,7 @@
 [
  {
   "latex": "f(x) = \\begin{cases} x^{2} & x < 0 \\\\ x + 1 & x \\ge 0 \\end{cases}",
-  "summary": "f(x), piecewise (x^2 when x < 0; x + 1 when x >= 0): crosses the y-axis at y = 1; jump at x = 0: solid dot at 0, 1; jump at x = 0: open dot at 0, 0. Shown for x from minus 5 to 5 and y from minus 5 to 5.",
+  "summary": "f(x), piecewise (x^2 when x < 0; x + 1 when x >= 0): starts at the left edge, goes down to x = 0; jump at x = 0: open dot at 0, 0; jump at x = 0: solid dot at 0, 1; goes up to the right edge. Shown for x from minus 5 to 5 and y from minus 5 to 5.",
   "points": [
    {
     "kind": "solid dot",
@@ -25,12 +25,12 @@
  },
  {
   "latex": "y = \\begin{cases} x & x \\le 1 \\\\ 2 - x & \\text{otherwise} \\end{cases}",
-  "summary": "y, piecewise (x when x <= 1; 2 - x when otherwise): crosses the x-axis at x = 0, 2; crosses the y-axis at y = 0; peak at 1, 1; sharp corner at 1, 1. Shown for x from minus 5 to 5 and y from minus 5 to 5.",
+  "summary": "y, piecewise (x when x <= 1; 2 - x when otherwise): starts at the left edge, goes up across both axes at the origin to a sharp peak at 1, 1; goes down across the x-axis at x = 2 to the right edge. Shown for x from minus 5 to 5 and y from minus 5 to 5.",
   "points": []
  },
  {
   "latex": "y = \\sin x, \\quad x \\in [0, 2\\pi]",
-  "summary": "y = sin x (for 0 <= x <= 2 pi): crosses the x-axis at x = 0, 3.14; crosses the y-axis at y = 0; peak at 1.57, 1; valley at 4.71, minus 1; the curve starts at 0, 0; solid dot at 0, 0; solid dot at 6.28, 0. Shown for x from minus 5 to 5 and y from minus 5 to 5.",
+  "summary": "y = sin x (for 0 <= x <= 2 pi): the curve starts at 0, 0; goes up to a peak at 1.57, 1; goes down across the x-axis at x = 3.14 to a valley at 4.71, minus 1; goes up to the right edge. Shown for x from minus 5 to 5 and y from minus 5 to 5.",
   "points": [
    {
     "kind": "solid dot",
@@ -54,7 +54,7 @@
  },
  {
   "latex": "f(x) = \\begin{cases} x + 1 & x \\ne 1 \\\\ 5 & x = 1 \\end{cases}",
-  "summary": "f(x), piecewise (x + 1 when x != 1; 5 when x = 1): crosses the x-axis at x = minus 1; crosses the y-axis at y = 1; peak at 1, 5; the value at x = 1 is 5, away from the curve; hole at 1, 2: both sides go to 2. Shown for x from minus 5 to 5 and y from minus 5 to 5.",
+  "summary": "f(x), piecewise (x + 1 when x != 1; 5 when x = 1): starts at the left edge, goes up across the x-axis at x = minus 1 and the y-axis at y = 1 to x = 1; hole at 1, 2: both sides go to 2; the value at x = 1 is 5, away from the curve; peak at 1, 5; goes on up to the right edge. Shown for x from minus 5 to 5 and y from minus 5 to 5.",
   "points": [
    {
     "kind": "solid dot",
@@ -78,7 +78,7 @@
  },
  {
   "latex": "y = \\begin{cases} 1 & x < 2 \\\\ 3 & x > 2 \\end{cases}",
-  "summary": "y, piecewise (1 when x < 2; 3 when x > 2): crosses the y-axis at y = 1; horizontal asymptote y = 1 as x goes to minus infinity; horizontal asymptote y = 3 as x goes to infinity; jump at x = 2: open dot at 2, 1; jump at x = 2: open dot at 2, 3. Shown for x from minus 5 to 5 and y from minus 5 to 5.",
+  "summary": "y, piecewise (1 when x < 2; 3 when x > 2): horizontal asymptote y = 1 as x goes to minus infinity; starts at the left edge, runs level at y = 1 across the y-axis to x = 2; jump at x = 2: open dot at 2, 1; jump at x = 2: open dot at 2, 3; runs level at y = 3 to the right edge; horizontal asymptote y = 3 as x goes to infinity. Shown for x from minus 5 to 5 and y from minus 5 to 5.",
   "points": [
    {
     "kind": "open dot",
@@ -102,7 +102,7 @@
  },
  {
   "latex": "y = x^{2}, \\quad 0 < x < 2",
-  "summary": "y = x^2 (for 0 < x < 2): the curve starts at 0, 0, not including that point; the curve ends at 2, 4, not including that point; open dot at 0, 0; open dot at 2, 4. Shown for x from minus 5 to 5 and y from minus 5 to 5.",
+  "summary": "y = x^2 (for 0 < x < 2): the curve starts at 0, 0, not including that point; goes up; the curve ends at 2, 4, not including that point. Shown for x from minus 5 to 5 and y from minus 5 to 5.",
   "points": [
    {
     "kind": "open dot",

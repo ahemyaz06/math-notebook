@@ -17,6 +17,14 @@ use crate::graph::{self, Function, Kind, say};
 /// The places across the window where the sign is worked out.
 const PLACES: usize = 1200;
 
+/// Asked for the asymptotes of a student copy's graph that keeps them back.
+const ASYMPTOTES_HIDDEN: &str = "Your teacher left the asymptotes for you to find.";
+/// Where it rises and falls changes at the peaks and valleys, so it would give them away.
+const RISING_HIDDEN: &str = "Your teacher left the peaks and valleys for you to find, so where it rises and falls is not told.";
+/// told() keeps the inflection points back whenever anything is hidden, and the concavity
+/// changes exactly there.
+const CONCAVITY_HIDDEN: &str = "Your teacher left some points for you to find, so where it is concave up and down is not told.";
+
 /// What a stretch of the window is: the sign of g there (1, -1, 0), or no value (NONE).
 const NONE: i8 = 2;
 
@@ -149,14 +157,14 @@ fn run_words(rs: &[(f64, f64, i8)], up: &str, down: &str, level: &str) -> String
 }
 
 impl GraphMode {
-    /// The menu's line for each part.
+    /// The name of each submenu.
     pub(super) fn part_name(part: u8) -> &'static str {
         match part {
-            1 => "Points: jump between them, list them, go to an x",
-            2 => "This function: slope, limits, bend, asymptotes",
-            3 => "Derivatives: their curves, where it rises and falls, concave up and down",
-            4 => "Lines: tangent, normal, secant, horizontal, asymptotes",
-            _ => "More: notes, slope sound, step, width, difference",
+            1 => "Points of interest",
+            2 => "This function",
+            3 => "Derivatives",
+            4 => "Lines",
+            _ => "More",
         }
     }
 
@@ -252,7 +260,6 @@ impl GraphMode {
                 }
             }
         }
-        v.push(("Back to the main menu".into(), GKey::Menu));
         v
     }
 
@@ -281,6 +288,9 @@ impl GraphMode {
         if f.line.is_some() {
             return format!("{name} is a straight line: it does not bend, so it is neither concave up nor concave down.");
         }
+        if !self.hide.is_empty() {
+            return CONCAVITY_HIDDEN.into();
+        }
         let d2 = f.derivative(2);
         let (x0, x1) = (self.span.x[0], self.span.x[1]);
         let rs = runs(&|x| if f.y(x).is_finite() { Self::second_at(&f, &d2, x) } else { f64::NAN }, x0, x1, &self.breaks());
@@ -306,6 +316,9 @@ impl GraphMode {
             } else {
                 format!("{name} is a straight line: it {} everywhere, slope {}.", if m > 0.0 { "rises" } else { "falls" }, say(m))
             };
+        }
+        if self.hide.iter().any(|h| h == "extrema") {
+            return RISING_HIDDEN.into();
         }
         let (x0, x1) = (self.span.x[0], self.span.x[1]);
         let rs = runs(&|x| if f.y(x).is_finite() { f.slope(x) } else { f64::NAN }, x0, x1, &self.breaks());
@@ -359,6 +372,9 @@ impl GraphMode {
     }
 
     pub(super) fn asymptote_words(&self) -> String {
+        if self.hide.iter().any(|h| h == "asymptotes") {
+            return ASYMPTOTES_HIDDEN.into();
+        }
         let f = self.f().clone();
         let name = Self::short_name(&f);
         if f.line.is_some() {
@@ -390,6 +406,9 @@ impl GraphMode {
     }
 
     pub(super) fn add_asymptotes(&mut self) -> String {
+        if self.hide.iter().any(|h| h == "asymptotes") {
+            return ASYMPTOTES_HIDDEN.into();
+        }
         self.playing = None;
         let Some(of) = self.base_index().filter(|_| self.f().line.is_none()) else {
             return "Asymptote lines are added to the graph's own functions. Tab to one first.".into();
@@ -540,7 +559,10 @@ impl GraphMode {
 
     pub(super) fn list_points(&self) -> String {
         let name = Self::short_name(self.f());
-        let marks = &self.marks[self.index];
+        let marks: Vec<_> = self.told().collect();
+        if marks.is_empty() && !self.hide.is_empty() {
+            return format!("{name}: no points of interest to list. Your teacher left some for you to find.");
+        }
         if marks.is_empty() {
             return format!("{name} has no points of interest from x = {} to {}.", say(self.span.x[0]), say(self.span.x[1]));
         }
@@ -552,6 +574,7 @@ impl GraphMode {
 #[cfg(test)]
 mod tests {
     use super::super::*;
+    use super::{CONCAVITY_HIDDEN, RISING_HIDDEN};
 
     fn open(latex: &[&str], e: &mut Engine) -> GraphMode {
         unsafe { std::env::set_var("MATH_NOTEBOOK_TEST", "1") };
@@ -572,6 +595,20 @@ mod tests {
             g.concavity_words(),
             "Shown from x = minus 5 to 5. y = x^3 - 3x: concave down from x = minus 5 to 0; concave up from x = 0 to 5. Inflection point at 0, 0."
         );
+    }
+
+    /// A student copy: the rise/fall intervals end at the peak (-1) and valley (1), so hidden
+    /// peaks silence them; hiding anything keeps the inflection point (0, 0) back too.
+    #[test]
+    fn hidden_peaks_are_not_given_away_by_rising_or_concavity() {
+        let mut e = Engine::new();
+        let mut g = open(&["y = x^{3} - 3x"], &mut e);
+        g.hide = vec!["extrema".into()];
+        assert_eq!(g.rising_words(), RISING_HIDDEN);
+        assert_eq!(g.concavity_words(), CONCAVITY_HIDDEN);
+        g.hide = vec!["zeros".into()];
+        assert!(g.rising_words().contains("falling from x = minus 1 to 1"), "zeros hidden only: peaks may be told");
+        assert_eq!(g.concavity_words(), CONCAVITY_HIDDEN);
     }
 
     /// sin x from -5 to 5: f'' = -sin x, so concave down where sin x > 0: from -5 to -pi
@@ -686,7 +723,7 @@ mod tests {
         assert!(said(g.key(GKey::Derive(1), &mut e)).contains("student preview"));
     }
 
-    /// The menu is short: five parts, each ending with the way back.
+    /// The menu is short, with five submenus.
     #[test]
     fn the_menu_in_parts() {
         let mut e = Engine::new();
@@ -696,8 +733,8 @@ mod tests {
         for part in 1..=5 {
             assert!(items.iter().any(|(_, k)| *k == GKey::Sub(part)), "part {part} is in the menu");
             let Some(Out::Menu { title, items: sub }) = g.key(GKey::Sub(part), &mut e).into_iter().next() else { panic!("part {part} opens") };
-            assert!(title.ends_with(", on y = x^2"), "{title}");
-            assert_eq!(sub.last().unwrap().1, GKey::Menu, "part {part} ends with the way back");
+            assert_eq!(title, GraphMode::part_name(part));
+            assert!(GKey::Sub(part).opens_menu() && sub.iter().all(|(_, k)| !k.opens_menu()), "part {part} holds commands only");
         }
         let lines = g.part_items(4);
         for k in [GKey::Tangent, GKey::Normal, GKey::Secant, GKey::AddAsymptotes, GKey::HorizontalLine] {

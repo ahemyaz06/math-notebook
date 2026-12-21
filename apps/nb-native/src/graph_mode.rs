@@ -4,7 +4,7 @@
 //! V reads the point, I describes, S slope, L limits, B bend, D slope sound, N scale,
 //! F step size, W wider, Home/End, Escape back to the document.
 
-use crate::graph::{self, Function, GraphRecord, Kind, Landmark, describe, landmarks, say, say_half};
+use crate::graph::{self, Function, GraphRecord, Kind, Landmark, describe_hiding, landmarks, say, say_half};
 pub mod edit;
 mod more;
 pub use edit::AskFor;
@@ -12,6 +12,13 @@ use crate::sound::Engine;
 use std::time::Instant;
 
 const STEPS: [f64; 4] = [0.1, 0.25, 0.5, 1.0];
+
+impl GKey {
+    /// In a menu: opens another menu (a submenu) instead of doing something.
+    pub fn opens_menu(self) -> bool {
+        matches!(self, GKey::Sub(_) | GKey::EquationMenu(_) | GKey::EditMenu | GKey::Menu)
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GKey {
@@ -269,6 +276,10 @@ pub struct GraphMode {
     pub slope_sound: bool,
     prev_y: Option<f64>,
     marks: Vec<Vec<Landmark>>,
+    /// What the teacher kept back for the student to find (graph::HIDEABLE's keys): never said,
+    /// sounded or jumped to. `marks` still has those points, because the menu's intervals are
+    /// cut at asymptotes and holes; everything that tells of a point asks `told` first.
+    hide: Vec<String>,
     playing: Option<Instant>,
     pub play_ms: u64,
     /// The steps a play (Space) put ahead in the sound engine, at their exact times: their x,
@@ -321,6 +332,7 @@ impl GraphMode {
             slope_sound: false,
             prev_y: None,
             marks,
+            hide: graph::hidden_keys(record),
             playing: None,
             play_ms: 400,
             play_plan: vec![],
@@ -348,6 +360,16 @@ impl GraphMode {
 
     fn f(&self) -> &Function {
         &self.functions[self.index]
+    }
+
+    /// The points of interest of the function explored that may be told: all of them, less those
+    /// a teacher kept back.
+    fn told(&self) -> impl Iterator<Item = &Landmark> {
+        let hidden = graph::hidden_kinds(&self.hide);
+        // (where the bending changes may be the question too, when anything is kept back)
+        let bends = self.hide.is_empty();
+        // (a graph with nothing drawn on it has no function and no points)
+        self.marks.get(self.index).into_iter().flatten().filter(move |l| !hidden.contains(&l.kind) && (bends || l.kind != Kind::Inflection))
     }
 
     /// Which voice a function has: the first its own, each further one another.
@@ -432,6 +454,7 @@ impl GraphMode {
         }
         self.index = keys.iter().position(|k| k == keep).unwrap_or(0);
         self.functions = fs;
+        self.playing = None; // what was playing is not this curve any more (undo while it plays)
         self.keys = keys;
         self.marks = self.functions.iter().map(|f| landmarks(f, self.span.x[0], self.span.x[1])).collect();
         self.prev_y = None;
@@ -744,8 +767,8 @@ impl GraphMode {
             v.push(("Back to the document (Escape)".into(), GKey::Escape));
             return v;
         }
-        // A short menu, with a part of its own for points, this function, derivatives,
-        // lines and the rest (more.rs); each part ends with the way back here.
+        // A short menu, with a submenu for points, this function, derivatives, lines and the
+        // rest (more.rs).
         v.push(("Play the curve from here (Space)".into(), GKey::Space));
         v.push(("Read this point (V)".into(), GKey::V));
         v.push(("Describe the graph (I)".into(), GKey::I));
@@ -803,6 +826,11 @@ impl GraphMode {
     /// The curve being traced was measured from a page or a picture (not a formula's points).
     fn measured(&self) -> bool {
         self.f().sampled.is_some() && self.record.rest.get("hidden").is_none()
+    }
+
+    /// A graph without numbers (read from a picture whose axes have none).
+    pub fn is_shape(&self) -> bool {
+        self.shape.is_some()
     }
 
     /// How near the picture's edge, or a drawn arrow, an end of a curve counts as there: as
@@ -1021,9 +1049,9 @@ impl GraphMode {
         // points of interest passed over or landed on
         let (a, b) = if from <= to { (from, to) } else { (to, from) };
         let tol = self.step * 1e-6 + 1e-9;
-        let landed: Vec<Landmark> = self.marks[self.index].iter().filter(|l| (l.x - to).abs() <= self.step / 2.0 - tol && l.kind != Kind::YAxis || (l.kind == Kind::YAxis && to.abs() < tol)).cloned().collect();
+        let landed: Vec<Landmark> = self.told().filter(|l| (l.x - to).abs() <= self.step / 2.0 - tol && l.kind != Kind::YAxis || (l.kind == Kind::YAxis && to.abs() < tol)).cloned().collect();
         if near {
-            for l in self.marks[self.index].iter().filter(|l| l.x > a + tol && l.x < b - tol) {
+            for l in self.told().filter(|l| l.x > a + tol && l.x < b - tol) {
                 engine.landmark(l.kind, l.x, self.boundary());
             }
         }
@@ -1076,11 +1104,10 @@ impl GraphMode {
 
     fn jump(&mut self, dir: i32, engine: &mut Engine) -> String {
         let here = if self.tracing { self.x } else { self.free.0 };
-        let marks = &self.marks[self.index];
         let next = if dir > 0 {
-            marks.iter().filter(|l| l.x > here + 1e-9 && l.x <= self.span.x[1]).min_by(|a, b| a.x.partial_cmp(&b.x).unwrap())
+            self.told().filter(|l| l.x > here + 1e-9 && l.x <= self.span.x[1]).min_by(|a, b| a.x.partial_cmp(&b.x).unwrap())
         } else {
-            marks.iter().filter(|l| l.x < here - 1e-9 && l.x >= self.span.x[0]).max_by(|a, b| a.x.partial_cmp(&b.x).unwrap())
+            self.told().filter(|l| l.x < here - 1e-9 && l.x >= self.span.x[0]).max_by(|a, b| a.x.partial_cmp(&b.x).unwrap())
         };
         let Some(l) = next.cloned() else {
             let side = if dir > 0 { "right" } else { "left" };
@@ -1103,7 +1130,7 @@ impl GraphMode {
             self.prev_y = Some(y);
         }
         // Everything at that x at once: a valley on the y-axis is both.
-        let mut here: Vec<&Landmark> = self.marks[self.index].iter().filter(|m| (m.x - l.x).abs() < 1e-9).collect();
+        let mut here: Vec<&Landmark> = self.told().filter(|m| (m.x - l.x).abs() < 1e-9).collect();
         here.sort_by_key(|m| match m.kind {
             Kind::Peak | Kind::Valley => 0,
             Kind::Crosses | Kind::Touches => 1,
@@ -1274,7 +1301,7 @@ impl GraphMode {
             .iter()
             .filter(|f| f.sampled.is_none())
             .map(|f| {
-                let w = describe(f, self.span.x[0], self.span.x[1]);
+                let w = describe_hiding(f, self.span.x[0], self.span.x[1], &self.hide);
                 if w.is_empty() { f.label.clone() } else { format!("{}: {}", f.label, w.join("; ")) }
             })
             .collect();
@@ -1564,7 +1591,7 @@ impl GraphMode {
             GKey::RemoveLines => say1(self.remove_lines()),
             GKey::Sub(part) => {
                 self.playing = None;
-                vec![Out::Menu { title: format!("{}, on {}", Self::part_name(part), Self::short_name(self.f())), items: self.part_items(part) }]
+                vec![Out::Menu { title: Self::part_name(part).to_string(), items: self.part_items(part) }]
             }
             GKey::Concavity => say1(self.concavity_words()),
             GKey::Rising => say1(self.rising_words()),
@@ -1674,7 +1701,7 @@ mod tests {
         };
         let mut picture = |_: &str| None;
         let html = crate::pdfimport::figure_html(&figure, &mut crate::pdfimport::Sinks { doc_id: "pasted", graph: &mut graph, picture: &mut picture });
-        assert!(html.contains(r#"class="graph-line""#) && html.contains("Graph, shape only: The curve starts"), "{html}");
+        assert!(html.contains(r#"class="graph-line""#) && html.contains("Graph, shape only: Description: The curve starts"), "{html}");
         let rec: GraphRecord = serde_json::from_value(kept.unwrap()).unwrap();
         let (mut g, words) = GraphMode::open("g1", &rec, 0.5, &mut e).unwrap();
         assert!(words.contains("Shape only") && words.contains("at the y-axis, below the x-axis"), "{words}");

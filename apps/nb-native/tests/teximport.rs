@@ -45,3 +45,25 @@ fn becomes_notebook_html() {
     assert_eq!(doc.blocks.len(), 6);
     assert_eq!(doc.to_html(), html);
 }
+
+/// Lecture notes write \textbf{Example 1:} at the start of a paragraph or of a list item: a
+/// heading, so H and 3 in NVDA go from example to example, as in a PDF's pages.
+#[test]
+fn examples_are_headings() {
+    let html = |src: &str| nb_native::teximport::blocks_html(&tex_to_blocks(src).unwrap().blocks);
+    let h = html(r"\textbf{Example 1:} Let $y=x^2$. Find it.
+
+As in \textbf{Example 1}, go on.");
+    assert!(h.starts_with(r#"<h3>Example 1</h3><p>Let <span class="eq""#), "{h}");
+    assert!(h.ends_with("<p>As in <b>Example 1</b>, go on.</p>"), "{h}");
+    let h = html(r"\begin{enumerate}\item \textbf{Example 2 (Ladder):} Read. \item one \item two\end{enumerate}");
+    assert_eq!(h, "<h3>Example 2 (Ladder)</h3><p>Read.</p><ol><li>one</li><li>two</li></ol>");
+}
+
+/// Space asked for after a row (\\[1mm]), a drawn rule and an equation of spaces are not maths.
+#[test]
+fn spacing_and_rules_are_not_equations() {
+    let html = nb_native::teximport::blocks_html(&tex_to_blocks(r"\begin{align*} y &= f(u)\\[1mm] &\vcenter{\hbox{\rule{0.4pt}{3em}}} u = g(v)\\[1mm] &\vcenter{\hbox{\rule{0.4pt}{3em}}} \end{align*} $$\qquad\qquad \quad$$").unwrap().blocks);
+    assert_eq!(html.matches("class=\"eq\"").count(), 2, "{html}");
+    assert!(!html.contains("mm") && !html.contains("rule") && !html.contains("vcenter"), "{html}");
+}

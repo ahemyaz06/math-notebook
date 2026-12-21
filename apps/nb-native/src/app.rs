@@ -1,6 +1,7 @@
 //! The window: Windows menus, the document as one edit field (read by NVDA line by line, as in
 //! Word), equations said in MathCAT's words when the cursor comes to them, and graph mode.
 
+use crate::outside::Ask;
 use crate::doc::{AtomKind, Block, Document};
 use crate::equation::{latex_to_plain, plain_to_latex};
 use crate::graph;
@@ -40,7 +41,8 @@ enum Dialog {
     Settings { first: bool },
     Message { title: String, text: String, first: bool },
     Recovery { drafts: Vec<(String, String)>, selected: usize, first: bool, error: String },
-    GraphMenu { title: String, items: Vec<(String, GKey)>, selected: usize, first: bool },
+    /// `parents`: the menus this one was opened from (title, items, the item it is), outermost first.
+    GraphMenu { title: String, items: Vec<(String, GKey)>, selected: usize, first: bool, parents: Vec<MenuLevel> },
     StudentGraph { id: String, has_formula: bool, hide_formula: bool, hide: Vec<String>, locks: crate::locks::Locks, every: bool, first: bool },
     Spelling { m: Mistake, to: String, selected: usize, first: bool },
     Table { cols: String, rows: String, header: bool, error: String, first: bool },
@@ -209,6 +211,10 @@ pub struct NotebookApp {
     /// The same drawings made smaller to fit their place, by size in thousandths (made once,
     /// not at every frame: making them again at each key press made the caret late for NVDA).
     typeset_scaled: std::collections::HashMap<(String, bool, u32), Option<crate::mathdraw::MBox>>,
+    /// The document as laid out last, for where its lines are on the screen.
+    doc_galley: Option<Arc<egui::Galley>>,
+    /// Each graph's picture, with the record it was made from.
+    pictures: std::collections::HashMap<String, (serde_json::Value, std::rc::Rc<crate::graphpic::Picture>)>,
     drafts: crate::drafts::Drafts,
     draft_rev: u64,
     draft_change: Instant,
@@ -286,6 +292,8 @@ impl NotebookApp {
             written_under: Default::default(),
             typeset: Default::default(),
             typeset_scaled: Default::default(),
+            doc_galley: None,
+            pictures: Default::default(),
             drafts: crate::drafts::Drafts::new(),
             draft_rev: 0,
             draft_change: Instant::now(),
@@ -477,7 +485,10 @@ impl NotebookApp {
         let rev = self.nb.doc.revision + 1;
         self.nb.doc = s.doc;
         self.nb.doc.revision = rev;
-        self.set_cursor = Some(s.cursor);
+        // at once, not when the document is drawn next: a window may be open in front of it
+        let n = self.nb.doc.char_count();
+        self.cursor = (s.cursor.0.min(n), s.cursor.1.min(n));
+        self.set_cursor = Some(self.cursor);
         self.burst_open = false;
     }
 
@@ -487,11 +498,10 @@ impl NotebookApp {
         if !self.dirty() {
             return true;
         }
-        let answer = rfd::MessageDialog::new()
+        let answer = crate::outside::answer(rfd::MessageDialog::new()
             .set_title("Math Notebook")
             .set_description(format!("Save the changes to {}?", self.nb.name))
-            .set_buttons(rfd::MessageButtons::YesNoCancel)
-            .show();
+            .set_buttons(rfd::MessageButtons::YesNoCancel));
         match answer {
             rfd::MessageDialogResult::Yes => self.save(false),
             rfd::MessageDialogResult::No => {
@@ -509,7 +519,7 @@ impl NotebookApp {
                 let Some(p) = rfd::FileDialog::new()
                     .add_filter("Math Notebook", &["mathnb"])
                     .set_file_name(format!("{}.mathnb", self.nb.name))
-                    .save_file()
+                    .ask_save()
                 else {
                     return false;
                 };
@@ -539,6 +549,10 @@ impl NotebookApp {
 
     fn caret(&self) -> usize {
         self.cursor.0
+    }
+    /// For tests: the selection, in characters.
+    pub fn selected_range(&self) -> (usize, usize) {
+        self.selection()
     }
     fn selection(&self) -> (usize, usize) {
         let (a, b) = self.cursor;
@@ -798,7 +812,7 @@ impl NotebookApp {
         let (_, le) = self.nb.doc.line_range(line);
         self.nb.doc.insert(le, "\n");
         let new_line = line + 1;
-        let text = format!("Graph: {} Press Enter to explore it by sound.", rec.summary);
+        let text = crate::doc::graph_line_text("Graph", &rec.summary);
         let mut block = Block::paragraph();
         block.attrs = vec![("class".into(), "graph-line".into()), ("data-graph-id".into(), id.clone())];
         self.nb.doc.blocks[new_line] = block;
@@ -807,6 +821,7 @@ impl NotebookApp {
         let n = text.chars().count();
         self.nb.doc.atoms.push(crate::doc::Atom { start, len: n, kind: AtomKind::Locked });
         self.nb.doc.atoms.sort_by_key(|a| a.start);
+        self.nb.doc.unmark_graphs();
         self.set_cursor = Some((start, start));
         if explore {
             self.explore(&id);
@@ -954,7 +969,7 @@ impl NotebookApp {
                 if !self.confirm_discard() {
                     return;
                 }
-                if let Some(p) = rfd::FileDialog::new().add_filter("Math Notebook", &["mathnb"]).pick_file() {
+                if let Some(p) = rfd::FileDialog::new().add_filter("Math Notebook", &["mathnb"]).ask_open() {
                     self.open_path(p);
                 }
             }
@@ -1268,7 +1283,7 @@ impl NotebookApp {
             Cmd::StudentPreview => self.toggle_preview(),
             Cmd::SaveStudentCopy => {
                 let copy = crate::teacher::student_copy(self.preview.as_ref().unwrap_or(&self.nb));
-                if let Some(p) = rfd::FileDialog::new().add_filter("Math Notebook", &["mathnb"]).set_file_name(format!("{}.mathnb", copy.name)).save_file() {
+                if let Some(p) = rfd::FileDialog::new().add_filter("Math Notebook", &["mathnb"]).set_file_name(format!("{}.mathnb", copy.name)).ask_save() {
                     match nb_core::recovery::write_atomic(&p, &copy.to_json()) {
                         Ok(()) => self.say(format!(
                             "Saved the student copy as {}. Your own file, with the answers, is unchanged.",
@@ -1280,8 +1295,8 @@ impl NotebookApp {
             }
             Cmd::ExportStudentDocx => {
                 let copy = crate::teacher::student_copy(self.preview.as_ref().unwrap_or(&self.nb));
-                if let Some(p) = rfd::FileDialog::new().add_filter("Word document", &["docx"]).set_file_name(format!("{}.docx", copy.name)).save_file() {
-                    let (bytes, _) = crate::docx::make_docx(&copy.doc, &copy.name);
+                if let Some(p) = rfd::FileDialog::new().add_filter("Word document", &["docx"]).set_file_name(format!("{}.docx", copy.name)).ask_save() {
+                    let (bytes, _) = crate::docx::make_docx(&self.doc_to_export(&copy), &copy.graphs, &copy.name);
                     match std::fs::write(&p, bytes) {
                         Ok(()) => self.say(format!("Saved the student copy as {}.", p.file_name().unwrap_or_default().to_string_lossy())),
                         Err(e) => self.say(format!("Could not save: {e}")),
@@ -1304,11 +1319,11 @@ impl NotebookApp {
             }
             Cmd::ImportPdf => self.import_pdf(),
             Cmd::ImportAny => {
-                let Some(p) = rfd::FileDialog::new().add_filter("PDF or LaTeX", &["pdf", "tex", "latex", "ltx"]).pick_file() else { return };
+                let Some(p) = rfd::FileDialog::new().add_filter("PDF or LaTeX", &["pdf", "tex", "latex", "ltx"]).ask_open() else { return };
                 self.import_file(&p);
             }
             Cmd::ImportTex => {
-                if let Some(p) = rfd::FileDialog::new().add_filter("LaTeX", &["tex", "latex", "ltx"]).pick_file() {
+                if let Some(p) = rfd::FileDialog::new().add_filter("LaTeX", &["tex", "latex", "ltx"]).ask_open() {
                     self.import_file(&p);
                 }
             }
@@ -1814,18 +1829,29 @@ impl NotebookApp {
         let Some((_, g)) = self.nb.graphs.iter().find(|(k, _)| *k == id).map(|(k, v)| (k.clone(), v.clone())) else { return };
         let words = self.graph_words(&g);
         let current = self.nb.doc.line_text(line);
-        let prefix = crate::re(r"^[^:]{1,40}:").find(&current).map(|m| m.as_str().trim_end_matches(':').to_string()).unwrap_or_else(|| "Graph".into());
+        let prefix = graph_prefix(&current);
         let short_attr = self.nb.doc.blocks[line].attr("data-short") == Some("true");
         let first = if short_attr { Self::first_sentence(&words) } else { None };
         if short_attr && first.is_none() {
             self.nb.doc.blocks[line].attrs.retain(|(k, _)| k != "data-short");
         }
         let text = match first {
-            Some(f) => format!("{prefix}: {f} The rest of the description is hidden; F4 shows it. Press Enter to explore it by sound."),
-            None => format!("{prefix}: {words} Press Enter to explore it by sound."),
+            Some(f) => crate::doc::graph_line_text(&prefix, &format!("{f} The rest of the description is hidden; F4 shows it.")),
+            None => crate::doc::graph_line_text(&prefix, &words),
         };
         if current != text {
+            let (_, end) = self.nb.doc.line_range(line);
+            let before = self.nb.doc.char_count();
+            let (a, b) = self.set_cursor.unwrap_or(self.cursor);
             self.nb.doc.set_locked_line(line, &text);
+            // the caret stays at the letter it is at, below a description that got longer or shorter
+            let (start, now) = self.nb.doc.line_range(line);
+            let moved = |p: usize| if p > end { p + self.nb.doc.char_count() - before } else if p > start { p.min(now) } else { p };
+            let after = (moved(a), moved(b));
+            if after != (a, b) {
+                self.cursor = after;
+                self.set_cursor = Some(after);
+            }
         }
     }
 
@@ -1836,9 +1862,25 @@ impl NotebookApp {
             if self.graph_line_at(l).is_some() {
                 let short = self.nb.doc.blocks[l].attr("data-short").is_some();
                 let id = self.graph_line_at(l).unwrap();
-                let from_page = self.nb.graphs.iter().find(|(k, _)| *k == id).is_some_and(|(_, g)| g.get("curves").is_some());
-                if short || from_page {
+                let mut from_page = false;
+                let mut told = false;
+                if let Some((_, g)) = self.nb.graphs.iter_mut().find(|(k, _)| *k == id) {
+                    from_page = g.get("curves").is_some();
+                    if let Some(words) = graph::retold(g) {
+                        g["summary"] = words.into();
+                        told = true;
+                    }
+                }
+                if short || from_page || told {
                     self.write_graph_line(l);
+                }
+                // a notebook saved before graph lines said "Description:"
+                let text = self.nb.doc.line_text(l);
+                let prefix = graph_prefix(&text);
+                if let Some(words) = text.strip_prefix(&format!("{prefix}: "))
+                    && !words.starts_with(crate::doc::DESCRIBED)
+                {
+                    self.nb.doc.set_locked_line(l, &format!("{prefix}: {}{words}", crate::doc::DESCRIBED));
                 }
             }
         }
@@ -2077,8 +2119,13 @@ impl NotebookApp {
             return;
         }
         let html = if plain { None } else { crate::clipboard::read_html() };
-        self.begin_step();
         let (a, b) = self.selection();
+        // (inside a graph's description, or over part of one: not possible)
+        if self.nb.doc.atoms.iter().any(|x| x.kind == AtomKind::Locked && if a == b { x.start < a && a < x.end() } else { x.start < b && a < x.end() && (x.start < a || b < x.end()) }) {
+            self.say(crate::doc::DESCRIPTION);
+            return;
+        }
+        self.begin_step();
         if a != b {
             self.nb.doc.delete(a, b);
         }
@@ -2087,6 +2134,7 @@ impl NotebookApp {
             Some(h) => {
                 let cleaned = crate::mathml::clean_paste(&h);
                 let mut part = Document::from_html(&cleaned);
+                self.own_pasted_graphs(&mut part);
                 // a single block of loose text goes into the line as it is
                 if part.blocks.len() == 1 && part.blocks[0].tag.is_empty() {
                     part.blocks[0] = self.nb.doc.blocks[self.nb.doc.line_of(at)].clone();
@@ -2102,6 +2150,30 @@ impl NotebookApp {
             self.say(msg);
         }
         self.set_cursor = Some((end, end));
+    }
+
+    /// Pasted graph lines: a graph of this notebook becomes a graph of its own (a copy, so that
+    /// changing one does not change the other); one this notebook does not have is only its words.
+    fn own_pasted_graphs(&mut self, part: &mut Document) {
+        for line in 0..part.blocks.len() {
+            let Some(id) = part.blocks[line].attr("data-graph-id").map(String::from) else { continue };
+            match self.nb.graphs.iter().find(|(k, _)| *k == id).map(|(_, g)| g.clone()) {
+                Some(g) => {
+                    let new = self.nb.new_graph_id();
+                    for (k, v) in &mut part.blocks[line].attrs {
+                        if k == "data-graph-id" {
+                            *v = new.clone();
+                        }
+                    }
+                    self.nb.graphs.push((new, g));
+                }
+                None => {
+                    let (s, e) = part.line_range(line);
+                    part.atoms.retain(|x| !(x.kind == AtomKind::Locked && s <= x.start && x.end() <= e));
+                    part.blocks[line] = Block::paragraph();
+                }
+            }
+        }
     }
 
     /// A picture of a graph, read here and now within the pasted-picture limit (nb-core's
@@ -2524,7 +2596,7 @@ impl NotebookApp {
     }
 
     fn import_pdf(&mut self) {
-        let Some(p) = rfd::FileDialog::new().add_filter("PDF", &["pdf"]).pick_file() else { return };
+        let Some(p) = rfd::FileDialog::new().add_filter("PDF", &["pdf"]).ask_open() else { return };
         self.import_pdf_path(&p);
     }
 
@@ -2853,15 +2925,7 @@ impl NotebookApp {
 
     /// Opens a web page in the user's browser.
     fn open_web_page(url: &str) {
-        #[cfg(windows)]
-        {
-            use windows_sys::Win32::UI::Shell::ShellExecuteW;
-            let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
-            let (verb, url) = (wide("open"), wide(url));
-            unsafe { ShellExecuteW(std::ptr::null_mut(), verb.as_ptr(), url.as_ptr(), std::ptr::null(), std::ptr::null(), 1) };
-        }
-        #[cfg(not(windows))]
-        let _ = url;
+        crate::outside::shell("open", url, true);
     }
 
     /// For tests: the words of the open message box or newer-version box.
@@ -3070,11 +3134,26 @@ impl NotebookApp {
         filled
     }
 
+    /// The document for a Word or PDF file: a graph description shortened with F4 is whole there.
+    fn doc_to_export(&self, nb: &Notebook) -> Document {
+        let mut doc = nb.doc.clone();
+        for line in 0..doc.blocks.len() {
+            let b = &doc.blocks[line];
+            if b.attr("data-short") != Some("true") {
+                continue;
+            }
+            let Some((_, g)) = b.attr("data-graph-id").and_then(|id| nb.graphs.iter().find(|(k, _)| k == id)) else { continue };
+            let text = crate::doc::graph_line_text(&graph_prefix(&doc.line_text(line)), &self.graph_words(g));
+            doc.set_locked_line(line, &text);
+        }
+        doc
+    }
+
     fn export_docx(&mut self) {
-        let Some(p) = rfd::FileDialog::new().add_filter("Word document", &["docx"]).set_file_name(format!("{}.docx", self.nb.name)).save_file() else {
+        let Some(p) = rfd::FileDialog::new().add_filter("Word document", &["docx"]).set_file_name(format!("{}.docx", self.nb.name)).ask_save() else {
             return;
         };
-        let (bytes, problems) = crate::docx::make_docx(&self.nb.doc, &self.nb.name);
+        let (bytes, problems) = crate::docx::make_docx(&self.doc_to_export(&self.nb), &self.nb.graphs, &self.nb.name);
         let name = p.file_name().unwrap_or_default().to_string_lossy().into_owned();
         match std::fs::write(&p, bytes) {
             Ok(()) if problems.is_empty() => self.say(format!("Saved {name} as a Word document. Every equation is a Word equation.")),
@@ -3089,17 +3168,19 @@ impl NotebookApp {
 
     /// The PDF of the notebook (or of its student copy): tagged, with headings as bookmarks, each
     /// equation's words as its alternative text, and the notebook attached inside.
-    fn pdf_bytes(&self, student: bool) -> Result<(Vec<u8>, String), String> {
-        let nb = if student { crate::teacher::student_copy(self.preview.as_ref().unwrap_or(&self.nb)) } else { self.preview.clone().unwrap_or_else(|| self.nb.clone()) };
+    pub fn pdf_bytes(&self, student: bool) -> Result<(Vec<u8>, String), String> {
+        // (in the student preview, the PDF and the print are what is on the screen, as Word and
+        // the web page are: never the teacher's document with its answers)
+        let nb = if student { crate::teacher::student_copy(self.preview.as_ref().unwrap_or(&self.nb)) } else { self.nb.clone() };
         let words = |latex: &str, display: bool| self.equation_words(latex, display).trim_start_matches("Equation: ").to_string();
         // Only the student copy goes inside a student's PDF: the answers are never in it.
-        let bytes = crate::pdfexport::make_pdf(&nb.doc, &nb.name, &words, Some(&nb.to_json()))?;
+        let bytes = crate::pdfexport::make_pdf(&self.doc_to_export(&nb), &nb.graphs, &nb.name, &words, Some(&nb.to_json()))?;
         Ok((bytes, nb.name.clone()))
     }
 
     fn export_pdf(&mut self, student: bool) {
         let name = if student { format!("{} (student copy)", self.nb.name) } else { self.nb.name.clone() };
-        let Some(p) = rfd::FileDialog::new().add_filter("PDF", &["pdf"]).set_file_name(format!("{name}.pdf")).save_file() else { return };
+        let Some(p) = rfd::FileDialog::new().add_filter("PDF", &["pdf"]).set_file_name(format!("{name}.pdf")).ask_save() else { return };
         match self.pdf_bytes(student).and_then(|(b, _)| std::fs::write(&p, b).map_err(|e| e.to_string())) {
             Ok(()) => self.say(format!(
                 "Saved {} as a PDF. Headings are its bookmarks and every equation is read in words; the notebook is inside it, so opening it in Math Notebook gives back the notebook.",
@@ -3123,25 +3204,18 @@ impl NotebookApp {
             self.say(format!("Could not print: {e}"));
             return;
         }
-        #[cfg(windows)]
-        {
-            use windows_sys::Win32::UI::Shell::ShellExecuteW;
-            let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
-            let (verb, path) = (wide("print"), wide(&file.to_string_lossy()));
-            let r = unsafe { ShellExecuteW(std::ptr::null_mut(), verb.as_ptr(), path.as_ptr(), std::ptr::null(), std::ptr::null(), 0) } as isize;
-            if r > 32 {
-                self.say("Sent to the printer through Windows' PDF program.");
-            } else {
-                // no program prints PDFs by itself here: open it to print from there
-                let open = wide("open");
-                unsafe { ShellExecuteW(std::ptr::null_mut(), open.as_ptr(), path.as_ptr(), std::ptr::null(), std::ptr::null(), 1) };
-                self.say("Opened the PDF in your PDF program: print it from there with Control+P.");
-            }
+        let file = file.to_string_lossy();
+        if crate::outside::shell("print", &file, false) {
+            self.say("Sent to the printer through Windows' PDF program.");
+        } else {
+            // no program prints PDFs by itself here: open it to print from there
+            crate::outside::shell("open", &file, true);
+            self.say("Opened the PDF in your PDF program: print it from there with Control+P.");
         }
     }
 
     fn export_html(&mut self) {
-        let Some(p) = rfd::FileDialog::new().add_filter("Web page", &["html"]).set_file_name(format!("{}.html", self.nb.name)).save_file() else {
+        let Some(p) = rfd::FileDialog::new().add_filter("Web page", &["html"]).set_file_name(format!("{}.html", self.nb.name)).ask_save() else {
             return;
         };
         let page = crate::export::web_page(&self.nb);
@@ -3275,8 +3349,14 @@ impl NotebookApp {
             content = Some(accessible_doc::Content { text: self.nb.doc.text.clone(), objects, headings, selection: selection.clone(), tables, ..Default::default() });
             self.uia_built = (rev, missing, Some(Instant::now()));
         }
+        // a graph's description is one line for screen readers, however it wraps on the screen
+        let graph_lines = (0..self.nb.doc.blocks.len())
+            .filter(|&l| self.nb.doc.blocks[l].attr("data-graph-id").is_some())
+            .map(|l| self.nb.doc.line_range(l))
+            .map(|(s, e)| s..e)
+            .collect();
         let u = self.uia.as_mut().unwrap();
-        u.set_geometry(galley, pos, area, ppp);
+        u.set_geometry(galley, pos, area, ppp, graph_lines);
         match content {
             Some(c) => {
                 u.sync(c);
@@ -3334,13 +3414,7 @@ impl NotebookApp {
     /// A link in the guide: a heading here, the changelog or the guide, or a web page.
     fn follow_guide_link(&mut self, file: &str, href: &str) -> Option<usize> {
         if href.to_lowercase().starts_with("https://") {
-            #[cfg(windows)]
-            {
-                use windows_sys::Win32::UI::Shell::ShellExecuteW;
-                let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
-                let (verb, url) = (wide("open"), wide(href));
-                unsafe { ShellExecuteW(std::ptr::null_mut(), verb.as_ptr(), url.as_ptr(), std::ptr::null(), std::ptr::null(), 1) };
-            }
+            crate::outside::shell("open", href, true);
             self.say(format!("Opened {href} in your web browser."));
             return None;
         }
@@ -3412,7 +3486,7 @@ impl NotebookApp {
                 Out::Write { words, latex } => self.write_under_graph(&words, &latex),
                 Out::Menu { title, items } => {
                     self.say(title.clone());
-                    self.dialog = Some(Dialog::GraphMenu { title, items, selected: 0, first: true });
+                    self.dialog = Some(Dialog::GraphMenu { title, items, selected: 0, first: true, parents: vec![] });
                 }
                 Out::Ask { title, prompt, default } => {
                     self.say(format!("{title}. {prompt}"));
@@ -3451,7 +3525,7 @@ impl NotebookApp {
         self.nb.set_graph(&id, &rec);
         self.begin_step();
         let line = self.caret_line();
-        let text = format!("Graph: {} Press Enter to explore it by sound.", rec.summary);
+        let text = crate::doc::graph_line_text("Graph", &rec.summary);
         // A blank line (not the first) becomes the graph line; otherwise it goes after this one.
         let target = if line > 0 && self.is_blank_line(line) {
             let (ls, le) = self.nb.doc.line_range(line);
@@ -3470,6 +3544,7 @@ impl NotebookApp {
         let n = text.chars().count();
         self.nb.doc.atoms.push(crate::doc::Atom { start, len: n, kind: AtomKind::Locked });
         self.nb.doc.atoms.sort_by_key(|a| a.start);
+        self.nb.doc.unmark_graphs();
         self.set_cursor = Some((start, start));
         self.explore(&id);
         self.graph_key(GKey::Draw);
@@ -3562,6 +3637,7 @@ impl NotebookApp {
     /// - Enter on an empty list item ends the list there, as in Word.
     /// Everywhere else Enter is a new line, also beside an equation (Ctrl+E edits one).
     fn take_line_keys(&mut self, ctx: &egui::Context) -> Vec<Cmd> {
+        self.take_graph_line_keys(ctx);
         let (a, b) = self.selection();
         if a != b {
             return vec![];
@@ -3571,7 +3647,9 @@ impl NotebookApp {
         let last = line + 1 == self.nb.doc.blocks.len();
         let empty_item = self.nb.doc.blocks.get(line).and_then(|bl| bl.lists.last().map(|l| l.ordered))
             .filter(|_| self.nb.doc.line_text(line).trim().is_empty() && self.line_equations(line).is_empty());
-        let take = |key: Key| ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, key));
+        // (with Shift these keys select: egui's consume_key would take them too)
+        let shift = ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Key { pressed: true, modifiers, .. } if modifiers.shift)));
+        let take = |key: Key| !shift && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, key));
         if on_graph && take(Key::Enter) {
             return vec![Cmd::ExploreGraph];
         }
@@ -3594,6 +3672,52 @@ impl NotebookApp {
             self.say("List ended.");
         }
         vec![]
+    }
+
+    /// A graph's line is one line to the arrow keys, as it is to NVDA, however many lines it takes
+    /// on the screen: Up and Down go past it whole, Home and End to its two ends. With Shift they
+    /// select. (Down on a graph that ends the document makes a line after it: take_line_keys.)
+    fn take_graph_line_keys(&mut self, ctx: &egui::Context) {
+        let Some(galley) = self.doc_galley.clone() else { return };
+        let (caret, anchor) = self.cursor;
+        let doc = &self.nb.doc;
+        let line = self.caret_line();
+        let last = line + 1 >= doc.blocks.len();
+        let (start, end) = doc.line_range(line);
+        let on_graph = self.graph_line_at(line).is_some();
+        let under_graph = line > 0 && self.graph_line_at(line - 1).is_some();
+        if !on_graph && !under_graph {
+            return;
+        }
+        let row = |at: usize| galley.layout_from_cursor(CCursor::new(at)).row;
+        let first_row = row(caret) == row(start);
+        let target = |key: Key, shift: bool| match key {
+            Key::ArrowDown if on_graph && !last => Some(end + 1),
+            Key::ArrowDown if on_graph && shift => Some(end),
+            Key::ArrowUp if line > 0 && (on_graph || first_row) => {
+                let (s, e) = doc.line_range(line - 1);
+                // into a graph: its start; into ordinary text: the start of its last line there
+                let on_last = if under_graph { s } else { (s..=e).find(|&k| row(k) == row(e)).unwrap_or(s) };
+                Some(on_last)
+            }
+            Key::ArrowUp if on_graph => Some(start),
+            Key::Home if on_graph => Some(start),
+            Key::End if on_graph => Some(end),
+            _ => None,
+        };
+        let mut found = None;
+        ctx.input_mut(|i| {
+            i.events.retain(|e| match e {
+                egui::Event::Key { key, pressed: true, modifiers, .. } if found.is_none() && !modifiers.ctrl && !modifiers.alt && !modifiers.command => {
+                    found = target(*key, modifiers.shift).map(|to| (to, if modifiers.shift { anchor } else { to }));
+                    found.is_none()
+                }
+                _ => true,
+            });
+        });
+        if found.is_some() {
+            self.set_cursor = found;
+        }
     }
 
     fn take_graph_keys(&mut self, ctx: &egui::Context) -> Vec<(GKey, bool)> {
@@ -3706,6 +3830,20 @@ impl NotebookApp {
         let mut atoms_by_start: Vec<&crate::doc::Atom> = doc.atoms.iter().collect();
         atoms_by_start.sort_by_key(|a| a.start);
         let mut line = 0usize;
+        // Graph descriptions: "Graph:" is bold, and the space after it is as tall as the graph's
+        // picture, so the whole first line is, with its words at the bottom: room for the picture.
+        for a in doc.atoms.iter().filter(|a| a.kind == AtomKind::Locked && a.end() <= n && doc.blocks[doc.line_of(a.start)].attr("data-graph-id").is_some()) {
+            let words = &chars[a.start..a.end()];
+            if let Some(sp) = words.iter().position(|c| c.1 == ' ') {
+                cuts.extend([a.start + sp, a.start + sp + 1]);
+            }
+            if let Some(colon) = words.iter().position(|c| c.1 == ':') {
+                cuts.push(a.start + colon + 1);
+            }
+            cuts.push(a.end() - crate::doc::OPEN_GRAPH.len().min(words.len()));
+        }
+        cuts.sort_unstable();
+        cuts.dedup();
         for w in cuts.windows(2) {
             let (i, j) = (w[0], w[1]);
             while line + 1 < starts.len() && starts[line + 1] <= i {
@@ -3727,6 +3865,8 @@ impl NotebookApp {
             let mut fmt = TextFormat {
                 font_id: FontId::new(size, if bold { bold_family.clone() } else { FontFamily::Proportional }),
                 color: base,
+                // a little air above and below a heading
+                line_height: block.heading_level().map(|_| size * 1.7),
                 ..Default::default()
             };
             // a line the check as I type found not to follow: slightly tinted
@@ -3746,6 +3886,19 @@ impl NotebookApp {
                     // display equation gets a taller line, so fractions fit.
                     fmt.color = if typeset { Color32::TRANSPARENT } else { eq_color };
                     fmt.font_id = FontId::new(if *display { size * 1.45 } else { size * 1.15 }, FontFamily::Name("maths".into()));
+                }
+                Some(AtomKind::Locked) if block.attr("data-graph-id").is_some() => {
+                    let a = atom.unwrap();
+                    let before = &chars[a.start..i];
+                    fmt.valign = egui::Align::BOTTOM;
+                    if !before.iter().any(|c| c.1 == ':') {
+                        fmt.font_id = FontId::new(size, bold_family.clone());
+                    } else if text[chars[i].0..].starts_with(crate::doc::OPEN_GRAPH) {
+                        fmt.color = quiet;
+                    }
+                    if chars[i].1 == ' ' && j == i + 1 && !before.iter().any(|c| c.1 == ' ') {
+                        fmt.line_height = Some(crate::graphpic::HEIGHT + size * 1.6);
+                    }
                 }
                 Some(AtomKind::Locked) | Some(AtomKind::PageBreak) => {
                     fmt.color = quiet;
@@ -3973,10 +4126,17 @@ impl NotebookApp {
             (dir, i.modifiers.shift)
         });
         let before_word_step = self.cursor;
+        // On the line that holds a graph's picture egui's caret would be as tall as the picture:
+        // it is drawn by paint_graphs instead, as tall as the words.
+        let tall = self.doc_galley.as_ref().and_then(|g| Self::tall_caret(g, self.caret())).is_some();
+        let caret_stroke = ui.visuals().text_cursor.stroke;
         let area = ui.max_rect();
         let out = egui::ScrollArea::vertical()
             .auto_shrink([false, false])
             .show(ui, |ui| {
+                if tall {
+                    ui.visuals_mut().text_cursor.stroke.color = Color32::TRANSPARENT;
+                }
                 egui::TextEdit::multiline(&mut self.nb.doc)
                     .id(id)
                     .lock_focus(true)
@@ -4055,6 +4215,8 @@ impl NotebookApp {
         });
         let galley = out.galley.clone();
         let origin = out.galley_pos;
+        self.doc_galley = Some(galley.clone());
+        self.paint_graphs(ui, &galley, origin, caret_stroke);
         let eqs: Vec<(usize, String, bool, usize, usize)> = self
             .nb
             .doc
@@ -4122,6 +4284,60 @@ impl NotebookApp {
         }
 
         self.after_caret_move(resp.has_focus());
+    }
+
+    /// The caret's box on a line made tall by a graph's picture: only as tall as the words.
+    fn tall_caret(galley: &egui::Galley, caret: usize) -> Option<egui::Rect> {
+        let r = galley.pos_from_cursor(CCursor::new(caret));
+        (r.height() > crate::graphpic::HEIGHT).then(|| egui::Rect::from_min_max(egui::pos2(r.min.x, r.max.y - 22.0), r.max))
+    }
+
+    /// A graph's picture: made when first seen, and again when the graph has changed.
+    fn picture_of(&mut self, id: &str) -> Option<std::rc::Rc<crate::graphpic::Picture>> {
+        let rec = &self.nb.graphs.iter().find(|(k, _)| k == id)?.1;
+        if let Some((from, pic)) = self.pictures.get(id)
+            && from == rec
+        {
+            return Some(pic.clone());
+        }
+        let record: graph::GraphRecord = serde_json::from_value(rec.clone()).ok()?;
+        let pic = std::rc::Rc::new(crate::graphpic::Picture::new(&record));
+        self.pictures.insert(id.to_string(), (rec.clone(), pic.clone()));
+        Some(pic)
+    }
+
+    /// Each graph drawn above its description, with a thin frame round both; answer lines as boxes.
+    fn paint_graphs(&mut self, ui: &egui::Ui, galley: &egui::Galley, origin: egui::Pos2, caret: Stroke) {
+        let clip = ui.clip_rect();
+        let dark = ui.visuals().dark_mode;
+        let edge = Stroke::new(1.0, if dark { Color32::from_gray(90) } else { Color32::from_gray(185) });
+        let right = origin.x + galley.size().x.max(ui.max_rect().width() - 24.0);
+        for line in 0..self.nb.doc.blocks.len() {
+            let graph = self.graph_line_at(line);
+            let answer = self.nb.doc.blocks[line].has_class("answer");
+            if graph.is_none() && !answer {
+                continue;
+            }
+            let (s, e) = self.nb.doc.line_range(line);
+            let a = galley.pos_from_cursor(CCursor::new(s)).translate(origin.to_vec2());
+            let b = galley.pos_from_cursor(CCursor::new(e)).translate(origin.to_vec2());
+            if b.max.y < clip.min.y || a.min.y > clip.max.y {
+                continue;
+            }
+            let whole = egui::Rect::from_min_max(egui::pos2(origin.x - 6.0, a.min.y), egui::pos2(right, b.max.y + 2.0));
+            ui.painter().rect_stroke(whole, 4.0, edge, egui::StrokeKind::Inside);
+            if a.height() > crate::graphpic::HEIGHT
+                && let Some(pic) = graph.and_then(|id| self.picture_of(&id))
+            {
+                let width = crate::graphpic::WIDTH.min(whole.width() - 12.0);
+                let r = egui::Rect::from_min_size(egui::pos2(origin.x, a.min.y + 6.0), egui::vec2(width, crate::graphpic::HEIGHT - 6.0));
+                pic.paint(ui.painter(), r, dark);
+            }
+        }
+        if let Some(r) = Self::tall_caret(galley, self.caret()) {
+            let r = r.translate(origin.to_vec2());
+            ui.painter().line_segment([r.left_top(), r.left_bottom()], caret);
+        }
     }
 
     /// Each equation drawn typeset over its (see-through) typed form.
@@ -4256,37 +4472,27 @@ impl NotebookApp {
         let Some(g) = self.graph.as_ref() else { return };
         ui.heading(format!("Graph mode: {}", g.fn_label()));
         ui.label("J and K step, Space plays, period and comma jump, I describes, Escape goes back. F1 lists all the keys.");
-        let size = egui::vec2(ui.available_width().min(900.0), (ui.available_height() - 60.0).max(200.0));
+        // the description under the picture, one fact a line, as in the document
+        let mut words: Vec<char> = g.record.summary.chars().collect();
+        for i in crate::graphpic::fact_breaks(&words.clone()) {
+            words[i] = '\n';
+        }
+        let words: String = words.into_iter().collect();
+        let room = (words.lines().count().min(8) as f32 * 20.0 + 16.0).min(ui.available_height() * 0.4);
+        let size = egui::vec2(ui.available_width().min(900.0), (ui.available_height() - 20.0 - room).max(200.0));
         let (resp, painter) = ui.allocate_painter(size, egui::Sense::click());
         let r = resp.rect;
         let [x0, x1] = g.span.x;
         let [y0, y1] = g.span.y;
         let px = |x: f64| r.min.x + ((x - x0) / (x1 - x0)) as f32 * r.width();
         let py = |y: f64| r.max.y - ((y - y0) / (y1 - y0)) as f32 * r.height();
-        let fg = ui.visuals().text_color();
-        painter.rect_stroke(r, 0.0, Stroke::new(1.0, Color32::GRAY), egui::StrokeKind::Inside);
-        if (x0..=x1).contains(&0.0) {
-            painter.line_segment([egui::pos2(px(0.0), r.min.y), egui::pos2(px(0.0), r.max.y)], Stroke::new(1.0, Color32::GRAY));
-        }
-        if (y0..=y1).contains(&0.0) {
-            painter.line_segment([egui::pos2(r.min.x, py(0.0)), egui::pos2(r.max.x, py(0.0))], Stroke::new(1.0, Color32::GRAY));
-        }
+        let dark = ui.visuals().dark_mode;
+        crate::graphpic::frame(&painter, r, g.span.x, g.span.y, !g.is_shape(), dark);
         for (k, f) in g.functions.iter().enumerate() {
-            let mut pts = Vec::new();
-            let stroke = if k == g.index { Stroke::new(3.0, Color32::from_rgb(30, 110, 220)) } else { Stroke::new(1.5, Color32::GRAY) };
-            for i in 0..=600 {
-                let x = x0 + (x1 - x0) * i as f64 / 600.0;
-                let y = f.y(x);
-                if y.is_finite() && y >= y0 - (y1 - y0) && y <= y1 + (y1 - y0) {
-                    pts.push(egui::pos2(px(x), py(y).clamp(r.min.y - 50.0, r.max.y + 50.0)));
-                } else if pts.len() > 1 {
-                    painter.add(egui::Shape::line(std::mem::take(&mut pts), stroke));
-                } else {
-                    pts.clear();
-                }
-            }
-            if pts.len() > 1 {
-                painter.add(egui::Shape::line(pts, stroke));
+            // the function explored is thick; each keeps the colour it has in the document
+            let stroke = Stroke::new(if k == g.index { 3.5 } else { 1.5 }, crate::graphpic::colour(k, dark));
+            for run in crate::graphpic::curve(f, g.span.x, g.span.y) {
+                painter.add(egui::Shape::line(run.iter().map(|&(x, y)| crate::graphpic::place(r, g.span.x, g.span.y, x, y)).collect(), stroke));
             }
         }
         // The points drawn by hand: round for a smooth point, square for a corner or an end,
@@ -4310,13 +4516,12 @@ impl NotebookApp {
         if cy.is_finite() {
             painter.circle_stroke(egui::pos2(px(cx), py(cy)), 7.0, Stroke::new(3.0, Color32::from_rgb(220, 120, 0)));
         }
-        painter.text(r.left_top() + egui::vec2(6.0, 4.0), egui::Align2::LEFT_TOP, format!("y {}", graph::format_number(y1)), FontId::proportional(13.0), fg);
-        painter.text(r.left_bottom() + egui::vec2(6.0, -4.0), egui::Align2::LEFT_BOTTOM, format!("x {} to {}, y {}", graph::format_number(x0), graph::format_number(x1), graph::format_number(y0)), FontId::proportional(13.0), fg);
         // The graph takes the keys; NVDA hears its name when it gets the focus.
         if !resp.has_focus() && self.dialog.is_none() {
             resp.request_focus();
         }
         let label = format!("Graph of {}", g.fn_label());
+        egui::ScrollArea::vertical().id_salt("graph-words").show(ui, |ui| ui.label(words));
         ui.ctx().accesskit_node_builder(resp.id, |n| {
             n.set_role(egui::accesskit::Role::Application);
             n.set_label(label);
@@ -5062,11 +5267,10 @@ impl NotebookApp {
                     }
                     Some("discard") => {
                         let (id, words) = drafts[*selected].clone();
-                        let sure = rfd::MessageDialog::new()
+                        let sure = crate::outside::answer(rfd::MessageDialog::new()
                             .set_title("Math Notebook")
                             .set_description(format!("Discard the recovery draft for {words}?"))
-                            .set_buttons(rfd::MessageButtons::YesNo)
-                            .show();
+                            .set_buttons(rfd::MessageButtons::YesNo));
                         if sure == rfd::MessageDialogResult::Yes {
                             match self.drafts.discard(&id) {
                                 Ok(()) => {
@@ -5087,40 +5291,95 @@ impl NotebookApp {
                     _ => {}
                 }
             }
-            Dialog::GraphMenu { title, items, selected, first } => {
+            Dialog::GraphMenu { title, items, selected, first, parents } => {
+                // As Windows menus: Right, Enter or Space opens a submenu, Left or Escape goes back
+                // to the menu it is in, Enter or Space does a command. Up and Down go round;
+                // Home, End and an item's first letter go to it.
                 let mut chosen = None;
+                // What the teacher locked on THIS graph (graph mode holds only its own graph's
+                // locks): such an item stays in the menu, so the arrows still reach it, but it is
+                // unavailable (greyed, "unavailable" for NVDA) and Enter or Space does nothing.
+                let locked: Vec<bool> = items.iter().map(|(_, k)| self.graph.as_ref().is_some_and(|g| g.locked(*k).is_some())).collect();
                 egui::Modal::new(egui::Id::unique("graph-menu")).show(ctx, |ui| {
                     ui.heading(title.as_str());
                     egui::ScrollArea::vertical().max_height(460.0).show(ui, |ui| {
                         for (k, (label, key)) in items.iter().enumerate() {
-                            let r = ui.selectable_label(k == *selected, label);
+                            let sub = key.opens_menu();
+                            let shown = if sub { format!("{label}  \u{25B6}") } else { label.clone() };
+                            let text = if locked[k] { egui::RichText::new(shown).color(ui.visuals().weak_text_color()) } else { egui::RichText::new(shown) };
+                            let r = ui.selectable_label(k == *selected, text);
                             choice_item(ui, &r, true, k, items.len());
+                            if locked[k] {
+                                ui.ctx().accesskit_node_builder(r.id, |n| n.set_disabled());
+                            }
+                            if sub {
+                                // (in the name: NVDA then says it whatever its settings)
+                                ui.ctx().accesskit_node_builder(r.id, |n| {
+                                    n.set_label(format!("{label}, submenu"));
+                                    n.set_has_popup(egui::accesskit::HasPopup::Menu);
+                                });
+                            }
                             if *first && k == *selected {
                                 r.request_focus();
                                 r.scroll_to_me(None);
                                 *first = false;
                             }
-                            if r.has_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
-                                chosen = Some(*key);
-                            }
-                            if r.clicked() {
+                            // (egui makes Enter and Space on the focused item a click)
+                            if r.clicked() && !locked[k] {
                                 chosen = Some(*key);
                             }
                         }
                     });
+                    ui.add_space(4.0);
+                    ui.label(if parents.is_empty() { "Right arrow opens a submenu (\u{25B6}). Escape closes the menu." } else { "Left arrow or Escape goes back to the menu before." });
                 });
-                let (up, down) = ctx.input(|i| (i.key_pressed(Key::ArrowUp), i.key_pressed(Key::ArrowDown)));
-                if up && *selected > 0 {
-                    *selected -= 1;
+                let n = items.len();
+                let (up, down, left, right, home, end, letter) = ctx.input(|i| {
+                    let letter = i.events.iter().find_map(|e| match e {
+                        egui::Event::Text(t) => t.chars().next().filter(|c| c.is_alphanumeric()),
+                        _ => None,
+                    });
+                    (i.key_pressed(Key::ArrowUp), i.key_pressed(Key::ArrowDown), i.key_pressed(Key::ArrowLeft), i.key_pressed(Key::ArrowRight), i.key_pressed(Key::Home), i.key_pressed(Key::End), letter)
+                });
+                let to = if up {
+                    Some((*selected + n - 1) % n)
+                } else if down {
+                    Some((*selected + 1) % n)
+                } else if home {
+                    Some(0)
+                } else if end {
+                    Some(n - 1)
+                } else {
+                    letter.and_then(|c| (1..=n).map(|d| (*selected + d) % n).find(|&k| items[k].0.to_lowercase().starts_with(&c.to_lowercase().to_string())))
+                };
+                if let Some(k) = to {
+                    *selected = k;
                     *first = true;
                 }
-                if down && *selected + 1 < items.len() {
-                    *selected += 1;
+                if right {
+                    match items[*selected].1 {
+                        k if k.opens_menu() && !locked[*selected] => chosen = Some(k),
+                        _ => *first = true, // (egui moves the focus with the arrows: it stays here)
+                    }
+                }
+                if left && parents.is_empty() {
                     *first = true;
+                }
+                if (left || escape) && let Some((t, its, at)) = parents.pop() {
+                    (*title, *items, *selected, *first) = (t, its, at, true);
+                    self.dialog = Some(d);
+                    return;
                 }
                 if let Some(k) = chosen {
+                    let mut above = std::mem::take(parents);
+                    above.push((title.clone(), items.clone(), items.iter().position(|i| i.1 == k).unwrap_or(*selected)));
                     self.dialog = None;
                     self.graph_key(k);
+                    if k.opens_menu()
+                        && let Some(Dialog::GraphMenu { parents, .. }) = &mut self.dialog
+                    {
+                        *parents = above;
+                    }
                     if self.dialog.is_some() {
                         return; // the command opened a box of its own (the secant's other x)
                     }
@@ -5827,6 +6086,14 @@ pub fn set_fonts(ctx: &egui::Context) {
     defs.families.insert(FontFamily::Name("maths".into()), maths_list);
     ctx.set_fonts(defs);
 }
+
+/// What a graph's line begins with: "Graph", or "Graph, estimated from the picture".
+fn graph_prefix(line: &str) -> String {
+    crate::re(r"^[^:]{1,40}:").find(line).map(|m| m.as_str().trim_end_matches(':').to_string()).unwrap_or_else(|| "Graph".into())
+}
+
+/// One menu of the graph's menus: its title, its items and the item chosen in it.
+type MenuLevel = (String, Vec<(String, GKey)>, usize);
 
 /// One choice in a list (or, with `menu`, in the graph menu), for NVDA: "list item" or "menu
 /// item", "3 of 15", and never "toggle button pressed" (egui's selectable label says that, and

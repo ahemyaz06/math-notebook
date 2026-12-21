@@ -32,7 +32,7 @@ fn indent(line: &str) -> usize {
 /// The reader's Markdown as blocks.
 pub fn parse_blocks(markdown: &str) -> Vec<PBlock> {
     let problem = crate::re(r"^(\d{1,3})\.\s+(.*)$");
-    let example = crate::re(r"(?i)^\*{0,2}(Example\s+\d+[a-z]?)\s*[:.]?\*{0,2}\s*(.*)$");
+    let example = crate::re(r"(?i)^\*{0,2}(Example\s+\d+[a-z]?(?:\s*\([a-z][^()*$]{2,60}\)\s*[:.])?)\s*[:.]?\*{0,2}\s*(.*)$");
     let example_start = crate::re(r"(?i)^\*{0,2}Example");
     let figure = crate::re(r#"(?i)^\s*\[FIGURE(?:\s+type="?([a-z_]+)"?)?([^\]]*)\]\s*(.*)$"#);
     let description = crate::re(r#"(?i)description="([^"]*)""#);
@@ -118,7 +118,8 @@ pub fn parse_blocks(markdown: &str) -> Vec<PBlock> {
         if let Some(m) = example.captures(t)
             && example_start.is_match(t)
         {
-            out.push(PBlock::Example { label: m[1].to_string(), start: i });
+            // ("Example 1 (Melting Snowball):" is a label as a whole)
+            out.push(PBlock::Example { label: m[1].trim_end_matches([':', '.', ' ']).to_string(), start: i });
             if !m[2].trim().is_empty() {
                 out.push(PBlock::Paragraph { text: crate::re(r"^\*+\s*").replace(&m[2], "").to_string(), start: i, end: i });
             }
@@ -150,7 +151,49 @@ pub fn parse_blocks(markdown: &str) -> Vec<PBlock> {
         }
         out.push(PBlock::Paragraph { text: text.join(" "), start, end: i - 1 });
     }
-    out
+    out.into_iter().flat_map(|b| tidy(b, &example)).collect()
+}
+
+/// A block the page's layout ran together, taken apart:
+/// - a bold "Example 4:" in the middle of a paragraph (the page leaves no gap above it) starts
+///   the example, as at the start of a line;
+/// - equations side by side, each with room after its = for an answer ("d/dx [c] =    d/dx [x^n]
+///   ="), are one line each. Read as one they would say that the first equals the second.
+fn tidy(block: PBlock, example: &regex::Regex) -> Vec<PBlock> {
+    match block {
+        PBlock::Paragraph { text, start, end } => {
+            let Some(at) = crate::re(r"\S\s+(\*\*Example\s+\d)").captures(&text).map(|m| m.get(1).unwrap().start()) else {
+                return vec![PBlock::Paragraph { text, start, end }];
+            };
+            let (before, rest) = text.split_at(at);
+            let mut out = vec![PBlock::Paragraph { text: before.trim().to_string(), start, end }];
+            if let Some(m) = example.captures(rest) {
+                out.push(PBlock::Example { label: m[1].trim_end_matches([':', '.', ' ']).to_string(), start: end });
+                let words = crate::re(r"^\*+\s*").replace(&m[2], "").to_string();
+                if !words.trim().is_empty() {
+                    out.extend(tidy(PBlock::Paragraph { text: words, start: end, end }, example));
+                }
+            }
+            out
+        }
+        PBlock::Display { tex, start, end } => {
+            let (mut parts, mut depth, mut last) = (Vec::new(), 0i32, 0usize);
+            for m in crate::re(r"[{}]|=\s*\\q?quad\s").find_iter(&tex) {
+                match m.as_str() {
+                    "{" => depth += 1,
+                    "}" => depth -= 1,
+                    _ if depth == 0 && !tex[m.end()..].trim().is_empty() => {
+                        parts.push(tex[last..m.start() + 1].trim().to_string());
+                        last = m.end();
+                    }
+                    _ => {}
+                }
+            }
+            parts.push(tex[last..].trim().to_string());
+            parts.into_iter().map(|tex| PBlock::Display { tex, start, end }).collect()
+        }
+        other => vec![other],
+    }
 }
 
 /// The cells of a table row: '| 1 | 3 |', '1 3 2', '1, 3, 2' or 'Row 2: 1, 3, 2' (None: not a row).
@@ -255,7 +298,7 @@ fn graph_line(graph: Value, prefix: &str, short: bool, figure: Option<&Value>, s
         r#"<p class="graph-line" data-graph-id="{}"{}{picture}>{}</p>"#,
         escape_attr(&id),
         if short { r#" data-short="true""# } else { "" },
-        escape_text(&format!("{prefix}: {words} Press Enter to explore it by sound."))
+        escape_text(&crate::doc::graph_line_text(prefix, &words))
     )
 }
 
@@ -412,7 +455,8 @@ pub fn page_html_with(record: &Value, sinks: &mut Sinks) -> String {
                 vec![format!("<h3>Problem {}</h3>", escape_text(number))]
             }
             PBlock::Example { label, .. } => {
-                answer_for = Some(label.to_lowercase());
+                // (its number is enough: "Your answer to example 1")
+                answer_for = Some(label.split(" (").next().unwrap_or(label).to_lowercase());
                 vec![format!("<h3>{}</h3>", escape_text(label))]
             }
             PBlock::Heading { text, .. } => vec![format!("<h3>{}</h3>", inline(text))],
@@ -487,6 +531,26 @@ pub fn failed_page_html(page: usize, error: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_example_with_a_name_and_one_in_the_middle_of_a_paragraph() {
+        let html = page_html(&serde_json::json!({"page": 1, "markdown": "**Example 1 (Melting Snowball):** A snowball\n\n3. $x = 1$ **Example 4:** Use **both**.\n\n**Example 5** (a) Find it"})).replace(r#" data-question="""#, "");
+        assert!(html.contains("<h3>Example 1 (Melting Snowball)</h3><p>A snowball</p>"), "{html}");
+        assert!(html.contains("<h3>Example 4</h3><p>Use <b>both</b>.</p>"), "{html}");
+        assert!(html.contains("<h3>Example 5</h3><p>(a) Find it</p>"), "{html}");
+        assert!(!html.contains('*') && html.contains("\"Your answer to example 1\""), "{html}");
+    }
+
+    /// "d/dx [c] =    d/dx [x^n] =" is two blanks to fill in, not "the first equals the second".
+    #[test]
+    fn equations_side_by_side_with_room_for_an_answer_are_one_line_each() {
+        let eqs = |tex: &str| -> Vec<String> {
+            parse_blocks(&format!("$${tex}$$")).into_iter().map(|b| if let PBlock::Display { tex, .. } = b { tex } else { panic!() }).collect()
+        };
+        assert_eq!(eqs(r"\frac{d}{dx} [c] = \quad \frac{d}{dx} [x^{n}] = \quad \frac{d}{dx} [a^{x}] ="), [r"\frac{d}{dx} [c] =", r"\frac{d}{dx} [x^{n}] =", r"\frac{d}{dx} [a^{x}] ="]);
+        assert_eq!(eqs(r"f(x) = x^{2}, \quad x = 1"), [r"f(x) = x^{2}, \quad x = 1"]);
+        assert_eq!(eqs(r"y = \quad"), [r"y = \quad"]);
+    }
 
     #[test]
     fn a_page_as_lines() {

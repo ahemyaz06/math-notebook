@@ -58,6 +58,19 @@ pub fn page_count(bytes: &[u8]) -> Result<usize, String> {
     })
 }
 
+/// Page 1 of a PDF in memory as a PNG, `width` pixels wide.
+pub fn first_page_png(bytes: &[u8], width: i32) -> Result<Vec<u8>, String> {
+    let image = with_pdfium(|p| {
+        let doc = p.load_pdf_from_byte_slice(bytes, None).map_err(|e| e.to_string())?;
+        let page = doc.pages().get(0).map_err(|e| e.to_string())?;
+        let drawn = page.render_with_config(&PdfRenderConfig::new().set_target_width(width)).map_err(|e| e.to_string())?;
+        Ok(drawn.as_image().into_rgb8())
+    })?;
+    let mut out = std::io::Cursor::new(Vec::new());
+    image.write_to(&mut out, image::ImageFormat::Png).map_err(|e| e.to_string())?;
+    Ok(out.into_inner())
+}
+
 /// The PDF's own text of a page (0-based): PDFium's text in character order, with the
 /// characters whose centre is inside one of
 /// `skip_boxes` (x0, top, x1, bottom, in points from the top left) left out, unless inside one

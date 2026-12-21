@@ -3,6 +3,9 @@
 
 /// The HTML fragment on the clipboard, if there is one.
 pub fn read_html() -> Option<String> {
+    if crate::outside::testing() {
+        return crate::outside::COPIED.lock().unwrap().as_ref().map(|c| c.0.clone()).filter(|h| !h.is_empty());
+    }
     #[cfg(windows)]
     {
         win::read_html()
@@ -15,6 +18,9 @@ pub fn read_html() -> Option<String> {
 
 /// The plain text on the clipboard.
 pub fn read_text() -> Option<String> {
+    if crate::outside::testing() {
+        return crate::outside::COPIED.lock().unwrap().as_ref().map(|c| c.1.clone());
+    }
     #[cfg(windows)]
     {
         win::read_text()
@@ -28,6 +34,9 @@ pub fn read_text() -> Option<String> {
 /// The picture on the clipboard as file bytes the picture reader can open: PNG when a program
 /// put one there ("PNG"), otherwise Windows' bitmap (CF_DIB) as a BMP file.
 pub fn read_image() -> Option<Vec<u8>> {
+    if crate::outside::testing() {
+        return None;
+    }
     #[cfg(windows)]
     {
         win::read_image()
@@ -70,6 +79,10 @@ pub fn dib_to_bmp(dib: &[u8]) -> Option<Vec<u8>> {
 
 /// Put both HTML and its plain text on the clipboard.
 pub fn write(html: &str, text: &str) -> bool {
+    if crate::outside::testing() {
+        *crate::outside::COPIED.lock().unwrap() = Some((html.into(), text.into()));
+        return true;
+    }
     #[cfg(windows)]
     {
         win::write(html, text)

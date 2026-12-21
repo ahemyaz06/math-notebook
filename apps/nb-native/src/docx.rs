@@ -19,6 +19,8 @@ enum Block {
     PageBreak,
     List { ordered: bool, items: Vec<(usize, Vec<Run>)>, start: usize },
     Table { rows: Vec<Vec<Vec<Run>>>, header: bool },
+    /// A graph: its picture over its description.
+    Graph(crate::graphpic::Exported),
 }
 
 fn esc(s: &str) -> String {
@@ -62,7 +64,7 @@ fn runs(doc: &Document, a: usize, b: usize) -> Vec<Run> {
     out
 }
 
-fn blocks(doc: &Document) -> Vec<Block> {
+fn blocks(doc: &Document, graphs: &[(String, serde_json::Value)]) -> Vec<Block> {
     let mut out = Vec::new();
     let starts = doc.line_starts();
     let n = doc.char_count();
@@ -109,6 +111,9 @@ fn blocks(doc: &Document) -> Vec<Block> {
         }
         if b.tag == "hr" {
             out.push(Block::PageBreak);
+        } else if let Some(id) = b.attr("data-graph-id") {
+            let text: String = doc.text.chars().skip(s).take(e - s).collect();
+            out.push(Block::Graph(crate::graphpic::exported(id, &text, graphs)));
         } else if let Some(level) = b.heading_level() {
             out.push(Block::Heading(level, runs(doc, s, e)));
         } else {
@@ -234,14 +239,41 @@ fn numbering(lists: &[(usize, bool, usize, usize)]) -> String {
     )
 }
 
-/// The .docx bytes and the equations that could not become Word equations.
-pub fn make_docx(doc: &Document, title: &str) -> (Vec<u8>, Vec<String>) {
+/// Picture number `n`, in line with the text. Marked as decorative (Word's own mark, in "View Alt
+/// Text"), so a screen reader goes straight to the description under it.
+fn picture_xml(n: usize) -> String {
+    // Word measures pictures in EMU: 12700 for each point
+    let (w, h) = ((crate::pdfexport::PICTURE.x * 12700.0) as i64, (crate::pdfexport::PICTURE.y * 12700.0) as i64);
+    format!(
+        "<w:r><w:drawing><wp:inline xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\"><wp:extent cx=\"{w}\" cy=\"{h}\"/><wp:docPr id=\"{n}\" name=\"Graph {n}\"><a:extLst xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\"><a:ext uri=\"{{C183D7F6-B498-43B3-948B-1728B52AA6E4}}\"><adec:decorative xmlns:adec=\"http://schemas.microsoft.com/office/drawing/2017/decorative\" val=\"1\"/></a:ext></a:extLst></wp:docPr>\
+<a:graphic xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\"><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/picture\"><pic:pic xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\">\
+<pic:nvPicPr><pic:cNvPr id=\"{n}\" name=\"Graph {n}\"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed=\"rIdGraph{n}\"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>\
+<pic:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"{w}\" cy=\"{h}\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>"
+    )
+}
+
+/// The .docx bytes and the equations that could not become Word equations. `graphs`: the
+/// notebook's graphs, drawn above their descriptions.
+pub fn make_docx(doc: &Document, graphs: &[(String, serde_json::Value)], title: &str) -> (Vec<u8>, Vec<String>) {
+    let mut pictures: Vec<Vec<u8>> = Vec::new();
+    let mut maker = None;
     let mut problems = Vec::new();
     let mut lists = Vec::new();
     let mut body = Vec::new();
-    for b in blocks(doc) {
+    for b in blocks(doc, graphs) {
         body.push(match b {
             Block::Heading(level, r) => paragraph(Some(&format!("Heading{}", level.clamp(1, 6))), &runs_xml(&r, &mut problems), ""),
+            Block::Graph(g) => {
+                let png = g.picture.as_ref().and_then(|p| maker.get_or_insert_with(crate::pdfexport::GraphPng::new).as_ref()?.make(p).ok());
+                let mut xml = String::new();
+                if let Some(png) = png {
+                    pictures.push(png);
+                    // (kept on one page with the description under it)
+                    xml = paragraph(None, &picture_xml(pictures.len()), "<w:keepNext/><w:spacing w:after=\"60\"/>");
+                }
+                let words = text_run(&g.name, true, false, false) + &text_run(&format!(" {}", g.words), false, false, false);
+                xml + &paragraph(None, &words, "<w:keepLines/>")
+            }
             Block::PageBreak => "<w:p><w:r><w:br w:type=\"page\"/></w:r></w:p>".into(),
             Block::Equation(l) => {
                 let x = latex_to_omml(&l, true).unwrap_or_else(|e| {
@@ -298,16 +330,21 @@ pub fn make_docx(doc: &Document, title: &str) -> (Vec<u8>, Vec<String>) {
         "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<w:document {NS}><w:body>\n{body}\n<w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1440\" w:bottom=\"1440\" w:left=\"1440\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/></w:sectPr>\n</w:body></w:document>"
     );
     let now = "2026-01-01T00:00:00Z";
+    let images: String = (1..=pictures.len())
+        .map(|n| format!("<Relationship Id=\"rIdGraph{n}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/image\" Target=\"media/graph{n}.png\"/>"))
+        .collect();
     let parts: Vec<(&str, String)> = vec![
-        ("[Content_Types].xml", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/><Override PartName=\"/word/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml\"/><Override PartName=\"/word/numbering.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml\"/><Override PartName=\"/docProps/core.xml\" ContentType=\"application/vnd.openxmlformats-package.core-properties+xml\"/></Types>".into()),
+        ("[Content_Types].xml", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Default Extension=\"png\" ContentType=\"image/png\"/><Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/><Override PartName=\"/word/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml\"/><Override PartName=\"/word/numbering.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml\"/><Override PartName=\"/docProps/core.xml\" ContentType=\"application/vnd.openxmlformats-package.core-properties+xml\"/></Types>".into()),
         ("_rels/.rels", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/><Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties\" Target=\"docProps/core.xml\"/></Relationships>".into()),
-        ("word/_rels/document.xml.rels", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/><Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering\" Target=\"numbering.xml\"/></Relationships>".into()),
+        ("word/_rels/document.xml.rels", format!("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/><Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering\" Target=\"numbering.xml\"/>{images}</Relationships>")),
         ("word/document.xml", document),
         ("word/styles.xml", styles()),
         ("word/numbering.xml", numbering(&lists)),
         ("docProps/core.xml", format!("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:dcterms=\"http://purl.org/dc/terms/\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"><dc:title>{}</dc:title><dc:language>en-US</dc:language><dcterms:created xsi:type=\"dcterms:W3CDTF\">{now}</dcterms:created><dcterms:modified xsi:type=\"dcterms:W3CDTF\">{now}</dcterms:modified></cp:coreProperties>", esc(title))),
     ];
-    (zip(&parts.iter().map(|(n, d)| (n.to_string(), d.as_bytes().to_vec())).collect::<Vec<_>>()), problems)
+    let mut files: Vec<(String, Vec<u8>)> = parts.into_iter().map(|(n, d)| (n.to_string(), d.into_bytes())).collect();
+    files.extend(pictures.into_iter().enumerate().map(|(k, png)| (format!("word/media/graph{}.png", k + 1), png)));
+    (zip(&files), problems)
 }
 
 fn crc32(bytes: &[u8]) -> u32 {
@@ -389,7 +426,7 @@ mod tests {
     #[test]
     fn word_document_has_word_equations() {
         let doc = Document::from_html(r#"<h1>q1</h1><p class="eq-line"><span class="eq" contenteditable="false" data-latex="f(x) = \frac{1}{x^{2}}" data-display="true"></span></p><p>so <strong>bold</strong> and <span class="eq" contenteditable="false" data-latex="x = 0"></span></p><ul><li>a</li><li>b</li></ul>"#);
-        let (bytes, problems) = make_docx(&doc, "Test");
+        let (bytes, problems) = make_docx(&doc, &[], "Test");
         assert!(problems.is_empty(), "{problems:?}");
         let text = String::from_utf8_lossy(&bytes);
         assert!(bytes.starts_with(b"PK\x03\x04"));

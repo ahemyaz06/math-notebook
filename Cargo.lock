@@ -2628,7 +2628,7 @@ checksum = "743fb55ba31b18fb1ecef6bdc9aa2743314978ac084044301a7eee33fb99a20d"
 
 [[package]]
 name = "nb-core"
-version = "0.9.2"
+version = "0.9.3"
 dependencies = [
  "graph-scene",
  "hex",
@@ -2644,7 +2644,7 @@ dependencies = [
 
 [[package]]
 name = "nb-native"
-version = "0.9.2"
+version = "0.9.3"
 dependencies = [
  "accessible-doc",
  "base64",
