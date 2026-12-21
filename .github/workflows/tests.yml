@@ -1,5 +1,7 @@
 # Runs every test on GitHub's own Windows computer, at every push and for every pull request.
 # The result is the green tick or red cross beside the commit.
+# The tests that read files of the author's own computer (PDFs, a picture, a notebook) skip themselves
+# here: run_tests.py on that computer runs those.
 name: Tests
 
 on:
