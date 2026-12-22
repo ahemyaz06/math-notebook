@@ -126,6 +126,7 @@ impl NotebookApp {
         self.last_line = 0;
         self.announced_eq = None;
         self.graph = None;
+        self.diagram = None;
         self.focus_doc = true;
         self.sync_checks();
     }
@@ -216,7 +217,7 @@ impl NotebookApp {
                 continue;
             }
             let Some((_, g)) = b.attr("data-graph-id").and_then(|id| nb.graphs.iter().find(|(k, _)| k == id)) else { continue };
-            let text = crate::doc::graph_line_text(&graph_prefix(&doc.line_text(line)), &self.graph_words(g));
+            let text = crate::doc::line_of_graph(g, &graph_prefix(&doc.line_text(line)), &self.graph_words(g));
             doc.set_locked_line(line, &text);
         }
         doc

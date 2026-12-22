@@ -14,8 +14,22 @@ impl NotebookApp {
                 | Cmd::BulletList | Cmd::NumberedList | Cmd::InsertTable | Cmd::TableAddRow | Cmd::TableAddColumn
                 | Cmd::TableDeleteRow | Cmd::TableDeleteColumn | Cmd::TableDelete | Cmd::PageBreak | Cmd::EditEquation
                 | Cmd::ToEquation | Cmd::ToPlainText | Cmd::ToLatexText | Cmd::ConvertMath | Cmd::CopyEquationDown
-                | Cmd::InsertEquation | Cmd::InsertGraph | Cmd::Cut | Cmd::Paste | Cmd::PastePlain | Cmd::Replace | Cmd::ClearNote
+                | Cmd::InsertEquation | Cmd::InsertGraph | Cmd::InsertDiagram | Cmd::Cut | Cmd::Paste | Cmd::PastePlain | Cmd::Replace | Cmd::ClearNote
         );
+        // Inside a graph of vertices and edges, what is about the whole notebook or the program
+        // still works; the rest is for the document, which is not on the screen then.
+        if self.diagram.is_some() {
+            match cmd {
+                Cmd::EditEquation | Cmd::EditGraph => return self.diagram_command(GKey::Draw),
+                Cmd::ExploreGraph => return self.diagram_command(GKey::V),
+                Cmd::New | Cmd::Open | Cmd::Save | Cmd::SaveAs | Cmd::ExportDocx | Cmd::ExportPdf | Cmd::ExportHtml | Cmd::Recover | Cmd::Print
+                | Cmd::Exit | Cmd::Keys | Cmd::UserGuide | Cmd::SoundGuide | Cmd::Settings | Cmd::CheckUpdates | Cmd::About => {}
+                _ => {
+                    self.say("That is for the document. Press Escape to go back to it first.");
+                    return;
+                }
+            }
+        }
         // In graph mode the document is not on the screen: what changes it or moves in it would
         // do so unheard (Ctrl+I would turn italic on there), so it is refused. While drawing,
         // Undo and Redo are the drawing's, from the menu as by Ctrl+Z and Ctrl+Y.
@@ -133,9 +147,10 @@ impl NotebookApp {
                 }
             }
             Cmd::InsertEquation => self.open_equation_dialog(None, None),
-            Cmd::EditEquation => match self.equation_at_caret() {
-                Some(i) => self.open_equation_dialog(Some(i), None),
-                None => self.say("No equation here. Press Alt+equals to insert one."),
+            Cmd::EditEquation => match (self.diagram_at(line), self.equation_at_caret()) {
+                (Some(id), _) => self.change_diagram(&id),
+                (None, Some(i)) => self.open_equation_dialog(Some(i), None),
+                (None, None) => self.say("No equation here. Press Alt+equals to insert one."),
             },
             Cmd::ToEquation => {
                 // Ctrl+Shift+E goes both ways, and says only what the line is now, in short words:
@@ -293,6 +308,7 @@ impl NotebookApp {
                 self.say("Page break.");
             }
             Cmd::InsertGraph => self.open_graph_box(),
+            Cmd::InsertDiagram => self.open_diagram_box(),
             Cmd::ExploreGraph => match self.graph_line_at(line) {
                 Some(id) => self.explore(&id),
                 None if self.equation_at_caret().is_some() => self.insert_graph(true),
@@ -366,6 +382,10 @@ impl NotebookApp {
                 self.set_cursor = Some((s, s));
                 self.last_line = line;
                 self.say(if self.nb.teacher { "Answer box. Write the answer here: students get the box empty." } else { "Answer box." });
+            }
+            // (what can be hidden is a formula, zeros, peaks...)
+            Cmd::StudentGraph if self.diagram_at(line).is_some() => {
+                self.say("Students get a graph of vertices and edges as it is. It has nothing to hide.");
             }
             Cmd::StudentGraph => match self.graph_line_at(line).and_then(|id| self.nb.graphs.iter().find(|(k, _)| *k == id).map(|(k, v)| (k.clone(), v.clone()))) {
                 Some((id, g)) => {

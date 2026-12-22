@@ -111,6 +111,8 @@ More in the guide, under
   of working.
 - [`crates/nb-core/`](crates/nb-core): its core: PDF reading, the picture reader, MathCAT speech,
   LaTeX to MathML.
+- [`crates/nb-diagram/`](crates/nb-diagram): the graphs of graph theory, points and the edges between
+  them: what is typed, what is said, and going from point to point.
 - [`crates/accessible-doc/`](crates/accessible-doc/README.md): the document NVDA reads like Word,
   with equations inside the text. A library of its own.
 - [`crates/graph-scene/`](crates/graph-scene): reads the points of a graph (zeros, peaks and

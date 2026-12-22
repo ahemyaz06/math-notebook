@@ -1,0 +1,8 @@
+[package]
+name = "nb-diagram"
+version.workspace = true
+edition.workspace = true
+description = "Math Notebook's points and links: a graph of vertices and edges typed, told in words and walked through."
+
+# Nothing is needed but Rust itself: it compiles in a second.
+[dependencies]

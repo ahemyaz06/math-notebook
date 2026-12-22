@@ -44,7 +44,8 @@ impl NotebookApp {
                 }
             });
             ui.add_space(4.0);
-            ui.label(if parents.is_empty() { "Right arrow opens a submenu (\u{25B6}). Escape closes the menu." } else { "Left arrow or Escape goes back to the menu before." });
+            let submenus = items.iter().any(|(_, k)| k.opens_menu());
+            ui.label(if parents.is_empty() && !submenus { "Escape closes the menu." } else if parents.is_empty() { "Right arrow opens a submenu (\u{25B6}). Escape closes the menu." } else { "Left arrow or Escape goes back to the menu before." });
         });
         let n = items.len();
         let (up, down, left, right, home, end, letter) = ctx.input(|i| {

@@ -6,7 +6,7 @@
 
 use crate::doc::{AtomKind, Document};
 use crate::equation::latex_to_plain;
-use crate::graphpic::{DOT, Ink, NUMBER, Picture};
+use crate::graphpic::{Drawing, Ink, NUMBER};
 use crate::mathdraw::{MBox, Measure, Op};
 use eframe::egui::{Color32, Pos2, Rect, Vec2, pos2, vec2};
 use krilla::Document as Pdf;
@@ -564,10 +564,25 @@ fn draw_graph(surface: &mut krilla::surface::Surface, r: Rect, inks: &[Ink], fac
                 let dash = dashed.then(|| StrokeDash { array: vec![6.0, 5.0], offset: 0.0 });
                 (None, line(colour, *width, dash), polygon(points, false))
             }
-            Ink::Dot { at, fill, edge } => {
+            Ink::Dot { at, size, fill, edge } => {
                 // (a circle: a polygon of 32 corners is round at this size)
-                let round: Vec<Pos2> = (0..32).map(|k| *at + DOT * Vec2::angled(k as f32 * std::f32::consts::TAU / 32.0)).collect();
+                let round: Vec<Pos2> = (0..32).map(|k| *at + *size * Vec2::angled(k as f32 * std::f32::consts::TAU / 32.0)).collect();
                 (Some(Fill { paint: paint(fill), ..Default::default() }), line(edge, 2.0, None), polygon(&round, true))
+            }
+            Ink::Area { corners, colour } => (Some(Fill { paint: paint(colour), ..Default::default() }), None, polygon(corners, true)),
+            Ink::Words { at, text, size, colour, behind } => {
+                let w = face.width(text, *size);
+                surface.set_stroke(None);
+                if let Some(c) = behind {
+                    let r = Rect::from_center_size(*at, vec2(w + 2.0, size * 1.1));
+                    surface.set_fill(Some(Fill { paint: paint(c), ..Default::default() }));
+                    if let Some(path) = polygon(&[r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom()], true) {
+                        surface.draw_path(&path);
+                    }
+                }
+                surface.set_fill(Some(Fill { paint: paint(colour), ..Default::default() }));
+                surface.draw_text(Point::from_xy(at.x - w / 2.0, at.y + size * 0.35), face.font.clone(), *size, text, false, TextDirection::Auto);
+                continue;
             }
             Ink::Number { at, text, left, colour } => {
                 let w = face.width(text, NUMBER);
@@ -596,7 +611,7 @@ impl GraphPng {
     pub fn new() -> Option<GraphPng> {
         Face::load("segoeui.ttf", 0).map(GraphPng)
     }
-    pub fn make(&self, pic: &Picture) -> Result<Vec<u8>, String> {
+    pub fn make(&self, pic: &Drawing) -> Result<Vec<u8>, String> {
         let mut pdf = Pdf::new();
         let r = Rect::from_min_size(pos2(0.0, 0.0), PICTURE);
         let mut page = pdf.start_page_with(PageSettings::from_wh(PICTURE.x, PICTURE.y).ok_or("no page")?);

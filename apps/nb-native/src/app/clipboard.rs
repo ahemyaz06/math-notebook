@@ -72,7 +72,7 @@ impl NotebookApp {
         let (a, b) = self.selection();
         // (inside a graph's description, or over part of one: not possible)
         if self.nb.doc.atoms.iter().any(|x| x.kind == AtomKind::Locked && if a == b { x.start < a && a < x.end() } else { x.start < b && a < x.end() && (x.start < a || b < x.end()) }) {
-            self.say(crate::doc::DESCRIPTION);
+            self.say(self.nb.doc.description_words(a));
             return;
         }
         self.begin_step();

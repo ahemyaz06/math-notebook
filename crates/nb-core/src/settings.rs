@@ -108,6 +108,7 @@ fn spec() -> Vec<(&'static str, Value, Allowed)> {
         // A step made with a key sounds its height at once (no slide from the last height, a
         // quick start); playing (Space) still slides. Off unless chosen.
         ("instant_steps", json!(false), b()),
+        ("vertex_notes", json!(false), b()),
     ]
 }
 

@@ -70,6 +70,45 @@ fn a_word_document_has_its_graphs() {
     assert!(img.pixels().filter(|p| p[2] > 150 && p[0] < 90).count() > 2000);
 }
 
+/// A graph of vertices and edges is drawn in both files too, above its words.
+#[test]
+fn vertices_and_edges_are_drawn_in_both_files() {
+    let typed = "A->B 5, B-C, C-A, C-C: loop";
+    let d = nb_diagram::Diagram::read(typed).unwrap();
+    let graphs = vec![("d1".to_string(), nb_native::diagram::record(typed, &d))];
+    let line = format!("Graph: Description: {} Press Enter to explore it.", d.summary());
+    let doc = Document::from_html(&format!(r#"<p>Before.</p><p class="graph-line" data-graph-id="d1">{line}</p>"#));
+
+    let words = |l: &str, _: bool| l.to_string();
+    let bytes = nb_native::pdfexport::make_pdf(&doc, &graphs, "Vertices", &words, None).unwrap();
+    save("vertices.pdf", &bytes);
+    assert!(!String::from_utf8_lossy(&bytes).contains("/Figure"), "decoration: the words are read once");
+    let (blue, orange, text) = nb_core::pdf::with_pdfium(|p| {
+        let pdf = p.load_pdf_from_byte_slice(&bytes, None).map_err(|e| e.to_string())?;
+        let page = pdf.pages().get(0).unwrap();
+        let img = page.render_with_config(&PdfRenderConfig::new().set_target_width(1224)).unwrap().as_image().into_rgb8();
+        let count = |f: &dyn Fn(&image::Rgb<u8>) -> bool| img.pixels().filter(|p| f(p)).count();
+        Ok((count(&|p| p[2] > 150 && p[0] < 90), count(&|p| p[0] > 200 && p[2] < 60), page.text().unwrap().all()))
+    })
+    .unwrap();
+    assert!(blue > 300, "three dots: {blue} blue places");
+    assert_eq!(orange, 0, "where you are is not for a file");
+    let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(flat.contains("Graph: Description: 3 vertices, 3 edges and 1 arrow.") && !flat.contains("Press Enter"), "{flat}");
+
+    let (bytes, problems) = nb_native::docx::make_docx(&doc, &graphs, "Vertices");
+    save("vertices.docx", &bytes);
+    assert!(problems.is_empty());
+    let raw = String::from_utf8_lossy(&bytes);
+    assert_eq!((raw.matches("<wp:inline").count(), raw.matches("adec:decorative ").count()), (1, 1));
+    let at = bytes.windows(8).position(|w| w == b"\x89PNG\r\n\x1a\n").expect("a PNG");
+    let img = image::load_from_memory(&bytes[at..]).unwrap().into_rgb8();
+    if let Ok(dir) = std::env::var("NB_NATIVE_EXPORT_FILES") {
+        img.save(std::path::Path::new(&dir).join("vertices.png")).unwrap();
+    }
+    assert!(img.pixels().filter(|p| p[2] > 150 && p[0] < 90).count() > 300);
+}
+
 /// A description shortened with F4 is whole in the file, and still short in the notebook.
 #[test]
 fn a_shortened_description_is_whole_in_the_pdf() {

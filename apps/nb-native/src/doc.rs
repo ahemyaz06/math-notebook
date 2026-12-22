@@ -150,12 +150,24 @@ pub struct Document {
 pub fn graph_line_text(prefix: &str, words: &str) -> String {
     format!("{prefix}: {DESCRIBED}{words} {OPEN_GRAPH}")
 }
+/// The same for a graph that may be one of vertices and edges, by its record.
+pub fn line_of_graph(rec: &serde_json::Value, prefix: &str, words: &str) -> String {
+    let open = if crate::diagram::typed(rec).is_some() { OPEN_DIAGRAM } else { OPEN_GRAPH };
+    format!("{prefix}: {DESCRIBED}{words} {open}")
+}
 pub const DESCRIBED: &str = "Description: ";
-/// The end of a graph's line in the document.
+/// The end of a graph's line in the document; of a graph of vertices and edges, which is explored
+/// in words.
 pub const OPEN_GRAPH: &str = "Press Enter to explore it by sound.";
+pub const OPEN_DIAGRAM: &str = "Press Enter to explore it.";
+/// The sentence about the key that ends this graph line ("" when none does).
+pub fn open_words(line: &str) -> &'static str {
+    [OPEN_GRAPH, OPEN_DIAGRAM].into_iter().find(|w| line.ends_with(w)).unwrap_or("")
+}
 
 /// Said when typing or deleting inside a graph's description.
 pub const DESCRIPTION: &str = "This is the graph's description. Press Enter to change the graph. To remove it, select the whole description and press Delete.";
+pub const DIAGRAM_DESCRIPTION: &str = "This is the graph's description. Press Enter to explore the graph, or Control+E to change it. To remove it, select the whole description and press Delete.";
 pub const READ_ONLY: &str = "Student preview: it cannot be edited. Tools, Teacher, Preview student copy returns to your document.";
 
 pub fn equation_text(latex: &str) -> String {
@@ -577,6 +589,12 @@ impl Document {
         self.put(at, s)
     }
 
+    /// Why the graph's description here (or the one after `at`) cannot be typed in.
+    pub fn description_words(&self, at: usize) -> &'static str {
+        let line = (self.line_of(at)..self.blocks.len()).find(|&l| self.graph_fills_line(l)).unwrap_or(0);
+        if open_words(&self.line_text(line)) == OPEN_DIAGRAM { DIAGRAM_DESCRIPTION } else { DESCRIPTION }
+    }
+
     fn put(&mut self, at: usize, s: &str) -> usize {
         if s.is_empty() {
             return 0;
@@ -587,7 +605,7 @@ impl Document {
         }
         if self.atoms.iter().any(|a| a.start < at && at < a.end()) {
             let locked = self.atoms.iter().any(|a| a.start < at && at < a.end() && a.kind == AtomKind::Locked);
-            self.refused = Some(if locked { DESCRIPTION } else { "Inside an equation. Press Control+E to edit it." }.into());
+            self.refused = Some(if locked { self.description_words(at) } else { "Inside an equation. Press Control+E to edit it." }.into());
             return 0;
         }
         let in_row = self.blocks[self.line_of(at)].row.is_some();
@@ -661,7 +679,7 @@ impl Document {
         // would go with it). The whole of it may go.
         let whole = b.min(self.char_count());
         if self.atoms.iter().any(|x| x.kind == AtomKind::Locked && x.start < whole && a < x.end() && (x.start < a || whole < x.end())) {
-            self.refused = Some(DESCRIPTION.into());
+            self.refused = Some(self.description_words(a).into());
             return;
         }
         // Text is not joined to a graph's line: the line break between them stays.

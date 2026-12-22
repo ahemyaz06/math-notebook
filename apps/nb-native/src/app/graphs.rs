@@ -8,6 +8,11 @@ pub(super) fn graph_prefix(line: &str) -> String {
 }
 
 impl NotebookApp {
+    /// A graph is open in place of the document, of either kind.
+    pub(super) fn inside_graph(&self) -> bool {
+        self.graph.is_some() || self.diagram.is_some()
+    }
+
     pub(super) fn graph_line_at(&self, line: usize) -> Option<String> {
         self.nb.doc.blocks.get(line).and_then(|b| b.attr("data-graph-id")).map(String::from)
     }
@@ -63,18 +68,8 @@ impl NotebookApp {
         self.begin_step();
         let (_, le) = self.nb.doc.line_range(line);
         self.nb.doc.insert(le, "\n");
-        let new_line = line + 1;
         let text = crate::doc::graph_line_text("Graph", &rec.summary);
-        let mut block = Block::paragraph();
-        block.attrs = vec![("class".into(), "graph-line".into()), ("data-graph-id".into(), id.clone())];
-        self.nb.doc.blocks[new_line] = block;
-        let start = le + 1;
-        self.nb.doc.insert(start, &text);
-        let n = text.chars().count();
-        self.nb.doc.atoms.push(crate::doc::Atom { start, len: n, kind: AtomKind::Locked });
-        self.nb.doc.atoms.sort_by_key(|a| a.start);
-        self.nb.doc.unmark_graphs();
-        self.set_cursor = Some((start, start));
+        self.fill_graph_line(line + 1, &id, &text);
         if explore {
             self.explore(&id);
         } else {
@@ -83,7 +78,37 @@ impl NotebookApp {
         Ok(())
     }
 
+    /// The empty line a new graph goes in: this one when it is blank (not the first, or nothing
+    /// could be typed above the graph), otherwise a new one after it.
+    pub(super) fn line_for_graph(&mut self, line: usize) -> usize {
+        if line > 0 && self.is_blank_line(line) {
+            let (ls, le) = self.nb.doc.line_range(line);
+            self.nb.doc.delete(ls, le);
+            return line;
+        }
+        let (_, le) = self.nb.doc.line_range(line);
+        self.nb.doc.insert(le, "\n");
+        line + 1
+    }
+
+    /// The empty line `line` becomes the line of the graph `id`, with the caret at its start.
+    pub(super) fn fill_graph_line(&mut self, line: usize, id: &str, text: &str) {
+        let mut block = Block::paragraph();
+        block.attrs = vec![("class".into(), "graph-line".into()), ("data-graph-id".into(), id.into())];
+        self.nb.doc.blocks[line] = block;
+        let (start, _) = self.nb.doc.line_range(line);
+        self.nb.doc.insert(start, text);
+        self.nb.doc.atoms.push(crate::doc::Atom { start, len: text.chars().count(), kind: AtomKind::Locked });
+        self.nb.doc.atoms.sort_by_key(|a| a.start);
+        self.nb.doc.unmark_graphs();
+        self.set_cursor = Some((start, start));
+    }
+
     pub(super) fn explore(&mut self, id: &str) {
+        if let Some(typed) = self.typed_diagram(id) {
+            self.explore_diagram(id, &typed);
+            return;
+        }
         let Some(rec) = self.nb.graph(id) else {
             self.say("This graph is not in the notebook's file.");
             return;
@@ -160,7 +185,7 @@ impl NotebookApp {
     }
 
     /// Write a graph line's words again (short or full, numbers as chosen).
-    fn write_graph_line(&mut self, line: usize) {
+    pub(super) fn write_graph_line(&mut self, line: usize) {
         let Some(id) = self.graph_line_at(line) else { return };
         let Some((_, g)) = self.nb.graphs.iter().find(|(k, _)| *k == id).map(|(k, v)| (k.clone(), v.clone())) else { return };
         let words = self.graph_words(&g);
@@ -172,8 +197,8 @@ impl NotebookApp {
             self.nb.doc.blocks[line].attrs.retain(|(k, _)| k != "data-short");
         }
         let text = match first {
-            Some(f) => crate::doc::graph_line_text(&prefix, &format!("{f} The rest of the description is hidden; F4 shows it.")),
-            None => crate::doc::graph_line_text(&prefix, &words),
+            Some(f) => crate::doc::line_of_graph(&g, &prefix, &format!("{f} The rest of the description is hidden; F4 shows it.")),
+            None => crate::doc::line_of_graph(&g, &prefix, &words),
         };
         if current != text {
             let (_, end) = self.nb.doc.line_range(line);
@@ -289,6 +314,10 @@ impl NotebookApp {
     }
 
     pub(super) fn graph_key(&mut self, k: GKey) {
+        if self.diagram.is_some() {
+            self.diagram_command(k); // (chosen in its menu)
+            return;
+        }
         if k == GKey::Question {
             let words = self.graph_question();
             self.say(words);
@@ -354,32 +383,18 @@ impl NotebookApp {
         self.begin_step();
         let line = self.caret_line();
         let text = crate::doc::graph_line_text("Graph", &rec.summary);
-        // A blank line (not the first) becomes the graph line; otherwise it goes after this one.
-        let target = if line > 0 && self.is_blank_line(line) {
-            let (ls, le) = self.nb.doc.line_range(line);
-            self.nb.doc.delete(ls, le);
-            line
-        } else {
-            let (_, le) = self.nb.doc.line_range(line);
-            self.nb.doc.insert(le, "\n");
-            line + 1
-        };
-        let mut block = Block::paragraph();
-        block.attrs = vec![("class".into(), "graph-line".into()), ("data-graph-id".into(), id.clone())];
-        self.nb.doc.blocks[target] = block;
-        let (start, _) = self.nb.doc.line_range(target);
-        self.nb.doc.insert(start, &text);
-        let n = text.chars().count();
-        self.nb.doc.atoms.push(crate::doc::Atom { start, len: n, kind: AtomKind::Locked });
-        self.nb.doc.atoms.sort_by_key(|a| a.start);
-        self.nb.doc.unmark_graphs();
-        self.set_cursor = Some((start, start));
+        let target = self.line_for_graph(line);
+        self.fill_graph_line(target, &id, &text);
         self.explore(&id);
         self.graph_key(GKey::Draw);
     }
 
     /// Math > Graph > Draw on the graph: Ctrl+D in graph mode; on a graph line it opens it first.
     pub(super) fn edit_graph(&mut self) {
+        if let Some(id) = self.diagram_at(self.caret_line()).filter(|_| self.graph.is_none()) {
+            self.change_diagram(&id);
+            return;
+        }
         if self.graph.is_none() {
             let Some(id) = self.graph_line_at(self.caret_line()) else {
                 self.say("Move to a graph line first, or press Ctrl+Shift+G for a new graph to draw on.");
@@ -417,15 +432,14 @@ impl NotebookApp {
     }
 
     /// A graph's picture: made when first seen, and again when the graph has changed.
-    pub(super) fn picture_of(&mut self, id: &str) -> Option<std::rc::Rc<crate::graphpic::Picture>> {
+    pub(super) fn picture_of(&mut self, id: &str) -> Option<std::rc::Rc<crate::graphpic::Drawing>> {
         let rec = &self.nb.graphs.iter().find(|(k, _)| k == id)?.1;
         if let Some((from, pic)) = self.pictures.get(id)
             && from == rec
         {
             return Some(pic.clone());
         }
-        let record: graph::GraphRecord = serde_json::from_value(rec.clone()).ok()?;
-        let pic = std::rc::Rc::new(crate::graphpic::Picture::new(&record));
+        let pic = std::rc::Rc::new(crate::graphpic::Drawing::of(rec)?);
         self.pictures.insert(id.to_string(), (rec.clone(), pic.clone()));
         Some(pic)
     }

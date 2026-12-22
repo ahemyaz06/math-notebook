@@ -571,6 +571,73 @@ move a point or change a number.
   not higher or lower than the other functions' in the same way, and N plays its lowest and highest
   note. The same holds for a difference made with minus.
 
+## Graphs of vertices and edges
+
+In discrete maths a graph is not a curve. It is a set of points, called vertices, and the edges that
+join some of them: cities and the roads between them, or people and who knows whom. Only which
+vertices are joined matters, not where they are drawn.
+
+Insert > Graph of vertices and edges opens a box. Type which vertices are joined and press
+Ctrl+Enter:
+
+- A-B, B-C, C-A is a triangle: three vertices and three edges. A comma or a new line goes between
+  the edges. A-B-C-A gives the same triangle.
+- A->B is an arrow, for a graph whose edges have a direction. A<->B is two arrows, one each way.
+- A-B 5 is an edge with a number, such as a distance. A-B: e1 is an edge with a name. A negative
+  number needs the colon as well: A-B: -3.
+- D alone is a vertex with no edges.
+- The way a book writes it works too: V = {a, b, c}, E = {{a, b}, {b, c}}. Curly brackets make an
+  edge and round brackets make an arrow, so a relation can be typed as well: R = {(1, 2), (2, 3)}.
+
+What could be read in two ways is not guessed: a message says what is in the way and how to write
+it. A graph can have up to 300 vertices and 1,000 edges.
+
+The graph becomes one line of your document: "Graph: Description: 3 vertices and 3 edges. Vertices:
+A, B, C. Edges: A to B, A to C, B to C. Press Enter to explore it." F4 leaves only the first
+sentence of the description, and Ctrl+E opens the box again to change the graph.
+
+Enter on the line goes inside the graph. You are always at one vertex, and hear its name first and
+then where its edges go: "A, 2 edges: B, C".
+
+- Down and Up: the next and the previous vertex, in the order of their names. Home and End: the
+  first and the last.
+- A letter or a digit: the vertex with that name.
+- Right and Left: choose one of the edges at this vertex ("to B"). Enter walks along it, and you are
+  at B.
+- Backspace: back to the vertex you were at before.
+- Space: where you are, again.
+- F1: all the keys. Ctrl+Enter: a menu, which can also describe the whole graph.
+- Escape: back to the document.
+
+With arrows you hear which way they go, first those that leave and then those that arrive: "A, 2
+arrows: to B, from C". Enter does not walk along an arrow the wrong way.
+
+Tab shows the same graph as a matrix. Books call it the adjacency matrix: it has a row and a column
+for each vertex, and the number in a cell says how many edges go from the row's vertex to the
+column's. Tab goes straight to the cell of the edge you chose: "Matrix. Row A, column B: 1". Tab
+again goes back to where you were in the graph, with the same edge still chosen, so Right goes on
+to the next one. In the matrix:
+
+- Right and Left: the next and the previous column. Down and Up: the next and the previous row. You
+  hear the name that changed and the number: "Column C: 1". Home and End: the first and the last
+  column.
+- A letter or a digit: the row of that vertex.
+- Space: the row, the column and the number again.
+- Enter: to the cell's edge in the graph.
+
+An edge is in two cells, one in the row of each of its ends. An arrow is in one, in the row where it
+begins. An edge from a vertex to itself counts as 1 here; some books write 2.
+
+Notes can go with the words. They are off until you choose them: Tools > Settings > Graph sound >
+Notes in graphs of vertices and edges. Then each vertex has a note of its own, the first the lowest
+and on the left, the last the highest and on the right. Walking along an edge slides from one note
+to the other; going to a vertex in any other way plays only its note. Choosing an edge plays its two
+notes one after the other, and for an arrow in the order it points.
+
+On screen, and in Word and PDF files, the graph is drawn with its vertices on an oval, so that no
+edge runs through a vertex it does not belong to. Inside the graph a ring shows the vertex you are
+at.
+
 ## Opening course files
 
 ### LaTeX files (.tex)
@@ -694,6 +761,8 @@ sheets: Tools > Teacher > Teacher mode. Then, from the same menu:
   tangent lines on this graph." A graph the student makes in the copy gets the same locks, except
   drawing. Teacher mode cannot be turned on in a locked copy. Locks are for practice and homework,
   not for exams: a student who can see the formula can graph it in a new notebook.
+  Graphs of vertices and edges have nothing to hide. Of the locks, only the one on changing the
+  graph means something for them.
 - Preview student copy: shows exactly what students get, read only, with graphs that sound as theirs
   will.
 - Save student copy, or save it as Word or PDF. Hidden parts are removed from these files, not just

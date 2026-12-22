@@ -15,8 +15,8 @@ impl NotebookApp {
             self.uia = None; // the child window goes; the focus goes back to the main window
         }
         if let Some(u) = &self.uia {
-            // dialogs and graph mode are AccessKit's
-            if self.dialog.is_some() || self.graph.is_some() {
+            // dialogs and an open graph are AccessKit's
+            if self.dialog.is_some() || self.inside_graph() {
                 u.want_focus(false);
             }
             let p = u.take_pending();
@@ -136,8 +136,8 @@ impl NotebookApp {
             }
             None => u.sync_selection(selection),
         }
-        let u = self.uia.as_mut().unwrap();
-        u.want_focus(focused && self.dialog.is_none() && self.graph.is_none());
+        let wanted = focused && self.dialog.is_none() && !self.inside_graph();
+        self.uia.as_mut().unwrap().want_focus(wanted);
     }
 
     /// The accessible document is in use (then the status line does not also say equations).

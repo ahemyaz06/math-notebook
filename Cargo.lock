@@ -2645,6 +2645,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "nb-diagram"
+version = "0.9.5"
+
+[[package]]
 name = "nb-maths"
 version = "0.9.5"
 dependencies = [
@@ -2665,6 +2669,7 @@ dependencies = [
  "krilla",
  "muda",
  "nb-core",
+ "nb-diagram",
  "nb-maths",
  "pdfium-render",
  "raw-window-handle",

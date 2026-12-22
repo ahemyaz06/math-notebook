@@ -426,7 +426,7 @@ pub fn student_copy(nb: &Notebook) -> Notebook {
         }
         let (s, e) = doc.line_range(line);
         replace_range(doc, s, e, "");
-        let text = crate::doc::graph_line_text("Graph", &summary);
+        let text = crate::doc::line_of_graph(&student, "Graph", &summary);
         let n = text.chars().count();
         doc.insert(s, &text);
         doc.atoms.push(crate::doc::Atom { start: s, len: n, kind: AtomKind::Locked });

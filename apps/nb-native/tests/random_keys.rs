@@ -1,4 +1,5 @@
-//! Keys pressed at random in a document with three graphs, as a person might hit anything. After
+//! Keys pressed at random in a document with three graphs of functions and one of vertices and
+//! edges, as a person might hit anything. After
 //! every key the document must still be whole: the caret inside the text, each graph on a line of
 //! its own with its description untouched. At the end it is saved and read back.
 //! Headless and silent; with MATH_NOTEBOOK_TEST=1 nothing can open on the screen (outside.rs).
@@ -8,6 +9,7 @@ use eframe::egui;
 use egui::Key::*;
 use nb_native::app::NotebookApp;
 use nb_native::doc::Document;
+use nb_native::menus::Cmd;
 use nb_native::notebook::Notebook;
 
 /// A plain random number generator (xorshift): the same seed presses the same keys again.
@@ -52,6 +54,11 @@ fn press(key: egui::Key, shift: bool, ctrl: bool) -> Vec<egui::Event> {
     events
 }
 
+/// The key let go of: without it egui takes the next press for the key held down.
+fn let_go(key: egui::Key) -> Vec<egui::Event> {
+    vec![egui::Event::Key { key, physical_key: None, pressed: false, repeat: false, modifiers: Default::default() }]
+}
+
 /// `words_pasted`: part of a description, or a graph pasted as plain text, is only words, so
 /// such words may be on any line then.
 fn check(app: &NotebookApp, words_pasted: bool) {
@@ -63,8 +70,9 @@ fn check(app: &NotebookApp, words_pasted: bool) {
         let t = d.line_text(l);
         match d.blocks[l].attr("data-graph-id") {
             Some(id) => {
-                assert!(t.starts_with("Graph: Description: ") && t.ends_with("by sound."), "graph line broken: {t}");
-                assert!(app.nb.graphs.iter().any(|(k, _)| k == id), "a line whose graph is gone");
+                let Some((_, g)) = app.nb.graphs.iter().find(|(k, _)| k == id) else { panic!("a line whose graph is gone") };
+                let end = if g.get("diagram").is_some() { "Press Enter to explore it." } else { "by sound." };
+                assert!(t.starts_with("Graph: Description: ") && t.ends_with(end), "graph line broken: {t}");
             }
             None => assert!(words_pasted || !t.contains("Description: "), "a description on a line that is no graph: {t}"),
         }
@@ -95,10 +103,18 @@ fn any_key_anywhere() {
             let (start, _) = app.nb.doc.line_range(line);
             app.place_caret(start);
             frame(&mut app, &ctx, vec![]);
-            frame(&mut app, &ctx, press(G, false, true));
-            frame(&mut app, &ctx, press(Escape, false, false));
+            for (key, ctrl) in [(G, true), (Escape, false)] {
+                frame(&mut app, &ctx, press(key, false, ctrl));
+                frame(&mut app, &ctx, let_go(key));
+            }
         }
-        assert_eq!(app.nb.graphs.len(), 3, "{}", app.status());
+        // under the first graph, a graph of vertices and edges
+        app.run(Cmd::InsertDiagram, &ctx);
+        frame(&mut app, &ctx, vec![]);
+        frame(&mut app, &ctx, vec![egui::Event::Text("A-B, B-C, C-A, C->D 5".into())]);
+        frame(&mut app, &ctx, press(Enter, false, true));
+        frame(&mut app, &ctx, let_go(Enter));
+        assert_eq!(app.nb.graphs.len(), 4, "{}", app.status());
         let mut pressed: Vec<String> = vec![];
         let mut words_pasted = false;
         *nb_native::outside::COPIED.lock().unwrap() = None;
@@ -109,7 +125,7 @@ fn any_key_anywhere() {
                 let ctrl = ctrl && !matches!(key, S | P | N | W | Q | F9 | F3 | F4);
                 pressed.push(format!("{}{}{}", if ctrl { "Ctrl+" } else { "" }, if shift { "Shift+" } else { "" }, key.name()));
                 frame(&mut app, &ctx, press(key, shift, ctrl));
-                frame(&mut app, &ctx, vec![]);
+                frame(&mut app, &ctx, let_go(key));
                 words_pasted |= ctrl && key == V && nb_native::clipboard::read_text().is_some_and(|t| t.contains("Description: "));
                 check(&app, words_pasted);
             }

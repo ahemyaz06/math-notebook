@@ -5,6 +5,7 @@ use super::*;
 
 mod ask;
 mod convert;
+mod diagram_box;
 mod equation;
 mod find;
 mod graph_box;
@@ -43,6 +44,9 @@ pub(super) enum Dialog {
     /// Insert > Graph from equations: the functions typed, one on each line, and the line the
     /// graph goes under.
     GraphBox { text: String, line: usize, error: String, first: bool },
+    /// Insert > Graph of vertices and edges, and Ctrl+E on one: what is typed, the line a new one
+    /// goes under, and the graph being changed.
+    DiagramBox { text: String, line: usize, changing: Option<String>, error: String, first: bool },
     /// Help > Check for updates found a newer version: its number and its page on GitHub.
     Update { version: String, page: String, first: bool },
     Convert { input: String, from: usize, to: usize, output: String, latex: String, error: String, note: String, first: bool },
@@ -101,6 +105,7 @@ impl NotebookApp {
             Dialog::Table { .. } => self.table_box(&mut d, &mut turn),
             Dialog::Interval { .. } => self.interval_box(&mut d, &mut turn),
             Dialog::GraphBox { .. } => self.graph_box(&mut d, &mut turn),
+            Dialog::DiagramBox { .. } => self.diagram_box(&mut d, &mut turn),
             Dialog::Convert { .. } => self.convert_box(&mut d, &mut turn),
             Dialog::Message { .. } => self.message_box(&mut d, &mut turn),
         }

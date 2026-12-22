@@ -96,6 +96,10 @@ impl NotebookApp {
                 if ui.checkbox(&mut v, "Steps sound at once, with no slide").changed() {
                     changes.insert("instant_steps".into(), v.into());
                 }
+                let mut v = on("vertex_notes", false);
+                if ui.checkbox(&mut v, "Notes in graphs of vertices and edges").changed() {
+                    changes.insert("vertex_notes".into(), v.into());
+                }
             });
             *first = focus_first;
             ui.add_space(6.0);

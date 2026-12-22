@@ -15,6 +15,7 @@ pub mod html;
 pub mod locks;
 pub mod mathml;
 pub mod clipboard;
+pub mod diagram;
 pub mod mathdraw;
 pub mod menus;
 pub mod notebook;

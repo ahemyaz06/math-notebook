@@ -10,8 +10,10 @@
 //! Speed: working out 601 heights takes well under a millisecond for a written function, and it
 //! is done once for a graph, not at every frame (`NotebookApp::picture_of` keeps the result).
 
+use crate::diagram::DiagramPicture;
 use crate::graph::{self, Function, GraphRecord, Kind};
 use eframe::egui::{self, Color32, FontId, Painter, Pos2, Rect, Stroke};
+use nb_diagram::Diagram;
 
 /// The room kept for the picture above a graph's description, in points.
 pub const HEIGHT: f32 = 240.0;
@@ -19,6 +21,30 @@ pub const HEIGHT: f32 = 240.0;
 pub const WIDTH: f32 = 380.0;
 /// The places worked out across the window, less one.
 const PLACES: usize = 600;
+
+/// What is above a graph's description: curves on their axes, or vertices and edges.
+pub enum Drawing {
+    Curves(Picture),
+    Vertices(Diagram, DiagramPicture),
+}
+
+impl Drawing {
+    /// From the graph's record in the notebook. None: this version cannot read it.
+    pub fn of(rec: &serde_json::Value) -> Option<Drawing> {
+        Some(match crate::diagram::typed(rec) {
+            Some(typed) => Drawing::Vertices(Diagram::read(typed).ok()?, DiagramPicture::default()),
+            None => Drawing::Curves(Picture::new(&serde_json::from_value(rec.clone()).ok()?)),
+        })
+    }
+
+    /// The whole picture in `r`, as the strokes and words it is made of.
+    pub fn inks(&self, r: Rect, dark: bool) -> Vec<Ink> {
+        match self {
+            Drawing::Curves(p) => p.inks(r, dark),
+            Drawing::Vertices(d, p) => p.inks(d, r, dark, None),
+        }
+    }
+}
 
 /// One curve: its unbroken stretches of points.
 pub type Curve = Vec<Vec<(f64, f64)>>;
@@ -130,8 +156,7 @@ impl Picture {
         }
     }
 
-    /// The whole picture in `r`, as the strokes and words it is made of.
-    pub fn inks(&self, r: Rect, dark: bool) -> Vec<Ink> {
+    fn inks(&self, r: Rect, dark: bool) -> Vec<Ink> {
         let mut out = frame_inks(r, self.x, self.y, !self.shape_only, dark);
         let at = |x: f64, y: f64| place(r, self.x, self.y, x, y);
         let quiet = if dark { Color32::from_gray(170) } else { Color32::from_gray(110) };
@@ -145,13 +170,9 @@ impl Picture {
         }
         for &(x, y, open) in &self.dots {
             let c = colour(0, dark);
-            out.push(Ink::Dot { at: at(x, y), fill: if open { ground(dark) } else { c }, edge: c });
+            out.push(Ink::Dot { at: at(x, y), size: DOT, fill: if open { ground(dark) } else { c }, edge: c });
         }
         out
-    }
-
-    pub fn paint(&self, p: &Painter, r: Rect, dark: bool) {
-        show(p, r, self.inks(r, dark));
     }
 }
 
@@ -162,9 +183,14 @@ pub enum Ink {
     Ground(Color32),
     Border(Color32),
     Line { points: Vec<Pos2>, width: f32, colour: Color32, dashed: bool },
-    Dot { at: Pos2, fill: Color32, edge: Color32 },
+    /// `size`: from its middle to its edge. With no fill it is a ring.
+    Dot { at: Pos2, size: f32, fill: Color32, edge: Color32 },
+    /// An area with straight sides, such as the head of an arrow.
+    Area { corners: Vec<Pos2>, colour: Color32 },
     /// A number on an axis: centred under `at`, or (`left`) ending at `at`, beside it.
     Number { at: Pos2, text: String, left: bool, colour: Color32 },
+    /// Words with their middle at `at`. `behind`: the ground under them, when they are on a line.
+    Words { at: Pos2, text: String, size: f32, colour: Color32, behind: Option<Color32> },
 }
 /// The size of the numbers, and of a dot, in points.
 pub const NUMBER: f32 = 12.0;
@@ -179,10 +205,19 @@ pub fn show(p: &Painter, r: Rect, inks: Vec<Ink>) {
             Ink::Border(c) => drop(p.rect_stroke(r, 4.0, Stroke::new(1.0, c), egui::StrokeKind::Inside)),
             Ink::Line { points, width, colour, dashed: false } => drop(inside.add(egui::Shape::line(points, Stroke::new(width, colour)))),
             Ink::Line { points, width, colour, .. } => inside.extend(egui::Shape::dashed_line(&points, Stroke::new(width, colour), 6.0, 5.0)),
-            Ink::Dot { at, fill, edge } => drop(inside.circle(at, DOT, fill, Stroke::new(2.0, edge))),
+            Ink::Dot { at, size, fill, edge } => drop(inside.circle(at, size, fill, Stroke::new(2.0, edge))),
+            Ink::Area { corners, colour } => drop(inside.add(egui::Shape::convex_polygon(corners, colour, Stroke::NONE))),
             Ink::Number { at, text, left, colour } => {
                 let align = if left { egui::Align2::RIGHT_CENTER } else { egui::Align2::CENTER_TOP };
                 inside.text(at, align, text, FontId::proportional(NUMBER), colour);
+            }
+            Ink::Words { at, text, size, colour, behind } => {
+                let words = inside.layout_no_wrap(text, FontId::proportional(size), colour);
+                let place = Rect::from_center_size(at, words.size());
+                if let Some(c) = behind {
+                    inside.rect_filled(place.expand2(egui::vec2(1.0, -1.0)), 0.0, c);
+                }
+                inside.galley(place.min, words, colour);
             }
         }
     }
@@ -195,8 +230,12 @@ pub fn colour(k: usize, dark: bool) -> Color32 {
     Color32::from_rgb(r, g, b)
 }
 
-fn ground(dark: bool) -> Color32 {
+pub fn ground(dark: bool) -> Color32 {
     if dark { Color32::from_gray(22) } else { Color32::WHITE }
+}
+/// The axes and their numbers, the edges of a graph and its frame.
+pub fn quiet(dark: bool) -> Color32 {
+    if dark { Color32::from_gray(190) } else { Color32::from_gray(70) }
 }
 
 /// Where a point of the graph is on the screen. (The screen's y grows downward, the graph's up.)
@@ -220,7 +259,7 @@ pub fn frame(p: &Painter, r: Rect, x: [f64; 2], y: [f64; 2], numbers: bool, dark
 
 fn frame_inks(r: Rect, x: [f64; 2], y: [f64; 2], numbers: bool, dark: bool) -> Vec<Ink> {
     let faint = if dark { Color32::from_gray(50) } else { Color32::from_gray(225) };
-    let axis = if dark { Color32::from_gray(190) } else { Color32::from_gray(70) };
+    let axis = quiet(dark);
     let at = |a: f64, b: f64| place(r, x, y, a, b);
     let line = |a: Pos2, b: Pos2, width: f32, colour: Color32| Ink::Line { points: vec![a, b], width, colour, dashed: false };
     let mut out = vec![Ink::Ground(ground(dark))];
@@ -262,17 +301,18 @@ fn frame_inks(r: Rect, x: [f64; 2], y: [f64; 2], numbers: bool, dark: bool) -> V
 /// about the notebook's keys. The picture is marked as decoration, so a screen reader reads that
 /// one line and nothing twice.
 pub struct Exported {
-    pub picture: Option<Picture>,
+    pub picture: Option<Drawing>,
     /// "Graph:", written bold.
     pub name: String,
     pub words: String,
 }
 
 pub fn exported(id: &str, text: &str, graphs: &[(String, serde_json::Value)]) -> Exported {
-    let text = text.trim().trim_end_matches(crate::doc::OPEN_GRAPH).trim_end();
+    let text = text.trim();
+    let text = text.strip_suffix(crate::doc::open_words(text)).unwrap_or(text).trim_end();
     let (name, words) = text.split_once(": ").unwrap_or(("Graph", text));
-    let record = graphs.iter().find(|(k, _)| k == id).and_then(|(_, g)| serde_json::from_value::<GraphRecord>(g.clone()).ok());
-    Exported { picture: record.map(|r| Picture::new(&r)), name: format!("{name}:"), words: words.to_string() }
+    let picture = graphs.iter().find(|(k, _)| k == id).and_then(|(_, rec)| Drawing::of(rec));
+    Exported { picture, name: format!("{name}:"), words: words.to_string() }
 }
 
 /// Where graph mode starts a new line in the description under its picture: the places (character

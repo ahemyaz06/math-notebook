@@ -113,7 +113,7 @@ impl NotebookApp {
         if self.live_lines.is_empty() && arrived.is_none() {
             return;
         }
-        if !self.check_as_i_type() || self.graph.is_some() || self.preview.is_some() {
+        if !self.check_as_i_type() || self.inside_graph() || self.preview.is_some() {
             self.live_lines.clear();
             return;
         }

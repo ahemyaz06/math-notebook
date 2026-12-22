@@ -59,7 +59,8 @@ impl NotebookApp {
             if let Some(colon) = words.iter().position(|c| c.1 == ':') {
                 cuts.push(a.start + colon + 1);
             }
-            cuts.push(a.end() - crate::doc::OPEN_GRAPH.len().min(words.len()));
+            let line_text = &text[words[0].0..chars.get(a.end()).map_or(text.len(), |c| c.0)];
+            cuts.push(a.end() - crate::doc::open_words(line_text).len());
         }
         cuts.sort_unstable();
         cuts.dedup();
@@ -112,7 +113,7 @@ impl NotebookApp {
                     fmt.valign = egui::Align::BOTTOM;
                     if !before.iter().any(|c| c.1 == ':') {
                         fmt.font_id = FontId::new(size, bold_family.clone());
-                    } else if text[chars[i].0..].starts_with(crate::doc::OPEN_GRAPH) {
+                    } else if [crate::doc::OPEN_GRAPH, crate::doc::OPEN_DIAGRAM].iter().any(|w| text[chars[i].0..].starts_with(w)) {
                         fmt.color = quiet;
                     }
                     if chars[i].1 == ' ' && j == i + 1 && !before.iter().any(|c| c.1 == ' ') {
@@ -255,10 +256,10 @@ impl NotebookApp {
 
     /// Whether the status line says its messages out loud. On unless turned off in Settings (off,
     /// a new user would hear nothing of equations, headings, table cells or the sound lessons).
-    /// Off, it is read with F6 or NVDA+End. Graph mode always speaks: its words are how it says
-    /// where you are.
+    /// Off, it is read with F6 or NVDA+End. Inside a graph it always speaks: its words are how it
+    /// says where you are.
     fn status_speaks(&self) -> bool {
-        self.graph.is_some()
+        self.inside_graph()
             || setting_bool(&self.settings, "status_speaks", true)
             || std::env::var("MATH_NOTEBOOK_STATUS_SPEAKS").as_deref() == Ok("1")
     }
@@ -270,7 +271,7 @@ impl NotebookApp {
         if self.words_cache.0 != self.nb.doc.revision {
             self.words_cache = (self.nb.doc.revision, self.nb.doc.word_count());
         }
-        let where_ = if self.graph.is_some() {
+        let where_ = if self.inside_graph() {
             String::new()
         } else {
             let words = self.words_cache.1;
@@ -368,7 +369,7 @@ impl NotebookApp {
             })
             .inner;
         let resp = out.response.response.clone();
-        if self.focus_doc && self.dialog.is_none() && self.graph.is_none() {
+        if self.focus_doc && self.dialog.is_none() && !self.inside_graph() {
             resp.request_focus();
             self.focus_doc = false;
         }
@@ -537,7 +538,7 @@ impl NotebookApp {
             {
                 let width = crate::graphpic::WIDTH.min(whole.width() - 12.0);
                 let r = egui::Rect::from_min_size(egui::pos2(origin.x, a.min.y + 6.0), egui::vec2(width, crate::graphpic::HEIGHT - 6.0));
-                pic.paint(ui.painter(), r, dark);
+                crate::graphpic::show(ui.painter(), r, pic.inks(r, dark));
             }
         }
         if let Some(r) = Self::tall_caret(galley, self.caret()) {

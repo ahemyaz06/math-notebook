@@ -20,6 +20,7 @@ use std::time::{Duration, Instant};
 mod checking;
 mod clipboard;
 mod commands;
+mod diagrams;
 mod dialogs;
 mod drawing;
 mod equations;
@@ -128,6 +129,8 @@ pub struct NotebookApp {
     set_cursor: Option<(usize, usize)>,
     dialog: Option<Dialog>,
     graph: Option<GraphMode>,
+    /// The graph of vertices and edges that is open instead (never both).
+    diagram: Option<diagrams::DiagramMode>,
     menubar: Option<menus::MenuBar>,
     shortcuts: Vec<(Shortcut, Cmd)>,
     last_line: usize,
@@ -178,7 +181,7 @@ pub struct NotebookApp {
     /// The document as laid out last, for where its lines are on the screen.
     doc_galley: Option<Arc<egui::Galley>>,
     /// Each graph's picture, with the record it was made from.
-    pictures: std::collections::HashMap<String, (serde_json::Value, std::rc::Rc<crate::graphpic::Picture>)>,
+    pictures: std::collections::HashMap<String, (serde_json::Value, std::rc::Rc<crate::graphpic::Drawing>)>,
     drafts: crate::drafts::Drafts,
     draft_rev: u64,
     draft_change: Instant,
@@ -233,6 +236,7 @@ impl NotebookApp {
             set_cursor: Some((0, 0)),
             dialog: None,
             graph: None,
+            diagram: None,
             menubar,
             shortcuts: menus::shortcuts(),
             last_line: 0,
@@ -455,6 +459,9 @@ impl NotebookApp {
                     }
                     self.graph_key(k);
                 }
+            } else if self.diagram.is_some() {
+                self.take_diagram_keys(&ctx);
+                cmds.extend(self.take_shortcuts(&ctx));
             } else {
                 cmds.extend(self.take_shortcuts(&ctx));
                 cmds.extend(self.take_line_keys(&ctx));
@@ -495,7 +502,7 @@ impl NotebookApp {
         if self.frames == 2 && self.dialog.is_none() {
             self.show_recovery(true);
         }
-        if self.dialog.is_none() && self.graph.is_none() {
+        if self.dialog.is_none() && !self.inside_graph() {
             let (back, on) = ctx.input_mut(|i| (i.consume_key(egui::Modifiers::SHIFT, Key::F6), i.consume_key(egui::Modifiers::NONE, Key::F6)));
             if back || on {
                 let here = if self.tb_had_focus { 1 } else if self.status_had_focus { 2 } else { 0 };
@@ -510,7 +517,7 @@ impl NotebookApp {
             }
         }
         let mut tb_cmds = Vec::new();
-        if self.graph.is_none() {
+        if !self.inside_graph() {
             egui::Panel::top("toolbar").show(ui, |ui| tb_cmds = self.toolbar(ui));
         }
         egui::Panel::bottom("status").show(ui, |ui| self.status_bar(ui));
@@ -520,6 +527,8 @@ impl NotebookApp {
         egui::CentralPanel::default().show(ui, |ui| {
             if self.graph.is_some() {
                 self.graph_view(ui);
+            } else if self.diagram.is_some() {
+                self.diagram_view(ui);
             } else {
                 self.document(ui);
             }
