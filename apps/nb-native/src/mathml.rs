@@ -179,6 +179,12 @@ fn token(n: &Element) -> String {
             _ => {}
         }
     }
+    if n.tag == "mo" && plain.trim() == "mod" {
+        return "\\bmod ".into();
+    }
+    if n.tag == "mo" && FUNCTION_NAMES.contains(&plain.trim()) {
+        return format!("\\{} ", plain.trim());
+    }
     if n.tag == "mo" && text == "|" && n.attr("fence") != Some("true") {
         return "\\mid ".into();
     }
@@ -450,6 +456,9 @@ mod tests {
         // without it, read from the MathML itself
         assert_eq!(mathml_to_latex("<math><mfrac><mn>1</mn><msup><mi>x</mi><mn>2</mn></msup></mfrac></math>").unwrap(), "\\frac{1}{x^2}");
         assert_eq!(mathml_to_latex("<math><mi>sin</mi><mo>&#x2061;</mo><mi>θ</mi></math>").unwrap(), "\\sin \\theta");
+        // MathJax writes these names as operators: they are words, not letters times letters
+        assert_eq!(mathml_to_latex("<math><mn>17</mn><mo>mod</mo><mn>5</mn></math>").unwrap(), "17\\bmod 5");
+        assert_eq!(mathml_to_latex("<math><mo>gcd</mo><mo>(</mo><mi>a</mi><mo>,</mo><mi>b</mi><mo>)</mo></math>").unwrap(), "\\gcd (a, b)");
         assert_eq!(mathml_to_latex("<mml:math><mml:msqrt><mml:mi>x</mml:mi></mml:msqrt></mml:math>").unwrap(), "\\sqrt{x}");
         // (expected values from running the reference program's mathml.js on the same MathML)
         assert_eq!(
@@ -463,6 +472,8 @@ mod tests {
 
 const ALLOWED_TAGS: &[&str] = &["h1", "h2", "h3", "h4", "p", "div", "span", "strong", "em", "b", "i", "u", "br", "hr", "table", "tbody", "thead", "tr", "th", "td", "ul", "ol", "li"];
 const PASTE_ATTRS: &[&str] = &["scope", "start"];
+/// On a graph's line: which graph it is, and how its line is shown.
+const GRAPH_ATTRS: &[&str] = &["data-graph-id", "data-short", "data-picture", "data-student-note"];
 
 pub fn outer_html(e: &Element) -> String {
     let mut s = crate::html::open_tag(&e.tag, &e.attrs);
@@ -514,7 +525,11 @@ fn clean_nodes(nodes: &[HNode], out: &mut String) {
                     out.push_str(r#"<hr class="page-break">"#);
                     continue;
                 }
-                let attrs: Vec<(String, String)> = e.attrs.iter().filter(|(k, _)| PASTE_ATTRS.contains(&k.as_str())).cloned().collect();
+                let mut attrs: Vec<(String, String)> = e.attrs.iter().filter(|(k, _)| PASTE_ATTRS.contains(&k.as_str())).cloned().collect();
+                if tag == "p" && e.attr("data-graph-id").is_some() {
+                    attrs.push(("class".into(), "graph-line".into()));
+                    attrs.extend(e.attrs.iter().filter(|(k, _)| GRAPH_ATTRS.contains(&k.as_str())).cloned());
+                }
                 out.push_str(&crate::html::open_tag(tag, &attrs));
                 if tag == "br" {
                     continue;
@@ -527,7 +542,8 @@ fn clean_nodes(nodes: &[HNode], out: &mut String) {
 }
 
 /// HTML from the clipboard, cleaned: only the structure is kept, never styles, classes or
-/// scripts; MathML becomes an equation, and the notebook's own equations stay equations.
+/// scripts; MathML becomes an equation, and the notebook's own equations stay equations. A line
+/// of a graph keeps the graph's id; whether this notebook has that graph, the caller finds out.
 pub fn clean_paste(html: &str) -> String {
     let mut out = String::new();
     clean_nodes(&html::parse(html), &mut out);

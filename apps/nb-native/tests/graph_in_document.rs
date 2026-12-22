@@ -267,3 +267,211 @@ fn the_caret_stays_when_descriptions_are_hidden() {
         assert_eq!(app.selected_range(), (s + 3, s + 3), "{}", app.status());
     }
 }
+
+/// y = mx + b was put in the document as a graph that "is not defined anywhere".
+#[test]
+fn a_graph_with_letters_that_have_no_number_is_not_made() {
+    let (mut app, ctx) = setup("letters");
+    frames(&mut app, &ctx, 2, key(egui::Key::Escape, false, false));
+    app.nb.doc = Document::from_html(r#"<p>Before</p><p class="eq-line"><span class="eq" contenteditable="false" data-latex="y = mx + b" data-display="true"></span></p>"#);
+    let (s, _) = app.nb.doc.line_range(1);
+    app.place_caret(s);
+    frames(&mut app, &ctx, 2, vec![]);
+    let before = app.nb.doc.to_html();
+    frames(&mut app, &ctx, 2, key(egui::Key::G, false, true));
+    assert!(app.graph_mode().is_none());
+    assert_eq!(app.nb.doc.to_html(), before);
+    assert!(app.status().contains("y = mx + b has the letters m and b in it. Put numbers in their place to graph it."), "{}", app.status());
+}
+
+/// A notebook of 0.9.3 can hold such a graph: Enter on it opens graph mode, as before.
+#[test]
+fn an_old_graph_with_such_letters_still_opens() {
+    let (mut app, ctx) = setup("old-letters");
+    frames(&mut app, &ctx, 2, key(egui::Key::Escape, false, false));
+    assert!(app.graph_mode().is_none());
+    app.nb.graphs[0].1["functions"][0]["latex"] = "y = mx + b".into();
+    let (s, _) = app.nb.doc.line_range(2);
+    app.place_caret(s);
+    frames(&mut app, &ctx, 2, vec![]);
+    frames(&mut app, &ctx, 2, key(egui::Key::Enter, false, false));
+    assert!(app.graph_mode().is_some(), "{}", app.status());
+    for k in [egui::Key::J, egui::Key::K, egui::Key::I, egui::Key::B, egui::Key::N, egui::Key::Tab] {
+        frames(&mut app, &ctx, 2, key(k, false, false));
+    }
+    assert!(app.graph_mode().is_some());
+}
+
+/// The tests' clipboard is one for the whole program: the tests that use it take turns.
+static CLIPBOARD: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn lines(app: &NotebookApp) -> Vec<String> {
+    (0..app.nb.doc.blocks.len()).map(|l| app.nb.doc.line_text(l)).collect()
+}
+
+/// The caret at the start of a line; with `select`, the line and its end selected (Shift+Down).
+fn go_to(app: &mut NotebookApp, ctx: &egui::Context, line: usize, select: bool) {
+    let (s, _) = app.nb.doc.line_range(line);
+    app.place_caret(s);
+    frames(app, ctx, 2, vec![]);
+    if select {
+        frames(app, ctx, 2, key(egui::Key::ArrowDown, true, false));
+    }
+}
+
+/// Copied with its whole line, a graph is pasted as a graph, with a record of its own.
+#[test]
+fn a_copied_graph_is_pasted_as_a_graph() {
+    let _turn = CLIPBOARD.lock();
+    let (mut app, ctx, _, _) = with_text_after("copied");
+    let graph = app.nb.doc.line_text(2);
+    go_to(&mut app, &ctx, 2, true);
+    app.copy_selection(false);
+    go_to(&mut app, &ctx, 3, false);
+    app.paste(false);
+    frames(&mut app, &ctx, 2, vec![]);
+    assert_eq!(lines(&app), ["Before", "y = x^2 - 4", &graph, &graph, "After"]);
+    assert_eq!(app.nb.graphs.len(), 2);
+    let id = |line: usize| app.nb.doc.blocks[line].attr("data-graph-id").map(String::from);
+    let (first, second) = (id(2).unwrap(), id(3).unwrap());
+    assert_ne!(first, second);
+    assert_eq!(app.nb.graph(&first).map(|g| g.summary), app.nb.graph(&second).map(|g| g.summary));
+    go_to(&mut app, &ctx, 3, false);
+    frames(&mut app, &ctx, 2, key(egui::Key::Enter, false, false));
+    assert_eq!(app.graph_mode().map(|g| g.graph_id.clone()), Some(second));
+}
+
+#[test]
+fn a_cut_graph_is_moved() {
+    let _turn = CLIPBOARD.lock();
+    let (mut app, ctx, _, _) = with_text_after("cut");
+    // (shortened with F4, it stays short)
+    frames(&mut app, &ctx, 2, key(egui::Key::F4, false, false));
+    let short = app.nb.doc.line_text(2);
+    assert!(short.contains("The rest of the description is hidden"), "{short}");
+    go_to(&mut app, &ctx, 2, true);
+    app.copy_selection(true);
+    frames(&mut app, &ctx, 2, vec![]);
+    assert_eq!(lines(&app), ["Before", "y = x^2 - 4", "After"]);
+    go_to(&mut app, &ctx, 0, false);
+    app.paste(false);
+    frames(&mut app, &ctx, 2, vec![]);
+    assert_eq!(lines(&app), [&short, "Before", "y = x^2 - 4", "After"]);
+    go_to(&mut app, &ctx, 0, false);
+    frames(&mut app, &ctx, 2, key(egui::Key::F4, false, false));
+    assert!(app.nb.doc.line_text(0).contains("a valley at 0, minus 4"), "{}", app.nb.doc.line_text(0));
+    frames(&mut app, &ctx, 2, key(egui::Key::Enter, false, false));
+    assert!(app.graph_mode().is_some(), "{}", app.status());
+    // it is in the file
+    let file = nb_native::notebook::Notebook::from_json(&app.nb.to_json()).unwrap();
+    assert_eq!((file.graphs.len(), file.doc.line_text(0)), (1, app.nb.doc.line_text(0)));
+}
+
+/// Without its line's end selected, in the middle of a text: it still gets a line to itself.
+#[test]
+fn a_graph_pasted_in_a_text_gets_its_own_line() {
+    let _turn = CLIPBOARD.lock();
+    let (mut app, ctx, s, e) = with_text_after("middle");
+    let graph = app.nb.doc.line_text(2);
+    frames(&mut app, &ctx, 2, key(egui::Key::End, true, false));
+    assert_eq!(app.selected_range(), (s, e));
+    app.copy_selection(false);
+    let (after, _) = app.nb.doc.line_range(3);
+    app.place_caret(after + 2);
+    frames(&mut app, &ctx, 2, vec![]);
+    app.paste(false);
+    frames(&mut app, &ctx, 2, vec![]);
+    assert_eq!(lines(&app), ["Before", "y = x^2 - 4", &graph, "Af", &graph, "ter"]);
+    assert!(app.nb.doc.blocks[4].attr("data-graph-id").is_some());
+}
+
+/// What is pasted is the graph as it was copied: also when it was changed since, and also in
+/// another notebook opened in the same window.
+#[test]
+fn a_graph_is_pasted_as_it_was_copied() {
+    let _turn = CLIPBOARD.lock();
+    let (mut app, ctx, _, _) = with_text_after("changed-since");
+    let (graph, record) = (app.nb.doc.line_text(2), app.nb.graphs[0].1.clone());
+    // (a picture from a PDF, under the graph)
+    app.nb.doc.blocks[2].attrs.push(("data-picture".into(), "fig-1".into()));
+    go_to(&mut app, &ctx, 2, true);
+    app.copy_selection(false);
+    app.nb.graphs[0].1["summary"] = "y = x^3: another graph.".into();
+    go_to(&mut app, &ctx, 3, false);
+    app.paste(false);
+    frames(&mut app, &ctx, 2, vec![]);
+    assert_eq!(app.nb.doc.line_text(3), graph);
+    assert_eq!(app.nb.graphs[1].1, record);
+    assert_eq!(app.nb.doc.blocks[3].attr("data-picture"), Some("fig-1"));
+    // another notebook, which does not have that picture
+    app.nb = nb_native::notebook::Notebook::new();
+    app.nb.doc = Document::from_html("<p>Another</p>");
+    frames(&mut app, &ctx, 2, vec![]);
+    go_to(&mut app, &ctx, 0, false);
+    app.paste(false);
+    frames(&mut app, &ctx, 2, vec![]);
+    assert_eq!(lines(&app), [&graph, "Another"]);
+    assert_eq!((app.nb.graphs.len(), app.nb.doc.blocks[0].attr("data-picture")), (1, None));
+    go_to(&mut app, &ctx, 0, false);
+    frames(&mut app, &ctx, 2, key(egui::Key::Enter, false, false));
+    assert!(app.graph_mode().is_some(), "{}", app.status());
+}
+
+/// Where a graph cannot be, or when it was copied in another window, its words are pasted as
+/// words, and no line says it is a graph.
+#[test]
+fn only_its_words_where_there_is_no_graph() {
+    let _turn = CLIPBOARD.lock();
+    // another window
+    let (mut other, ctx2) = setup("other");
+    frames(&mut other, &ctx2, 3, key(egui::Key::Escape, false, false));
+    let (mut app, ctx, _, _) = with_text_after("words");
+    let graph = app.nb.doc.line_text(2);
+    go_to(&mut app, &ctx, 2, true);
+    app.copy_selection(false);
+    go_to(&mut other, &ctx2, 0, false);
+    other.paste(false);
+    frames(&mut other, &ctx2, 2, vec![]);
+    assert_eq!((other.nb.doc.line_text(0), other.nb.doc.blocks[0].attr("data-graph-id"), other.nb.graphs.len()), (graph.clone(), None, 1));
+    // in a table's cell: the row stays a row
+    app.nb.doc = Document::from_html("<table><tr><td>one</td><td>two</td></tr></table>");
+    app.place_caret(0);
+    frames(&mut app, &ctx, 2, vec![]);
+    app.paste(false);
+    frames(&mut app, &ctx, 2, vec![]);
+    assert_eq!(app.nb.doc.to_html(), format!("<table><tr><td>{graph}one</td><td>two</td></tr></table>"));
+    assert_eq!(app.nb.graphs.len(), 1);
+}
+
+/// A cell is one line, so what is pasted into it becomes one line; the table keeps its shape.
+#[test]
+fn pasted_into_a_cell_it_is_one_line() {
+    let _turn = CLIPBOARD.lock();
+    let (mut app, ctx) = setup("cell");
+    frames(&mut app, &ctx, 3, key(egui::Key::Escape, false, false));
+    let x2 = r#"<span class="eq" contenteditable="false" data-latex="x^{2}"></span>"#;
+    let cases = [
+        // a whole line, copied with Shift+Down
+        ("<p>line</p><p><br></p>".to_string(), "line\n", "oline".to_string()),
+        ("<p>first</p><p>second</p>".into(), "first\nsecond", "ofirst second".into()),
+        ("<ul><li>p</li><li>q <b>r</b></li></ul>".into(), "p\nq r", "op q <b>r</b>".into()),
+        (format!("<p>so</p><p>{x2}</p>"), "so\nx^2", format!("oso {x2}")),
+        // another table's cells
+        ("<table><tr><td>x</td><td>y</td></tr><tr><td>z</td><td>w</td></tr></table>".into(), "x\ty\nz\tw", "ox y z w".into()),
+        // plain text (no HTML on the clipboard)
+        (String::new(), "a\r\nb\r\n", "oa b".into()),
+        (String::new(), "a\tb", "oa b".into()),
+    ];
+    for (html, text, cell) in cases {
+        app.nb.doc = Document::from_html("<table><tr><th>A</th><th>B</th></tr><tr><td>one</td><td>two</td></tr></table>");
+        let inside = app.nb.doc.text.find("ne").unwrap();
+        app.place_caret(inside);
+        frames(&mut app, &ctx, 2, vec![]);
+        nb_native::clipboard::write(&html, text);
+        app.paste(false);
+        frames(&mut app, &ctx, 2, vec![]);
+        assert_eq!(app.nb.doc.to_html(), format!("<table><tr><th>A</th><th>B</th></tr><tr><td>{cell}ne</td><td>two</td></tr></table>"), "{html:?} {text:?}");
+        // the caret after it
+        assert_eq!(app.nb.doc.text.chars().skip(app.caret_and_anchor().0).take(2).collect::<String>(), "ne", "{html:?} {text:?}");
+    }
+}

@@ -79,7 +79,8 @@ fn run(text: &str, style: Option<&str>) -> String {
 }
 
 fn token(n: &Element) -> String {
-    let mut text: String = text_of(n).chars().filter(|c| !INVISIBLE.contains(c)).collect();
+    // (U+FE0E after a sign only asks for the sign as text, not as a picture)
+    let mut text: String = text_of(n).chars().filter(|c| !INVISIBLE.contains(c) && *c != '\u{fe0e}').collect();
     if text.is_empty() {
         return String::new();
     }
@@ -101,6 +102,9 @@ fn token(n: &Element) -> String {
     }
     if n.tag == "mo" && text == "-" {
         text = "−".into();
+    }
+    if n.tag == "mo" && text == "mod" {
+        return run(" mod ", Some("plain"));
     }
     run(&plain_letters(&text), None)
 }
@@ -294,13 +298,9 @@ fn node_inner(n: &Element, display: bool) -> String {
             }
             if kids.len() >= 2 {
                 let (f, l) = (kids[0], kids[kids.len() - 1]);
-                if f.tag == "mo"
-                    && l.tag == "mo"
-                    && f.attr("fence") == Some("true")
-                    && l.attr("fence") == Some("true")
-                    && f.attr("stretchy") != Some("false")
-                    && l.attr("stretchy") != Some("false")
-                {
+                // (plain round brackets stay signs of the text; a pair of bars is always a bracket)
+                let bracket = |x: &Element| x.attr("stretchy") != Some("false") || ["|", "‖"].contains(&text_of(x).trim());
+                if f.tag == "mo" && l.tag == "mo" && f.attr("fence") == Some("true") && l.attr("fence") == Some("true") && bracket(f) && bracket(l) {
                     let props = format!("<m:dPr>{}{}</m:dPr>", val("begChr", &text_of(f)), val("endChr", &text_of(l)));
                     return format!("<m:d>{props}{}</m:d>", e(&row(&kids[1..kids.len() - 1], display)));
                 }
@@ -479,5 +479,5 @@ fn strip_space(nodes: Vec<HNode>) -> Vec<HNode> {
 }
 
 pub fn latex_to_omml(latex: &str, display: bool) -> Result<String, String> {
-    mathml_to_omml(&nb_core::tex::latex_to_mathml(latex, display)?, display)
+    mathml_to_omml(&nb_core::tex::latex_to_word_mathml(latex, display)?, display)
 }

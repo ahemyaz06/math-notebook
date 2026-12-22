@@ -86,6 +86,8 @@ pub struct NotebookApp {
     pub importing: Option<ImportJob>,
     /// PDFs whose pictures are still being described.
     picture_waits: Vec<PictureWait>,
+    /// What was copied last in this window, as HTML, and the graphs in it.
+    copied: (String, Vec<(String, serde_json::Value)>),
     /// A pasted picture being read in the background: its bytes, and where the reading comes.
     pasting: Option<(Vec<u8>, std::sync::mpsc::Receiver<Result<serde_json::Value, String>>)>,
     /// Pictures that ran out of time and were already asked about (PDF id, page, line), so the
@@ -132,7 +134,7 @@ pub struct NotebookApp {
     announced_eq: Option<(usize, String)>,
     /// The text an equation was just turned into (Ctrl+T, Ctrl+L, Ctrl+Shift+E): start, end and
     /// the text itself, so Ctrl+Shift+E turns that piece back, not the whole sentence around it.
-    from_equation: Option<(usize, usize, String)>,
+    from_equation: Option<(usize, usize, String, String)>,
     pending_announce: Option<(Instant, String)>,
     /// A check for a newer version on its way (Help > Check for updates, or at start): whether
     /// the user asked for it (then every outcome is said, else only a newer version), and where
@@ -164,8 +166,10 @@ pub struct NotebookApp {
     spell_origin: usize,
     spell_cursor: usize,
     spell_wrapped: bool,
-    /// While previewing the student copy: the teacher's own notebook, kept aside.
+    /// While previewing the student copy: the teacher's own notebook, kept aside, and its undo
+    /// and redo steps.
     preview: Option<Notebook>,
+    steps_aside: (Vec<Snapshot>, Vec<Snapshot>),
     written_under: std::collections::HashMap<String, usize>,
     typeset: std::collections::HashMap<(String, bool), Option<crate::mathdraw::MBox>>,
     /// The same drawings made smaller to fit their place, by size in thousandths (made once,
@@ -201,6 +205,7 @@ impl NotebookApp {
             reader: None,
             importing: None,
             picture_waits: Vec::new(),
+            copied: Default::default(),
             pasting: None,
             timed_out_seen: Default::default(),
             hwnd: None,
@@ -249,6 +254,7 @@ impl NotebookApp {
             spell_cursor: 0,
             spell_wrapped: false,
             preview: None,
+            steps_aside: Default::default(),
             written_under: Default::default(),
             typeset: Default::default(),
             typeset_scaled: Default::default(),
@@ -288,8 +294,10 @@ impl NotebookApp {
     fn sync_checks(&self) {
         if let Some(mb) = &self.menubar {
             for (cmd, item) in &mb.checks {
-                if *cmd == Cmd::TeacherMode {
-                    item.set_checked(self.nb.teacher);
+                match cmd {
+                    Cmd::TeacherMode => item.set_checked(self.preview.as_ref().unwrap_or(&self.nb).teacher),
+                    Cmd::StudentPreview => item.set_checked(self.preview.is_some()),
+                    _ => {}
                 }
             }
         }
@@ -433,6 +441,9 @@ impl NotebookApp {
                 cmds.push(*c);
             }
         }
+        if self.dialog.is_some() {
+            keys::clipboard_keys_in_a_box(&ctx);
+        }
         if self.dialog.is_none() {
             if self.graph.is_some() {
                 // Ctrl and Alt keys are still the menus' (Ctrl+S saves from graph mode too)
@@ -544,6 +555,16 @@ impl eframe::App for NotebookApp {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
         }
         self.frame(ui);
+    }
+}
+
+/// The main window. Its library would keep Ctrl+C, X and V to itself, and say nothing at all when
+/// it cannot read what is on the clipboard: it passes them on as plain keys instead (app/keys.rs).
+pub fn window_options() -> eframe::NativeOptions {
+    eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default().with_title("Math Notebook").with_inner_size([1000.0, 760.0]),
+        clipboard_shortcuts: false,
+        ..Default::default()
     }
 }
 

@@ -8,24 +8,38 @@ impl NotebookApp {
 
     pub fn run(&mut self, cmd: Cmd, ctx: &egui::Context) {
         let line = self.caret_line();
-        // In graph mode, the commands that change the document's text or formatting would act on
-        // the hidden document under the graph (Ctrl+I would turn italic on there), so they are
-        // refused.
         let changes_document = matches!(
             cmd,
             Cmd::Bold | Cmd::Italic | Cmd::Underline | Cmd::Heading1 | Cmd::Heading2 | Cmd::Heading3 | Cmd::NormalText
                 | Cmd::BulletList | Cmd::NumberedList | Cmd::InsertTable | Cmd::TableAddRow | Cmd::TableAddColumn
                 | Cmd::TableDeleteRow | Cmd::TableDeleteColumn | Cmd::TableDelete | Cmd::PageBreak | Cmd::EditEquation
                 | Cmd::ToEquation | Cmd::ToPlainText | Cmd::ToLatexText | Cmd::ConvertMath | Cmd::CopyEquationDown
-                | Cmd::InsertEquation | Cmd::InsertGraph
+                | Cmd::InsertEquation | Cmd::InsertGraph | Cmd::Cut | Cmd::Paste | Cmd::PastePlain | Cmd::Replace | Cmd::ClearNote
         );
-        if self.graph.is_some() && (changes_document || cmd == Cmd::CheckLine) {
-            self.say("That is for the document. Press Escape to go back to it first.");
-            return;
+        // In graph mode the document is not on the screen: what changes it or moves in it would
+        // do so unheard (Ctrl+I would turn italic on there), so it is refused. While drawing,
+        // Undo and Redo are the drawing's, from the menu as by Ctrl+Z and Ctrl+Y.
+        if let Some(g) = &self.graph {
+            if g.editing() && matches!(cmd, Cmd::Undo | Cmd::Redo) {
+                self.graph_key(if cmd == Cmd::Undo { GKey::Undo } else { GKey::Redo });
+                return;
+            }
+            let in_document = matches!(
+                cmd,
+                Cmd::Undo | Cmd::Redo | Cmd::Copy | Cmd::SelectAll | Cmd::Find | Cmd::FindNext | Cmd::FindPrevious
+                    | Cmd::NextHeading | Cmd::PreviousHeading | Cmd::HeadingList | Cmd::NextNote | Cmd::PreviousNote
+                    | Cmd::Spelling | Cmd::NextMisspelling | Cmd::CheckLine | Cmd::ExploreGraph
+                    | Cmd::HideLine | Cmd::HideWords | Cmd::AnswerBox | Cmd::StudentPreview
+            );
+            if changes_document || in_document {
+                self.say("That is for the document. Press Escape to go back to it first.");
+                return;
+            }
         }
         // The student preview cannot be edited (it says so): its commands that would change it
         // are refused here, as typing is (formatting, equations and tables changed it before).
-        if self.nb.doc.read_only && changes_document {
+        let brings_in = matches!(cmd, Cmd::ImportPdf | Cmd::ImportTex | Cmd::ImportAny | Cmd::GraphFromClipboard | Cmd::SearchPdfs);
+        if self.nb.doc.read_only && (changes_document || brings_in) {
             self.say(crate::doc::READ_ONLY);
             return;
         }
@@ -139,19 +153,23 @@ impl NotebookApp {
                 if a == b
                     && let Some(i) = self.nb.doc.equation_near(a)
                 {
-                    self.unwrap_equation(i, false);
-                    self.say("Plain text.");
+                    self.equation_to_text(i);
                     return;
                 }
-                let remembered = self.from_equation.clone().filter(|(s, e, t)| {
+                let remembered = self.from_equation.clone().filter(|(s, e, t, _)| {
                     a == b && *s <= a && a <= *e && self.nb.doc.text.chars().skip(*s).take(e - s).collect::<String>() == *t
                 });
-                let whole_line = a == b && remembered.is_none();
-                let (a, b) = match (&remembered, a == b) {
-                    (Some((s, e, _)), _) => (*s, *e),
-                    (None, true) => self.nb.doc.line_range(line),
-                    (None, false) => (a, b),
-                };
+                if let Some((s, e, _, latex)) = remembered {
+                    // nothing was changed in it, so it is the very same equation again
+                    self.cursor = (e, s);
+                    if self.put_equation(&latex, None).is_ok() {
+                        self.from_equation = None;
+                        self.say("Equation.");
+                    }
+                    return;
+                }
+                let whole_line = a == b;
+                let (a, b) = if whole_line { self.nb.doc.line_range(line) } else { (a, b) };
                 let text: String = self.nb.doc.text.chars().skip(a).take(b - a).collect();
                 if text.trim().is_empty() {
                     self.say("Nothing to convert on this line.");
@@ -165,14 +183,13 @@ impl NotebookApp {
                     matches!(x.kind, AtomKind::Equation { .. }) && text.trim() == self.nb.doc.text.chars().skip(x.start).take(x.end() - x.start).collect::<String>().trim() && a <= x.start && x.end() <= b
                 });
                 if let Some(i) = only_equation {
-                    self.unwrap_equation(i, false);
-                    self.say("Plain text.");
+                    self.equation_to_text(i);
                     return;
                 }
                 match Self::line_to_latex(&text, whole_line) {
                     Ok(latex) => {
                         self.cursor = (b, a);
-                        if self.finish_equation(&latex, None).is_ok() {
+                        if self.put_equation(&latex, None).is_ok() {
                             self.from_equation = None;
                             self.say("Equation.");
                         }
@@ -206,7 +223,7 @@ impl NotebookApp {
                     self.nb.doc.insert(le, "\n");
                     self.cursor = (le + 1, le + 1);
                 }
-                self.open_equation_dialog(None, Some(latex_to_plain(&latex)));
+                self.open_equation_dialog(None, Some(latex));
             }
             Cmd::ReadLine => {
                 let out = self.line_spoken(line);

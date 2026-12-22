@@ -53,6 +53,11 @@ pub struct Shape {
     pub dash: Dash,
     /// The points in pdfplumber's coordinates (x, distance from the top).
     pub pts: Vec<(f64, f64)>,
+    /// The same with its bends followed, empty when it has none: pdfplumber keeps only the ends of
+    /// a bend, which makes a drawn circle four points.
+    pub path: Vec<(f64, f64)>,
+    /// The box (x0, top, x1, bottom) outside which the PDF hides it.
+    pub clip: Option<[f64; 4]>,
 }
 
 #[derive(Clone, Debug)]
@@ -181,7 +186,8 @@ impl Document {
             let (sx0, sy0, sx1, sy1) = s.bbox;
             let shape = Shape {
                 x0: xs(sx0), x1: xs(sx1), y0: sy0, y1: sy1, top: top_of(sy1), bottom: top_of(sy0),
-                linewidth: s.linewidth, stroke: s.stroke, fill: s.fill, pts: s.pts.into_iter().map(coord).collect(),
+                linewidth: s.linewidth, stroke: s.stroke, fill: s.fill, pts: s.pts.into_iter().map(coord).collect(), path: s.path.into_iter().map(coord).collect(),
+                clip: s.clip.map(|(x0, y0, x1, y1)| { let (a, b) = (coord((x0, y1)), coord((x1, y0))); [a.0, a.1, b.0, b.1] }),
                 stroking_color: s.scolor, non_stroking_color: s.ncolor, dash: s.dash,
             };
             match s.kind {

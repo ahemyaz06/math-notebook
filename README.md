@@ -3,7 +3,8 @@
 A Windows notebook for doing maths with a screen reader. It works like Word and is made for
 NVDA and MathCAT. You can:
 
-- write notes and homework, typing equations as plain text, such as `(x^2 - 4)/(x - 2)`;
+- write notes and homework, typing equations as plain text, such as `(x^2 - 4)/(x - 2)`, and signs
+  of logic and sets as words, such as `p implies q` (from 0.9.5);
 - check each step of your work against the line above (it never gives the answer);
 - explore graphs by sound, ask where a graph rises, falls or is concave up, find its asymptotes,
   and draw your own graphs with the keyboard; each graph is drawn in the document and described
@@ -17,6 +18,9 @@ Windows program. It starts in about half a second and reads PDFs about ten times
 same results. Everything runs on your own computer: graphs in pictures are read by a small local
 AI, and nothing about you or your documents is sent online. It is a beta made by one student, built first for one calculus
 course, so read [Good to know](#good-to-know) before relying on it. The [changelog](CHANGELOG.md) lists everything that is new.
+
+**0.9.5 is not released yet.** The source here is already 0.9.5; the newest version to download is
+0.9.3.
 
 ## Download
 

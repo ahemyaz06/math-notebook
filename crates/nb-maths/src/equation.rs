@@ -2,6 +2,7 @@
 //! Both directions are fixed rules (a hand-written parser, no guessing), so a conversion never
 //! changes the mathematics.
 
+use crate::signs::{self, Kind};
 use std::fmt;
 
 pub const FUNCTIONS: &[&str] = &[
@@ -78,7 +79,7 @@ fn pasted(ch: char) -> Option<&'static str> {
     })
 }
 
-/// One piece of parsed maths.
+/// One piece of parsed maths. A `Var` is a letter, or Delta and a letter: "x", "Delta x".
 #[derive(Clone, Debug, PartialEq)]
 pub enum Node {
     Num(String),
@@ -100,6 +101,56 @@ pub enum Node {
     Lim { under: Option<Box<Node>>, arg: Box<Node> },
     Large { latex: String, sub: Option<Box<Node>>, sup: Option<Box<Node>>, body: Option<Box<Node>> },
     Fn { name: String, power: Option<Box<Node>>, arg: Box<Node>, base: Option<Box<Node>> },
+    /// Two sides joined by a sign of discrete maths (`signs.rs`), given as its LaTeX: p \land q.
+    /// Not a Rel: what works out equations takes every Rel for an equals sign or an inequality.
+    Join { sign: String, left: Box<Node>, right: Box<Node> },
+    /// A sign and what it stands before: \lnot p, \forall x.
+    Before { sign: String, arg: Box<Node> },
+}
+
+impl Node {
+    /// The pieces directly inside this one.
+    pub(crate) fn parts(&self) -> Vec<&Node> {
+        fn some<'a>(v: [&'a Option<Box<Node>>; 3]) -> Vec<&'a Node> {
+            v.into_iter().flatten().map(|n| &**n).collect()
+        }
+        match self {
+            Node::Num(_) | Node::Var(_) | Node::Sym(_) => vec![],
+            Node::List(v) => v.iter().collect(),
+            Node::Rel { left, right, .. } | Node::Bin { left, right, .. } | Node::Mul { left, right, .. } | Node::Join { left, right, .. } => vec![left, right],
+            Node::Frac { num, den } => vec![num, den],
+            Node::Pow { base, exp } => vec![base, exp],
+            Node::Sub { base, sub } => vec![base, sub],
+            Node::Neg(a) | Node::Prime(a) | Node::Fact(a) | Node::Abs(a) | Node::Paren { inner: a, .. } | Node::Before { arg: a, .. } => vec![a],
+            Node::Sqrt { arg, index } => std::iter::once(&**arg).chain(some([index, &None, &None])).collect(),
+            Node::Lim { under, arg } => std::iter::once(&**arg).chain(some([under, &None, &None])).collect(),
+            Node::Fn { arg, power, base, .. } => std::iter::once(&**arg).chain(some([power, base, &None])).collect(),
+            Node::Large { sub, sup, body, .. } => some([sub, sup, body]),
+        }
+    }
+}
+
+/// The first word of discrete maths in a line, as it is typed: what a graph or the line check
+/// names when it cannot work the line out. Not "times", which multiplies numbers too.
+pub fn first_sign(n: &Node) -> Option<String> {
+    let own = match n {
+        Node::Join { sign, .. } | Node::Before { sign, .. } => match sign.as_str() {
+            "\\times" | "\\;" | "" => None,
+            "\\mid" => Some("|"),
+            PRINTED_OR => Some("or"),
+            PRINTED_AND => Some("and"),
+            other => Some(said(other)),
+        },
+        Node::Sym(l) if l.starts_with("\\pmod{") => Some("mod"),
+        // 30^circ, 156^circ F
+        Node::Sym(l) if l == "\\circ" => Some("degrees"),
+        Node::Sym(l) => signs::by_latex(l).filter(|s| s.kind == Kind::Alone).map(|s| s.words[0]).or_else(|| {
+            signs::BUILDERS.iter().find(|(_, latex)| l.strip_prefix(latex).is_some_and(|rest| rest.starts_with('{'))).map(|(word, _)| *word)
+        }),
+        Node::Fn { name, .. } => signs::by_word(name).filter(|s| s.kind == Kind::Name).map(|s| s.words[0]),
+        _ => None,
+    };
+    own.map(str::to_string).or_else(|| n.parts().into_iter().find_map(first_sign))
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -162,7 +213,11 @@ fn split_word(word: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut rest = word;
     while !rest.is_empty() {
-        if let Some(hit) = known.iter().find(|k| rest.starts_with(**k)) {
+        // dtheta is d theta, not dt and four letters more
+        if rest.strip_prefix('d').is_some_and(|r| GREEK.iter().any(|g| r.starts_with(g))) {
+            out.push("d".into());
+            rest = &rest[1..];
+        } else if let Some(hit) = known.iter().find(|k| rest.starts_with(**k)) {
             out.push(hit.to_string());
             rest = &rest[hit.len()..];
         } else {
@@ -175,13 +230,144 @@ fn split_word(word: &str) -> Vec<String> {
 }
 
 fn ends_with_differential(n: &Node) -> bool {
-    matches!(n, Node::Mul { right, .. } if matches!(&**right, Node::Sym(l) if DIFFERENTIALS.contains(&l.as_str())))
+    matches!(n, Node::Mul { right, .. } if changes_with(right).is_some())
+}
+
+/// The letter after the d of dx, dh or d theta, as LaTeX writes it.
+pub(crate) fn changes_with(n: &Node) -> Option<&str> {
+    let Node::Sym(s) = n else { return None };
+    let letter = s.strip_prefix('d')?;
+    let greek = letter.strip_prefix('\\').is_some_and(|l| GREEK.contains(&l));
+    (greek || (letter.len() == 1 && is_letters(letter))).then_some(letter)
+}
+
+fn is_letters(t: &str) -> bool {
+    t.chars().all(|c| c.is_ascii_alphabetic())
+}
+
+/// × between two sets (A × B, ℝ × ℝ, (A ∪ B) × C) is their product, which must stay a ×.
+/// Between numbers and small letters it is an ordinary multiplication.
+fn joins_sets(before: &str, after: &str) -> bool {
+    let (before, after) = (before.trim_end_matches([' ', ')']), after.trim_start_matches([' ', '(']));
+    let word_before = before.rsplit(|c: char| !c.is_ascii_alphabetic()).next().unwrap_or("");
+    let word_after = after.split(|c: char| !c.is_ascii_alphabetic()).next().unwrap_or("");
+    let set = |w: &str| (w.len() == 1 && w.chars().all(|c| c.is_ascii_uppercase())) || signs::by_word(w).is_some_and(|s| s.kind == Kind::Alone);
+    let sign = |c: Option<char>| c.and_then(signs::by_char).is_some_and(|s| s.kind == Kind::Alone);
+    // or there are sets further off: (A union B) times C, A times (B times C)
+    let sets = |text: &str| {
+        let word = |w: &str| w == "times" || signs::by_word(w).is_some_and(|s| matches!(s.kind, Kind::Set | Kind::Alone));
+        text.chars().any(|c| signs::by_char(c).is_some_and(|s| matches!(s.kind, Kind::Set | Kind::Alone))) || text.split(|c: char| !c.is_ascii_alphabetic()).any(word)
+    };
+    ((set(word_before) || before.ends_with('}') || sign(before.chars().next_back())) && (set(word_after) || after.starts_with('{') || sign(after.chars().next())))
+        || sets(before)
+        || sets(after)
+}
+
+/// Is the word "in" at `k` the sign ∈? After a number it is inches (V = 20 in^3) unless a set
+/// clearly follows; with nothing to stand between, it is the letters i and n, as before.
+fn is_member_sign(raw: &[String], k: usize) -> bool {
+    let (Some(before), Some(after)) = (k.checked_sub(1).map(|j| raw[j].as_str()), raw.get(k + 1).map(|t| t.as_str())) else { return false };
+    if !(before.ends_with(|c: char| c.is_ascii_alphanumeric()) || [")", "]", "}", "'"].contains(&before) || before.chars().next().and_then(signs::by_char).is_some_and(|s| s.kind == Kind::Alone)) {
+        return false;
+    }
+    let set_word = signs::by_word(after).is_some_and(|s| s.kind == Kind::Alone) || after.chars().next().and_then(signs::by_char).is_some_and(|s| s.kind == Kind::Alone);
+    if before.ends_with(|c: char| c.is_ascii_digit()) {
+        // 3 in (0, 5) is an interval; (3 in) is a length
+        let interval = after == "(" && {
+            let mut depth = 0;
+            raw[k + 1..].iter().take_while(|t| { depth += (*t == "(") as i32 - (*t == ")") as i32; depth > 0 }).any(|t| t == ",")
+        };
+        return after.starts_with(|c: char| c.is_ascii_uppercase()) || after == "{" || after == "[" || set_word || interval;
+    }
+    set_word || after.starts_with(|c: char| c.is_ascii_alphabetic()) || ["{", "[", "("].contains(&after)
+}
+
+/// A line's pieces with each word or sign of discrete maths as its LaTeX (\land for "and"), and
+/// whether it has any. A mistake is given only when it has: any other line is not judged here.
+fn sign_tokens(text: &str) -> R<(Vec<String>, bool)> {
+    let mut source = String::new();
+    for (at, c) in text.char_indices() {
+        if c == '×' && joins_sets(&text[..at], &text[at + c.len_utf8()..]) {
+            source.push_str(" times ");
+        } else {
+            source.push(c);
+        }
+    }
+    let raw = tokenize(&source)?;
+    let (mut out, mut found, mut word): (Vec<String>, bool, Option<String>) = (Vec::new(), false, None);
+    let mut k = 0;
+    while k < raw.len() {
+        let t = raw[k].as_str();
+        let next = raw.get(k + 1).map(|t| t.as_str());
+        let before = k.checked_sub(1).map(|j| raw[j].as_str());
+        let pair = next.map(|n| format!("{t}{}{n}", if is_letters(t) && is_letters(n) { " " } else { "" })).unwrap_or_default();
+        // => is typed for "implies" by some and by slip for >= by others: it is asked, not guessed
+        if pair == "=>" {
+            return err("\"=>\" is not read here. For \"greater than or equal to\" type >=, and for the arrow of logic type implies.");
+        }
+        // V_in and x_(or) are names: letters, as before (90^circ and 2^integers are not)
+        let alone = t == "circ" || signs::by_word(t).is_some_and(|s| s.kind == Kind::Alone);
+        let bracketed = before == Some("(") && k >= 2 && raw[k - 2] == "_" && next == Some(")");
+        let name = !alone && (matches!(before, Some("_") | Some("^")) || bracketed);
+        if let Some(sign) = signs::by_word(&pair).filter(|_| !name) {
+            out.push(sign.latex.into());
+            found = true;
+            k += 2;
+            continue;
+        }
+        let latex = if name {
+            None
+        } else if let Some((_, latex)) = signs::BUILDERS.iter().find(|(w, _)| *w == t) {
+            // (bar is also a unit of pressure: 2 bar)
+            (t != "bar" || next == Some("(")).then_some(*latex)
+        } else {
+            signs::by_word(t).or_else(|| t.chars().next().and_then(signs::by_char)).filter(|s| match s.kind {
+                Kind::Name => next == Some("("),
+                _ => t != "in" || is_member_sign(&raw, k),
+            }).map(|s| s.latex)
+        };
+        if let Some(latex) = latex {
+            out.push(latex.into());
+            found = true;
+        } else if t.len() >= 2 && is_letters(t) {
+            let pieces = split_word(t);
+            // a run of letters that starts with no name of maths is a word of a sentence
+            if t.len() >= 4 && pieces[0].len() == 1 {
+                word.get_or_insert(t.to_string());
+            }
+            out.extend(pieces);
+        } else {
+            out.push(t.to_string());
+        }
+        k += 1;
+    }
+    if let Some(w) = word
+        && found
+        && !raw.iter().any(|t| t == "cases")
+    {
+        return err(format!("\"{w}\" is a word, not maths. To multiply letters, put spaces or * between them."));
+    }
+    Ok((out, found))
 }
 
 struct Parser {
     tokens: Vec<String>,
     i: usize,
     abs_open: i32,
+    /// Reads the signs of discrete maths too. Off, everything below is calculus's own reading.
+    signs: bool,
+    /// In {x | x > 0}, before its bar: the next | ends that part, it does not open an |x|.
+    bar_ends: bool,
+    /// Has no logic but "or" and "and": then x = 2 or x = 3 is written with the word (`logic`).
+    printed: bool,
+    /// The product just read is "n choose k", in those words.
+    chose: bool,
+    /// How many brackets are open, and how many pieces have been read. Both have a limit: a line
+    /// is read a second way when the first fails, and in brackets inside brackets that doubles.
+    depth: u32,
+    steps: u32,
+    /// How many brackets were open at the integral sign whose dx has not come yet.
+    integral_at: u32,
 }
 
 impl Parser {
@@ -194,7 +380,12 @@ impl Parser {
                 tokens.push(t);
             }
         }
-        Ok(Parser { tokens, i: 0, abs_open: 0 })
+        Ok(Parser::of(tokens, false))
+    }
+    fn of(tokens: Vec<String>, signs: bool) -> Self {
+        let logic = |t: &String| matches!(signs::by_latex(t).map(|s| s.kind), Some(Kind::Logic(_) | Kind::Before | Kind::Quantifier)) && t != "\\lor" && t != "\\land";
+        let printed = signs && !tokens.iter().any(logic);
+        Parser { tokens, i: 0, abs_open: 0, signs, bar_ends: false, printed, chose: false, depth: 0, steps: 0, integral_at: u32::MAX }
     }
     fn peek_at(&self, k: usize) -> Option<&str> {
         self.tokens.get(self.i + k).map(|s| s.as_str())
@@ -225,32 +416,148 @@ impl Parser {
         }
     }
     fn parse(&mut self) -> R<Node> {
-        let mut parts = vec![self.relation()?];
+        let mut parts = vec![self.item()?];
         while self.eat(",") {
-            parts.push(self.relation()?);
+            parts.push(self.item()?);
         }
         if self.i < self.tokens.len() {
-            return err(format!("Unexpected \"{}\".", self.peek().unwrap()));
+            return err(format!("Unexpected \"{}\".", said(self.peek().unwrap())));
         }
         Ok(if parts.len() == 1 { parts.pop().unwrap() } else { Node::List(parts) })
     }
-    fn relation(&mut self) -> R<Node> {
-        let mut left = self.sum(false)?;
-        while is_relation(self.peek()) {
-            let op = self.next().unwrap();
-            let right = self.sum(false)?;
-            left = Node::Rel { op, left: b(left), right: b(right) };
+    /// What the next piece does, when it is a sign of discrete maths.
+    fn kind(&self) -> Option<Kind> {
+        self.peek().filter(|t| self.signs && t.starts_with('\\')).and_then(signs::by_latex).map(|s| s.kind)
+    }
+    /// Tries a reading; when it fails, goes back to where it began.
+    fn attempt(&mut self, read: impl FnOnce(&mut Self) -> R<Node>) -> Option<Node> {
+        let before = (self.i, self.abs_open, self.bar_ends, self.chose);
+        let node = read(self).ok();
+        if node.is_none() {
+            (self.i, self.abs_open, self.bar_ends, self.chose) = before;
+        }
+        node
+    }
+    /// What stands between two commas: a comparison or, in discrete maths, a statement.
+    fn item(&mut self) -> R<Node> {
+        if self.signs { self.logic(0) } else { self.relation() }
+    }
+    /// Statements joined by words, the loosest first: iff, implies, or, xor, and.
+    fn logic(&mut self, level: u8) -> R<Node> {
+        if level > signs::AND {
+            return self.statement();
+        }
+        let mut left = self.logic(level + 1)?;
+        loop {
+            let arrow = level == signs::ARROW && self.peek() == Some("->");
+            if !arrow && self.kind() != Some(Kind::Logic(level)) {
+                return Ok(left);
+            }
+            let sign = self.next().unwrap();
+            // p -> q -> r is p -> (q -> r); the others go from left to right
+            let right = self.logic(if level == signs::ARROW { level } else { level + 1 })?;
+            if arrow {
+                left = Node::Rel { op: sign, left: b(left), right: b(right) };
+                continue;
+            }
+            // between comparisons (x = 2 or x = 3) books print the word, not the sign of logic
+            let sign = match sign.as_str() {
+                "\\lor" if self.printed && compares(&left) && compares(&right) => PRINTED_OR.into(),
+                "\\land" if self.printed && compares(&left) && compares(&right) => PRINTED_AND.into(),
+                _ => sign,
+            };
+            left = Node::Join { sign, left: b(left), right: b(right) };
+        }
+    }
+    /// One statement: a comparison, or one with "not", "forall x" or "exists x" before it.
+    fn statement(&mut self) -> R<Node> {
+        match self.kind() {
+            Some(Kind::Before) => {
+                let sign = self.next().unwrap();
+                let arg = if sign == "\\therefore" { self.logic(0)? } else { self.statement()? };
+                return Ok(Node::Before { sign, arg: b(arg) });
+            }
+            Some(Kind::Quantifier) => return self.quantified(),
+            _ => {}
+        }
+        let left = self.relation()?;
+        // f : A -> B
+        if self.peek() == Some(":")
+            && matches!(left, Node::Var(_) | Node::Sym(_) | Node::Sub { .. })
+            && let Some(sets) = self.attempt(|p| {
+                p.next();
+                let from = p.sum(false)?;
+                p.expect("->")?;
+                Ok(Node::Rel { op: "->".into(), left: b(from), right: b(p.sum(false)?) })
+            })
+        {
+            return Ok(Node::Join { sign: ":".into(), left: b(left), right: b(sets) });
+        }
+        // x + 0 = x for all x > 0: said after it (\; keeps the two apart on paper)
+        if self.kind() == Some(Kind::Quantifier) {
+            let right = self.quantified()?;
+            return Ok(Node::Join { sign: "\\;".into(), left: b(left), right: b(right) });
         }
         Ok(left)
+    }
+    /// forall x ..., exists x in A ...: the letter, what it is taken from, and what is said of it.
+    fn quantified(&mut self) -> R<Node> {
+        let sign = self.next().unwrap();
+        let letter = self.postfix()?;
+        let mut arg = self.relation_from(letter)?;
+        let more = self.starts_factor(self.peek()) || self.peek() == Some("|") && !self.bar_ends;
+        if self.eat(":") {
+            arg = Node::Join { sign: ":".into(), left: b(arg), right: b(self.logic(0)?) };
+        } else if more || matches!(self.kind(), Some(Kind::Before) | Some(Kind::Quantifier)) {
+            arg = Node::Join { sign: String::new(), left: b(arg), right: b(self.statement()?) };
+        }
+        Ok(Node::Before { sign, arg: b(arg) })
+    }
+    fn relation(&mut self) -> R<Node> {
+        let left = self.sum(false)?;
+        self.relation_from(left)
+    }
+    /// The rest of a comparison whose left side is read already.
+    fn relation_from(&mut self, mut left: Node) -> R<Node> {
+        loop {
+            // (among statements the arrow joins them, looser than any comparison: see `logic`)
+            if is_relation(self.peek()) && !(self.signs && self.peek() == Some("->")) {
+                let op = self.next().unwrap();
+                let right = self.sum(false)?;
+                left = Node::Rel { op, left: b(left), right: b(right) };
+                continue;
+            }
+            // a | b: the bar opened no |x| (`term` tried), so it is "divides"
+            let bar = self.signs && self.peek() == Some("|") && self.abs_open == 0 && !self.bar_ends;
+            if !bar && self.kind() != Some(Kind::Relation) {
+                return Ok(left);
+            }
+            let sign = self.next().unwrap();
+            let right = self.sum(false)?;
+            left = Node::Join { sign: if bar { "\\mid".into() } else { sign }, left: b(left), right: b(right) };
+        }
     }
     fn sum(&mut self, integral: bool) -> R<Node> {
         let mut term = self.term(integral)?;
         let mut left = term.clone();
-        while matches!(self.peek(), Some("+") | Some("-") | Some("+-")) && !(integral && ends_with_differential(&term)) {
+        let (mut chose, mut only_chose, mut terms) = (self.chose, self.chose, 1);
+        loop {
+            let set = self.kind() == Some(Kind::Set);
+            if !set && !(matches!(self.peek(), Some("+") | Some("-") | Some("+-")) && !(integral && ends_with_differential(&term))) {
+                break;
+            }
             let op = self.next().unwrap();
             term = self.term(integral)?;
-            left = Node::Bin { op, left: b(left), right: b(term.clone()) };
+            left = if set { Node::Join { sign: op, left: b(left), right: b(term.clone()) } } else { Node::Bin { op, left: b(left), right: b(term.clone()) } };
+            chose |= self.chose;
+            only_chose &= self.chose;
+            terms += 1;
         }
+        // n + 1 choose k: of n + 1 things, or n and then 1 choose k? Said aloud they are alike.
+        if chose && !only_chose {
+            return err(BRACKET_CHOOSE);
+        }
+        self.chose = chose && terms == 1;
         Ok(left)
     }
     fn starts_factor(&self, t: Option<&str>) -> bool {
@@ -258,31 +565,167 @@ impl Parser {
             None => false,
             Some(t) => {
                 let c = t.chars().next().unwrap_or(' ');
-                c.is_ascii_alphanumeric() || c == '.' || t == "(" || t == "[" || (t == "|" && self.abs_open == 0)
+                c.is_ascii_alphanumeric() || c == '.' || t == "(" || t == "[" || (t == "|" && self.abs_open == 0 && !self.bar_ends) || (self.signs && starts_with_sign(t))
             }
         }
     }
     fn term(&mut self, integral: bool) -> R<Node> {
-        let mut left = self.unary()?;
+        let left = self.product(integral);
+        // (set again: brackets inside the product may have held a choose of their own)
+        self.chose = matches!(&left, Ok((_, true)));
+        left.map(|(node, _)| node)
+    }
+    /// A product, and whether it is "n choose k" typed in words.
+    fn product(&mut self, integral: bool) -> R<(Node, bool)> {
+        let dh = if integral { self.last_differential() } else { None };
+        let mut left = if let Some(dh) = dh { dh } else { self.unary()? };
         loop {
             if integral && ends_with_differential(&left) {
-                return Ok(left);
+                return Ok((left, false));
+            }
+            if integral && let Some(dh) = self.last_differential() {
+                return Ok((Node::Mul { explicit: false, left: b(left), right: b(dh) }, false));
+            }
+            if self.signs {
+                if self.eat("\\choose") {
+                    return self.choose(left).map(|n| (n, true));
+                }
+                if self.kind() == Some(Kind::Product) {
+                    let sign = self.next().unwrap();
+                    let r = self.unary()?;
+                    left = Node::Join { sign, left: b(left), right: b(r) };
+                    continue;
+                }
+                // a |b| is a product; in a | b no second bar closes it, so it is left to `relation`
+                if self.peek() == Some("|") && self.starts_factor(self.peek()) {
+                    let Some(r) = self.attempt(|p| p.unary()) else { return Ok((left, false)) };
+                    left = Node::Mul { explicit: false, left: b(left), right: b(r) };
+                    continue;
+                }
             }
             if self.eat("*") {
                 let r = self.unary()?;
                 left = Node::Mul { explicit: true, left: b(left), right: b(r) };
             } else if self.eat("/") {
-                let r = self.unary()?;
+                let mut r = self.unary()?;
+                if self.peek() == Some("(") && is_called(&r, self.in_brackets()) {
+                    r = Node::Mul { explicit: false, left: b(r), right: b(self.unary()?) };
+                }
                 left = Node::Frac { num: b(left), den: b(r) };
             } else if self.starts_factor(self.peek()) && !is_relation(self.peek()) {
                 let r = self.unary()?;
                 left = Node::Mul { explicit: false, left: b(left), right: b(r) };
             } else {
-                return Ok(left);
+                return Ok((left, false));
             }
         }
     }
+    /// n choose k, after the word. Each side must be one piece (n, 2n, (n + 1)): then nobody has
+    /// to guess how much of the line it takes.
+    fn choose(&mut self, top: Node) -> R<Node> {
+        let mut bottom = self.unary()?;
+        if matches!(bottom, Node::Num(_)) && self.peek().is_some_and(|t| t.len() == 1 && is_letters(t)) {
+            bottom = Node::Mul { explicit: false, left: b(bottom), right: b(self.unary()?) };
+        }
+        let one_piece = |n: &Node| match n {
+            Node::Num(_) | Node::Var(_) | Node::Sym(_) | Node::Sub { .. } | Node::Paren { .. } | Node::Pow { .. } => true,
+            Node::Mul { explicit: false, left, right } => matches!((&**left, &**right), (Node::Num(_), Node::Var(_) | Node::Sym(_))),
+            _ => false,
+        };
+        let more = self.starts_factor(self.peek()) || matches!(self.peek(), Some("*") | Some("/") | Some("\\choose")) || self.kind() == Some(Kind::Product);
+        if more || !one_piece(&top) || !one_piece(&bottom) {
+            return err(BRACKET_CHOOSE);
+        }
+        Ok(binom(&top, &bottom))
+    }
+    /// The dx, dh or d theta that starts k tokens on, and where it ends.
+    fn differential(&self, k: usize) -> Option<(Node, usize)> {
+        let t = self.peek_at(k)?;
+        if DIFFERENTIALS.contains(&t) {
+            return Some((Node::Sym(t.into()), k + 1));
+        }
+        let letter = self.peek_at(k + 1).filter(|_| t == "d")?;
+        let greek = GREEK.contains(&letter);
+        (greek || (letter.len() == 1 && is_letters(letter))).then(|| (Node::Sym(format!("d{}{letter}", if greek { "\\" } else { "" })), k + 2))
+    }
+    /// The dh that ends an integral (dx and the others of `DIFFERENTIALS` are one word, and need no
+    /// care). Not the d h of int d h dx, which the integral goes on after.
+    fn at_last_differential(&self) -> bool {
+        // (int u dv/dx dx: a derivative begins with a dv too)
+        if self.derivative().is_some() {
+            return false;
+        }
+        let end = self.differential(0).filter(|_| self.peek() == Some("d")).map(|(_, end)| self.peek_at(end));
+        end.is_some_and(|next| !self.starts_factor(next) && !matches!(next, Some("^" | "_" | "!" | "'")))
+    }
+    fn last_differential(&mut self) -> Option<Node> {
+        let (dh, end) = self.differential(0).filter(|_| self.at_last_differential())?;
+        self.i += end;
+        Some(dh)
+    }
+    /// Is this piece straight under an integral sign, in no brackets of its own?
+    fn in_integral(&self) -> bool {
+        self.depth == self.integral_at.saturating_add(1)
+    }
+    /// The power in d^2 y or dx^2: a number or one letter.
+    fn order(&self, k: usize) -> Option<(Node, usize)> {
+        let t = self.peek_at(k + 1).filter(|_| self.peek_at(k) == Some("^"))?;
+        let number = t.chars().all(|c| c.is_ascii_digit());
+        (number || (t.len() == 1 && is_letters(t))).then(|| (if number { Node::Num(t.into()) } else { Node::Var(t.into()) }, k + 2))
+    }
+    /// One part of a derivative, k tokens on, with or without brackets.
+    fn part_of_derivative(&self, k: usize, above: bool) -> Option<(Node, usize)> {
+        if self.peek_at(k) != Some("(") {
+            return self.bare_part(k, above);
+        }
+        let (part, end) = self.bare_part(k + 1, above)?;
+        (self.peek_at(end) == Some(")")).then_some((part, end + 1))
+    }
+    /// Above the line d, dy or d^2 y; below it dx or dx^2.
+    fn bare_part(&self, k: usize, above: bool) -> Option<(Node, usize)> {
+        let to = |base: Node, exp: Node| Node::Pow { base: b(base), exp: b(exp) };
+        if !above {
+            let (dx, end) = self.differential(k)?;
+            return Some(match self.order(end) {
+                Some((n, end)) => (to(dx, n), end),
+                None => (dx, end),
+            });
+        }
+        if let Some(dy) = self.differential(k) {
+            return Some(dy);
+        }
+        if self.peek_at(k) != Some("d") {
+            return None;
+        }
+        let d = Node::Var("d".into());
+        let Some((n, end)) = self.order(k + 1) else { return Some((d, k + 1)) };
+        // the y of d^2 y is read like the one of dy
+        let of = self.peek_at(end).filter(|t| GREEK.contains(t) || (t.len() == 1 && is_letters(t)));
+        Some(match of {
+            Some(y) => {
+                let y = if GREEK.contains(&y) { Node::Sym(format!("\\{y}")) } else { Node::Var(y.into()) };
+                (Node::Mul { explicit: false, left: b(to(d, n)), right: b(y) }, end + 1)
+            }
+            None => (to(d, n), end),
+        })
+    }
+    /// dy/dx, d/dx, dh/dt or d^2 y/dx^2, when one starts here, and where it ends. It is one piece,
+    /// however the rest of a product is read: 2x dy/dx is 2x times dy/dx, not 2x dy over dx.
+    fn derivative(&self) -> Option<(Node, usize)> {
+        let (num, end) = self.part_of_derivative(0, true)?;
+        let (den, end) = self.part_of_derivative(end + 1, false).filter(|_| self.peek_at(end) == Some("/"))?;
+        let more = matches!(self.peek_at(end), Some("^" | "_" | "!" | "'"));
+        (!more).then(|| (Node::Frac { num: b(num), den: b(den) }, end))
+    }
     fn unary(&mut self) -> R<Node> {
+        if let Some((slope, tokens)) = self.derivative() {
+            self.i += tokens;
+            return Ok(slope);
+        }
+        // r = not p
+        if self.signs && self.eat("\\lnot") {
+            return Ok(Node::Before { sign: "\\lnot".into(), arg: b(self.unary()?) });
+        }
         if self.eat("-") {
             return Ok(Node::Neg(b(self.unary()?)));
         }
@@ -299,7 +742,16 @@ impl Parser {
                 self.next();
                 return Ok(Node::Pow { base: b(base), exp: b(Node::Sym(sign.unwrap())) });
             }
-            let exp = self.unary()?;
+            // 90^circ: degrees
+            if self.signs && self.eat("\\circ") {
+                return Ok(Node::Pow { base: b(base), exp: b(Node::Sym("\\circ".into())) });
+            }
+            let mut exp = self.unary()?;
+            // e^f(x) is e to the f(x)
+            let its = if let Node::Neg(a) = &exp { a } else { &exp };
+            if self.peek() == Some("(") && has_letter(its, &|l| ["f", "g", "h"].contains(&l)) && is_called(its, self.in_brackets()) {
+                exp = Node::Mul { explicit: false, left: b(exp), right: b(self.unary()?) };
+            }
             return Ok(Node::Pow { base: b(base), exp: b(exp) });
         }
         Ok(base)
@@ -312,12 +764,49 @@ impl Parser {
             } else if self.eat("!") {
                 node = Node::Fact(b(node));
             } else if self.eat("_") {
-                let s = self.primary()?;
+                let s = if let Some(name) = self.max_or_min() { name } else { self.primary()? };
                 node = Node::Sub { base: b(node), sub: b(s) };
             } else {
                 return Ok(node);
             }
         }
+    }
+    /// The max of x_max or x_(max): a name there, not the largest of what follows.
+    fn max_or_min(&mut self) -> Option<Node> {
+        let bracket = self.peek() == Some("(") && self.peek_at(2) == Some(")");
+        let name = self.peek_at(bracket as usize).filter(|t| ["max", "min"].contains(t))?.to_string();
+        self.i += if bracket { 3 } else { 1 };
+        Some(Node::Sym(format!("\\{name}")))
+    }
+    /// The tokens between the bracket that comes next and the one that closes it.
+    fn in_brackets(&self) -> &[String] {
+        let after = &self.tokens[self.i + 1..];
+        let mut open = 1;
+        let end = after.iter().position(|t| {
+            open += (t == "(") as i32 - (t == ")") as i32;
+            open == 0
+        });
+        &after[..end.unwrap_or(after.len())]
+    }
+    /// A function without brackets has taken this much: does what comes next stand beside it?
+    /// sin x (x + 1) is sin x times the brackets, and so it is with a number, a root, |x| or e^x
+    /// there. But sin 2(x + 1) and sin b(x - c) are the sine of 2 or b times the brackets, sin f(x)
+    /// is of f(x), and sin 2x y of all three.
+    fn is_beside(&self, taken: &Node) -> bool {
+        let next = self.peek().unwrap_or("");
+        let is_a_letter = next.starts_with(|c: char| c.is_ascii_alphabetic()) && !["sqrt", "cbrt", "root", "abs"].contains(&next);
+        if is_a_letter && !(next == "e" && self.peek_at(1) == Some("^")) {
+            return false;
+        }
+        let mut last = taken;
+        while let Node::Mul { right: a, .. } | Node::Neg(a) = last {
+            last = a;
+        }
+        let inside: &[String] = if next == "(" { self.in_brackets() } else { &[] };
+        if next == "(" && is_called(last, inside) {
+            return false;
+        }
+        has_letter(taken, &|l| CHANGING.contains(&l) || inside.iter().any(|t| t == l))
     }
     fn group(&mut self, open: char, close: char) -> R<Node> {
         let inner = self.relation_list()?;
@@ -343,10 +832,21 @@ impl Parser {
         self.expect(&close.to_string())?;
         Ok(Node::Paren { open, close, inner: b(inner) })
     }
+    /// Everything up to the closing bracket, with its commas.
     fn relation_list(&mut self) -> R<Node> {
-        let mut parts = vec![self.relation()?];
+        if !self.signs {
+            return self.items();
+        }
+        // inside brackets the bars of |x| and {x | x > 0} start afresh
+        let outside = (std::mem::take(&mut self.abs_open), std::mem::take(&mut self.bar_ends));
+        let inner = self.items();
+        (self.abs_open, self.bar_ends) = outside;
+        inner
+    }
+    fn items(&mut self) -> R<Node> {
+        let mut parts = vec![self.item()?];
         while self.eat(",") {
-            parts.push(self.relation()?);
+            parts.push(self.item()?);
         }
         Ok(if parts.len() == 1 { parts.pop().unwrap() } else { Node::List(parts) })
     }
@@ -355,8 +855,89 @@ impl Parser {
         self.expect(close)?;
         Ok(inner)
     }
+    /// A set, after its {: {}, {1, 2, 3}, {x | x > 0} or {x : x > 0}.
+    fn set(&mut self) -> R<Node> {
+        let set = |inner: Node| Node::Paren { open: '{', close: '}', inner: b(inner) };
+        if self.eat("}") {
+            return Ok(set(Node::List(vec![])));
+        }
+        let built = self.attempt(|p| {
+            let outside = (std::mem::take(&mut p.abs_open), std::mem::replace(&mut p.bar_ends, true));
+            let left = p.items()?;
+            let sign = if p.eat("|") { "\\mid" } else { p.expect(":")?; ":" };
+            p.bar_ends = false;
+            let right = p.items()?;
+            p.expect("}")?;
+            (p.abs_open, p.bar_ends) = outside;
+            Ok(set(Node::Join { sign: sign.into(), left: b(left), right: b(right) }))
+        });
+        match built {
+            Some(set) => Ok(set),
+            None => self.group('{', '}'),
+        }
+    }
+    /// A sign where a letter, a number or a bracket could stand.
+    fn sign(&mut self, latex: &str) -> R<Node> {
+        match latex {
+            "\\binom" => {
+                self.expect("(")?;
+                let top = self.sum(false)?;
+                self.expect(",")?;
+                let bottom = self.sum(false)?;
+                self.expect(")")?;
+                Ok(binom(&top, &bottom))
+            }
+            "\\overline" | "\\bar" => {
+                let name = &latex[1..];
+                if !self.eat("(") {
+                    return err(format!("Write {name} with brackets: {name}(A)."));
+                }
+                let inner = self.group_inner(")")?;
+                Ok(Node::Sym(format!("{latex}{{{}}}", to_latex(&inner))))
+            }
+            _ => match signs::by_latex(latex) {
+                Some(s) if s.kind == Kind::Alone => Ok(Node::Sym(latex.into())),
+                Some(s) if s.kind == Kind::Name => Ok(Node::Fn { name: s.words[0].into(), power: None, arg: b(self.primary()?), base: None }),
+                _ => err(format!("\"{}\" needs something before it.", said(latex))),
+            },
+        }
+    }
     fn primary(&mut self) -> R<Node> {
+        // (without a limit, a few hundred brackets inside one another would end the program)
+        self.steps += self.signs as u32;
+        if self.steps > 20_000 || self.depth == if self.signs { 25 } else { 100 } {
+            return err("This line has too many brackets inside one another to be read.");
+        }
+        self.depth += 1;
+        let node = self.one();
+        self.depth -= 1;
+        node
+    }
+    /// One letter, number, sign or bracket with what is in it.
+    fn one(&mut self) -> R<Node> {
         let Some(t) = self.next() else { return err("The equation ends too early.") };
+        if self.signs {
+            if t.len() > 1 && t.starts_with('\\') {
+                return self.sign(&t);
+            }
+            if t == "{" {
+                return self.set();
+            }
+            // a equiv b (mod n)
+            if t == "(" && self.eat("\\bmod") {
+                let n = self.sum(false)?;
+                self.expect(")")?;
+                return Ok(Node::Sym(format!("\\pmod{{{}}}", to_latex(&n))));
+            }
+            // (n choose k): the sign has brackets of its own
+            if t == "(" {
+                let group = self.group('(', ')')?;
+                return Ok(match group {
+                    Node::Paren { inner, .. } if self.chose && matches!(&*inner, Node::Sym(s) if s.starts_with("\\binom")) => *inner,
+                    group => group,
+                });
+            }
+        }
         let first = t.chars().next().unwrap();
         if t == "..." {
             return Ok(Node::Sym("\\ldots".into()));
@@ -415,6 +996,9 @@ impl Parser {
                 let mut rows = Vec::new();
                 loop {
                     let value = self.relation()?;
+                    if !bars_stand(&value, false) {
+                        return err(LONE_BAR);
+                    }
                     self.expect(",")?;
                     rows.push(format!("{} & {}", to_latex(&value), self.case_condition()?));
                     if !self.eat(";") {
@@ -428,6 +1012,9 @@ impl Parser {
                 let mut under = None;
                 if self.eat("_") {
                     under = Some(self.primary()?);
+                    if under.as_ref().and_then(first_sign).is_some_and(|s| s != "degrees") {
+                        return err("Under lim, write what the letter goes to, as in lim_(x -> 2).");
+                    }
                 }
                 let one_letter = |s: Option<&str>| s.is_some_and(|s| s.len() == 1 && s.chars().all(|c| c.is_ascii_alphabetic()));
                 let bare = under.is_none() && one_letter(self.peek()) && self.peek_at(1) == Some("->");
@@ -456,7 +1043,10 @@ impl Parser {
             let body = if !starts {
                 None
             } else if integral {
-                Some(self.sum(true)?)
+                let outside = std::mem::replace(&mut self.integral_at, self.depth);
+                let body = self.sum(true);
+                self.integral_at = outside;
+                Some(body?)
             } else {
                 Some(self.term(false)?)
             };
@@ -477,9 +1067,12 @@ impl Parser {
             let mut arg = if fenced { self.primary()? } else { self.unary()? };
             while !fenced
                 && self.starts_factor(self.peek())
+                && !self.is_beside(&arg)
                 && !FUNCTIONS.contains(&self.peek().unwrap())
                 && large_latex(self.peek().unwrap()).is_none()
                 && !DIFFERENTIALS.contains(&self.peek().unwrap())
+                && self.derivative().is_none()
+                && !(self.in_integral() && self.at_last_differential())
             {
                 let r = self.unary()?;
                 arg = Node::Mul { explicit: false, left: b(arg), right: b(r) };
@@ -487,6 +1080,12 @@ impl Parser {
             return Ok(Node::Fn { name: alias(&t).into(), power: power.map(b), arg: b(arg), base: base.map(b) });
         }
         if GREEK.contains(&t.as_str()) {
+            // Delta x is one letter, the change in x, so that Delta y/Delta x has all of it below
+            let of = self.peek().filter(|x| t == "Delta" && !["e", "pi", "Delta"].contains(x) && (GREEK.contains(x) || x.len() == 1 && is_letters(x)));
+            if let Some(name) = of.map(|x| format!("Delta {x}")) {
+                self.next();
+                return Ok(Node::Var(name));
+            }
             return Ok(Node::Sym(format!("\\{t}")));
         }
         if let Some(s) = symbol_latex(&t) {
@@ -548,8 +1147,41 @@ impl Parser {
         } else {
             ""
         };
-        Ok(format!("{lead}{}", to_latex(&self.relation()?)))
+        let condition = self.item()?;
+        if !bars_stand(&condition, true) {
+            return err(LONE_BAR);
+        }
+        Ok(format!("{lead}{}", to_latex(&condition)))
     }
+}
+
+pub(crate) const PRINTED_OR: &str = "\\text{ or }";
+pub(crate) const PRINTED_AND: &str = "\\text{ and }";
+/// A comparison, or several joined by a printed "or" or "and".
+fn compares(n: &Node) -> bool {
+    match n {
+        Node::Rel { op, .. } => op != "->",
+        Node::Join { sign, .. } => sign == PRINTED_OR || sign == PRINTED_AND,
+        Node::Paren { inner, .. } => compares(inner),
+        _ => false,
+    }
+}
+
+const BRACKET_CHOOSE: &str = "Put brackets around each side of choose, as in (n + 1) choose k, and around the whole of it: (n choose k) + 1.";
+
+fn binom(top: &Node, bottom: &Node) -> Node {
+    Node::Sym(format!("\\binom{{{}}}{{{}}}", to_latex(strip(top)), to_latex(strip(bottom))))
+}
+/// A piece as it was typed: the word for a sign's LaTeX.
+fn said(token: &str) -> &str {
+    match signs::by_latex(token) {
+        Some(s) => s.words[0],
+        None => signs::BUILDERS.iter().find(|(_, latex)| *latex == token).map_or(token, |(word, _)| word),
+    }
+}
+/// A sign that can begin a factor: 2 integers, 3 binom(n, k).
+fn starts_with_sign(token: &str) -> bool {
+    ["\\binom", "\\overline", "\\bar"].contains(&token) || signs::by_latex(token).is_some_and(|s| matches!(s.kind, Kind::Alone | Kind::Name))
 }
 
 fn strip(n: &Node) -> &Node {
@@ -576,11 +1208,31 @@ fn starts_named(mut n: &Node) -> bool {
     }
 }
 
+/// Would the last letters of one piece and the first of the next be read as one name: the x after
+/// \pi, the u after m (mu), the x after m a (max)? Not 20 in or 30 deg: what those are is told
+/// from what is beside them when they are read.
+fn joins_to_a_name(left: &str, right: &str) -> bool {
+    let letter = |c: char| c.is_ascii_alphabetic();
+    let (before, after) = (left.trim_end_matches(letter), right.trim_start_matches(letter));
+    let (last, first) = (&left[before.len()..], &right[..right.len() - after.len()]);
+    if last.is_empty() || first.is_empty() {
+        return false;
+    }
+    let word = format!("{last}{first}");
+    before.ends_with('\\') || (word != "in" && signs::by_word(&word).is_some_and(|s| s.kind != Kind::Name)) || split_word(&word).iter().any(|piece| piece.len() > 1)
+}
+
 pub fn to_latex(n: &Node) -> String {
     match n {
+        Node::Var(v) if v.starts_with("Delta ") => {
+            let x = &v["Delta ".len()..];
+            format!("\\Delta{}{x}", if GREEK.contains(&x) { "\\" } else { " " })
+        }
         Node::Num(v) | Node::Var(v) | Node::Sym(v) => v.clone(),
         Node::List(items) => items.iter().map(to_latex).collect::<Vec<_>>().join(", "),
         Node::Rel { op, left, right } => format!("{} {} {}", to_latex(left), relation_latex(op).unwrap_or(op), to_latex(right)),
+        Node::Join { sign, left, right } => format!("{} {sign} {}", to_latex(left), to_latex(right)),
+        Node::Before { sign, arg } => format!("{sign} {}", to_latex(arg)),
         Node::Bin { op, left, right } => {
             format!("{} {} {}", to_latex(left), if op == "+-" { "\\pm" } else { op }, to_latex(right))
         }
@@ -602,18 +1254,10 @@ pub fn to_latex(n: &Node) -> String {
             if *explicit && ends_open(l) && !starts_named(r) {
                 return format!("{left} \\cdot {right}");
             }
-            if let Node::Sym(s) = &**r
-                && symbol_latex(s) == Some(s.as_str())
-                && right.starts_with('d')
-            {
+            if changes_with(r).is_some() {
                 return format!("{left}\\,{right}");
             }
-            let left_command = crate::re(r"\\[A-Za-z]+$").is_match(&left);
-            if left_command && right.starts_with(|c: char| c.is_ascii_alphabetic()) {
-                format!("{left} {right}")
-            } else {
-                format!("{left}{right}")
-            }
+            format!("{left}{}{right}", if joins_to_a_name(&left, &right) { " " } else { "" })
         }
         Node::Frac { num, den } => format!("\\frac{{{}}}{{{}}}", to_latex(strip(num)), to_latex(strip(den))),
         Node::Pow { base, exp } => {
@@ -669,7 +1313,7 @@ pub fn to_latex(n: &Node) -> String {
         Node::Fn { name, power, arg, base } => {
             const PLAIN: &[&str] = &[
                 "arcsin", "arccos", "arctan", "sinh", "cosh", "tanh", "sin", "cos", "tan", "sec", "csc", "cot", "ln",
-                "log", "exp", "max", "min",
+                "log", "exp", "max", "min", "gcd", "deg",
             ];
             let mut s = if PLAIN.contains(&name.as_str()) { format!("\\{name}") } else { format!("\\operatorname{{{name}}}") };
             if let Some(x) = base {
@@ -705,7 +1349,81 @@ fn without_full_stop(text: &str) -> &str {
 
 /// Parsed form of plain-text maths (used by the graphs, which evaluate it).
 pub fn parse_plain(text: &str) -> Result<Node, MathError> {
-    Parser::new(without_full_stop(text.trim()))?.parse()
+    read(without_full_stop(text.trim()))
+}
+
+/// A line with a word or sign of discrete maths in it is read with them. Any other line is read
+/// as calculus, exactly as if they did not exist; only one that cannot be read so is tried with
+/// what needs no word: {x | x > 0}, {}, a | b and f : A -> B.
+fn read(text: &str) -> R<Node> {
+    let mut calculus = Parser::new(text)?;
+    let (tokens, found) = sign_tokens(text)?;
+    let mut signs = Parser::of(tokens, true);
+    if found {
+        let node = signs.parse()?;
+        return if bars_stand(&node, true) { Ok(node) } else { err(LONE_BAR) };
+    }
+    let node = calculus.parse();
+    if node.is_err() {
+        let other = signs.parse();
+        // when neither can read it, calculus says what is wrong, unless it is a set that fails
+        if other.as_ref().map_or(text.contains('{') && signs.i > calculus.i, |n| bars_stand(n, true)) {
+            return other;
+        }
+    }
+    node
+}
+
+const LONE_BAR: &str = "A | here has no partner. An absolute value is written |x|; \"divides\" is a statement of its own, such as 3 | 12.";
+
+/// Does every single | stand where it can mean something: "divides" (3 | 12, alone or joined to
+/// other statements), "such that" (in a set) or "given" (P(A | B))? Anywhere else, as in
+/// y = 2|x - 3, it is the bar of an |x| whose other bar was forgotten.
+fn bars_stand(n: &Node, statement: bool) -> bool {
+    match n {
+        Node::Join { sign, left, right } if sign == "\\mid" => statement && !has_calculus(left, true) && !has_calculus(right, false) && bars_stand(left, false) && bars_stand(right, false),
+        Node::Join { sign, left, right } if matches!(sign.as_str(), "" | "\\;" | ":") || sign == PRINTED_OR || sign == PRINTED_AND || matches!(signs::by_latex(sign).map(|s| s.kind), Some(Kind::Logic(_))) => {
+            bars_stand(left, statement) && bars_stand(right, statement)
+        }
+        Node::Before { arg, .. } => bars_stand(arg, statement),
+        Node::List(parts) => parts.iter().all(|p| bars_stand(p, statement)),
+        Node::Paren { open: '(', inner, .. } => bars_stand(inner, statement),
+        // the first bar of {x | 2 | x} is the set's own
+        Node::Paren { open: '{', inner, .. } => match &**inner {
+            Node::Join { sign, left, right } if sign == "\\mid" => bars_stand(left, false) && bars_stand(right, true),
+            inner => bars_stand(inner, true),
+        },
+        // P(A | B), Pr(X = 2 | Y = 3): what is said of events, which have capital letters
+        Node::Mul { left, right, .. } if let Node::Paren { open: '(', inner, .. } = &**right && let Node::Join { sign, left: event, right: given } = &**inner && sign == "\\mid" => {
+            let capital = |n: &Node| to_latex(n).trim_start_matches(['\\', '(', '{']).trim_start_matches("overline{").starts_with(|c: char| c.is_ascii_uppercase());
+            capital(leftmost(left)) && capital(event) && capital(given) && bars_stand(event, false) && bars_stand(given, false)
+        }
+        // the sum over every d that divides n
+        Node::Large { latex, sub, sup, body } if latex == "\\sum" || latex == "\\prod" => {
+            sub.as_ref().is_none_or(|s| bars_stand(s, true)) && [sup, body].into_iter().flatten().all(|p| bars_stand(p, false))
+        }
+        n => n.parts().into_iter().all(|p| bars_stand(p, false)),
+    }
+}
+/// The first piece of a product: P of P r (A | B).
+fn leftmost(mut n: &Node) -> &Node {
+    while let Node::Mul { left, .. } = n {
+        n = left;
+    }
+    n
+}
+/// Something no whole number is written with: a limit, an integral, sin, ln, dx, infinity. On the
+/// left of a bar also an equals sign or an |x|: in y = 2|x and |x| + 3|x a bar was forgotten.
+fn has_calculus(n: &Node, before_bar: bool) -> bool {
+    let own = match n {
+        Node::Lim { .. } | Node::Sqrt { .. } => true,
+        Node::Sym(s) => s == "\\infty" || DIFFERENTIALS.contains(&s.as_str()),
+        Node::Large { latex, .. } => before_bar || latex != "\\sum" && latex != "\\prod",
+        Node::Fn { name, .. } => signs::by_word(name).is_none(),
+        Node::Rel { .. } | Node::Abs(_) => before_bar,
+        _ => false,
+    };
+    own || n.parts().into_iter().any(|p| has_calculus(p, before_bar))
 }
 
 /// What you type -> LaTeX. `x^2 + 1` -> `x^{2} + 1`.
@@ -724,7 +1442,7 @@ pub fn plain_to_latex(text: &str) -> Result<String, MathError> {
     if let Some(l) = plain_with_domain(source)? {
         return Ok(l);
     }
-    let tree = Parser::new(source)?.parse()?;
+    let tree = read(source)?;
     Ok(collapse_spaces(&to_latex(&tree)))
 }
 
@@ -732,7 +1450,7 @@ pub fn plain_to_latex(text: &str) -> Result<String, MathError> {
 
 fn latex_word(name: &str) -> Option<&'static str> {
     Some(match name {
-        "cdot" | "times" | "ast" => "*",
+        "cdot" | "ast" => "*",
         "div" => "/",
         "pm" => "+-",
         "mp" => "-+",
@@ -742,7 +1460,6 @@ fn latex_word(name: &str) -> Option<&'static str> {
         "to" | "rightarrow" | "longrightarrow" => "->",
         "infty" => "inf",
         "approx" => "~=",
-        "circ" => "o",
         "ldots" | "cdots" | "dots" => "...",
         "quad" | "qquad" | "," | ";" | ":" | " " => " ",
         "lt" => "<",
@@ -752,7 +1469,7 @@ fn latex_word(name: &str) -> Option<&'static str> {
         "rbrace" | "}" => "}",
         "lbrack" => "[",
         "rbrack" => "]",
-        "mid" | "|" | "lvert" | "rvert" | "vert" => "|",
+        "|" | "lvert" | "rvert" | "vert" => "|",
         "!" => "",
         "%" => "%",
         _ => return None,
@@ -825,7 +1542,7 @@ fn closing(text: &[char], start: usize) -> Option<usize> {
 }
 
 fn is_named(s: &str) -> bool {
-    GREEK.contains(&s) || SYMBOL_WORDS.contains(&s) || s == "infinity"
+    GREEK.contains(&s) || SYMBOL_WORDS.contains(&s) || s == "infinity" || s == "circ" || signs::by_word(s).is_some_and(|s| s.kind == Kind::Alone)
 }
 
 fn is_number(s: &str) -> bool {
@@ -847,7 +1564,8 @@ fn is_atom(s: &str) -> bool {
     let name_len = c.iter().take_while(|c| c.is_ascii_alphabetic()).count();
     if name_len > 0 && c.get(name_len) == Some(&'(') {
         let name = slice(&c, 0, name_len);
-        if ["sqrt", "cbrt", "abs", "root"].contains(&name.as_str()) || FUNCTIONS.contains(&name.as_str()) {
+        let n = name.as_str();
+        if ["sqrt", "cbrt", "abs", "root", "binom", "overline", "bar"].contains(&n) || FUNCTIONS.contains(&n) || signs::by_word(n).is_some_and(|s| s.kind == Kind::Name) {
             return closing(&c, name_len) == Some(c.len() - 1);
         }
     }
@@ -862,6 +1580,39 @@ fn is_atom(s: &str) -> bool {
     false
 }
 
+/// Letters that are not constants as a rule: once sin has one of them, it has all that it takes.
+const CHANGING: &[&str] = &["x", "y", "z", "t", "u", "v", "w", "r", "s", "theta", "phi", "alpha", "beta", "gamma"];
+
+fn has_letter(n: &Node, test: &dyn Fn(&str) -> bool) -> bool {
+    match n {
+        Node::Var(l) | Node::Sym(l) => test(l.trim_start_matches('\\')),
+        _ => n.parts().into_iter().any(|p| has_letter(p, test)),
+    }
+}
+
+/// After a division sign, are the brackets that follow this letter part of it? f(x)/g(x) is f of x
+/// over g of x; but 1/x(x + 1) is 1/x times x + 1, as 1/2x is half of x, and in the difference
+/// quotient 1/h(f(x + h) - f(x)) h is a number.
+fn is_called(letter: &Node, inside: &[String]) -> bool {
+    let mut head = letter;
+    while let Node::Prime(a) | Node::Sub { base: a, .. } | Node::Pow { base: a, .. } = head {
+        head = a;
+    }
+    let (Node::Var(name) | Node::Sym(name)) = head else { return false };
+    let name = name.trim_start_matches('\\');
+    if ["f", "g"].contains(&name) {
+        return true;
+    }
+    let one = if let [one] = inside { one.as_str() } else { "" };
+    if matches!(letter, Node::Pow { .. }) || !(name.len() == 1 || GREEK.contains(&name)) || ["e", "pi", one].contains(&name) {
+        return false;
+    }
+    let usual = ["h", "F", "G", "H", "P", "Q"].contains(&name);
+    let x = ["x", "y", "z", "t", "n", "k", "r", "s", "u", "v", "w", "theta"].contains(&one);
+    let single = !one.is_empty() && (is_letters(one) || is_digits(one));
+    x || usual && (single || inside.iter().any(|t| signs::by_latex(t).is_some()))
+}
+
 fn wrap(text: &str) -> String {
     let s = text.trim();
     if s == "+" || s == "-" || is_atom(s) {
@@ -871,6 +1622,17 @@ fn wrap(text: &str) -> String {
     }
 }
 
+/// What stands in the round brackets that this LaTeX starts with.
+fn read_brackets(latex: &str) -> Option<String> {
+    let rest = latex.trim_start();
+    let inner = rest.strip_prefix("\\left").map_or(rest, str::trim_start).strip_prefix('(')?;
+    let mut open = 1;
+    let end = inner.char_indices().find(|(_, c)| {
+        open += (*c == '(') as i32 - (*c == ')') as i32;
+        open == 0
+    })?;
+    Some(inner[..end.0].trim_end_matches("\\right").to_string())
+}
 fn after_function(out: &str) -> bool {
     let names: Vec<&str> = FUNCTIONS.iter().copied().filter(|f| !["lim", "max", "min"].contains(f)).collect();
     let re = crate::re(&format!(r"(?:^|[^A-Za-z])(?:{})(?:[\^_](?:\([^()]*\)|[^\s(]+))*\s*$", names.join("|")));
@@ -894,6 +1656,23 @@ fn has_division(text: &str) -> bool {
 
 fn ends_alnum(s: &str) -> bool {
     s.ends_with(|c: char| c.is_ascii_alphanumeric())
+}
+
+/// The sign of discrete maths whose LaTeX starts with the command `name` (read up to `i`), and
+/// where it ends: \mathbb{Z}, \not\subset and \operatorname{lcm} take the next piece as well.
+fn sign_at(src: &[char], name: &str, i: usize) -> R<Option<(&'static signs::Sign, usize)>> {
+    let (latex, end) = match name {
+        "mathbb" | "operatorname" => {
+            let (arg, a) = read_arg(src, i)?;
+            (format!("\\{name}{{{}}}", arg.trim()), a)
+        }
+        "not" => {
+            let (arg, a) = read_arg(src, i)?;
+            (format!("\\not{}", arg.trim()), a)
+        }
+        _ => (format!("\\{name}"), i),
+    };
+    Ok(signs::by_latex(&latex).map(|s| (s, end)))
 }
 
 /// LaTeX -> what you would type. `\frac{1}{x^{2}}` -> `1/x^2`.
@@ -968,7 +1747,42 @@ pub fn latex_to_plain_checked(latex: &str) -> R<String> {
             let name = slice(&src, i + 1, j);
             i = j;
             let n = name.as_str();
-            if ["frac", "dfrac", "tfrac", "cfrac", "nicefrac"].contains(&n) {
+            if let Some((sign, end)) = sign_at(&src, n, i)? {
+                i = end;
+                let word = sign.words[0];
+                match sign.kind {
+                    Kind::Alone | Kind::Name => {
+                        if out.ends_with(|c: char| c.is_ascii_alphanumeric() || c == ')') {
+                            out.push(' ');
+                        }
+                        out += word;
+                        if src.get(i).is_some_and(|c| c.is_ascii_alphanumeric() || *c == '(' && sign.kind == Kind::Alone) {
+                            out.push(' ');
+                        }
+                    }
+                    _ if word == "divides" => out += " | ",
+                    _ if word == "times" => {
+                        let after = latex_to_plain_checked(&slice(&src, i, src.len())).unwrap_or_default();
+                        out += if joins_sets(&out, &after) { " times " } else { " * " };
+                    }
+                    _ => out += &format!(" {word} "),
+                }
+            } else if ["pmod", "overline", "bar"].contains(&n) {
+                let (arg, a) = read_arg(&src, i)?;
+                let inner = latex_to_plain_checked(&arg)?;
+                out += &if n == "pmod" { format!(" (mod {inner})") } else { format!("{}{n}({inner})", if ends_alnum(&out) { " " } else { "" }) };
+                i = a;
+            } else if n == "not" && slice(&src, i, src.len()).trim_start().starts_with('=') {
+                i = read_arg(&src, i)?.1;
+                out += " != ";
+            } else if let Some(w) = match n {
+                "colon" => Some(" : "),
+                "nexists" => Some(" not exists "),
+                "choose" => Some(" choose "),
+                _ => None,
+            } {
+                out += w;
+            } else if ["frac", "dfrac", "tfrac", "cfrac", "nicefrac"].contains(&n) {
                 let (num, a) = read_arg(&src, i)?;
                 let (den, bb) = read_arg(&src, a)?;
                 let top = latex_to_plain_checked(&num)?;
@@ -980,7 +1794,13 @@ pub fn latex_to_plain_checked(latex: &str) -> R<String> {
                     None
                 };
                 let rest = slice(&src, bb, src.len());
+                let called = || {
+                    let brackets = read_brackets(&rest)?;
+                    let inside = Parser::new(&latex_to_plain_checked(&brackets).ok()?).ok()?.tokens;
+                    Some(is_called(&parse_plain(&bottom).ok()?, &inside))
+                };
                 let beside = out.trim_end().ends_with('/')
+                    || called() == Some(true)
                     || crate::re(r"^\s*(?:/|\^|!|'|\\div([^A-Za-z]|$))").is_match(&rest)
                     || after_function(&out)
                     || after_slope_sign(&out);
@@ -1002,9 +1822,12 @@ pub fn latex_to_plain_checked(latex: &str) -> R<String> {
                 }
                 i = bb;
                 apart(&mut out, i);
-            } else if n == "binom" {
+            } else if ["binom", "dbinom", "tbinom"].contains(&n) {
                 let (top, a) = read_arg(&src, i)?;
                 let (bottom, bb) = read_arg(&src, a)?;
+                if ends_alnum(&out) {
+                    out.push(' ');
+                }
                 out += &format!("binom({}, {})", latex_to_plain_checked(&top)?, latex_to_plain_checked(&bottom)?);
                 i = bb;
             } else if n == "sqrt" {
@@ -1081,7 +1904,7 @@ pub fn latex_to_plain_checked(latex: &str) -> R<String> {
                 }
                 out += w;
             } else if let Some(w) = latex_word(n) {
-                if ["cdot", "times", "le", "leq", "ge", "geq", "ne", "neq", "to", "approx", "pm"].contains(&n) {
+                if ["cdot", "le", "leq", "ge", "geq", "ne", "neq", "to", "approx", "pm"].contains(&n) {
                     out += &format!(" {w} ");
                 } else {
                     out += w;
@@ -1113,7 +1936,10 @@ pub fn latex_to_plain_checked(latex: &str) -> R<String> {
             let (group, end) = read_group(&src, i)?;
             let value = latex_to_plain_checked(&group)?;
             let rest = slice(&src, end, src.len());
-            if rest.trim_start().starts_with(['_', '^']) || (after_function(&out) && has_division(&value)) {
+            if signs::by_latex(group.trim()).is_some() {
+                // {\in}: braces around a sign only change the space beside it
+                out += &format!(" {value} ");
+            } else if rest.trim_start().starts_with(['_', '^']) || (after_function(&out) && has_division(&value)) {
                 out += &wrap(&value);
             } else {
                 out += &value;
@@ -1141,6 +1967,70 @@ pub fn latex_to_plain_checked(latex: &str) -> R<String> {
     }
     let s = collapse_spaces(&out);
     Ok(s.replace("( ", "(").replace(" )", ")"))
+}
+
+/// The typed form of an equation, or None when typing it would not give the same equation again
+/// (\hat{x} reads as "hat x", which types h, a, t and x): then its LaTeX must be shown instead.
+pub fn typed_form(latex: &str) -> Option<String> {
+    let typed = latex_to_plain_checked(latex).ok()?;
+    let again = plain_to_latex(&typed).ok()?;
+    let same = bare(&latex_to_plain_checked(&again).ok()?) == bare(&typed);
+    (same && !typing_loses(latex)).then_some(typed)
+}
+/// Does typed text leave something of this equation out: a hat, bold letters, words set upright?
+pub fn typing_loses(latex: &str) -> bool {
+    let read = |c: &String| ["lfloor", "rfloor", "lceil", "rceil"].contains(&c.as_str());
+    let again = plain_to_latex(&latex_to_plain(latex)).unwrap_or_default();
+    !unread_commands(latex).iter().all(read) || set_apart(latex) != set_apart(&again)
+}
+/// Typed text without what makes no difference to the maths: spaces, the * of a * b (which comes
+/// back as ab), the full stop of a sentence, and the brackets of (-a)/b (which is -a/b).
+fn bare(typed: &str) -> String {
+    let mut s = typed.replace([' ', '*'], "");
+    s.truncate(s.trim_end_matches(['.', ',', ';']).len());
+    let c = chars(&s);
+    let mut out = String::new();
+    let mut dropped = Vec::new();
+    for (i, ch) in c.iter().enumerate() {
+        if *ch == '(' && c.get(i + 1) == Some(&'-') && (i == 0 || "([{,=<>;|".contains(c[i - 1])) {
+            let mut open = 0;
+            let end = (i..c.len()).find(|k| {
+                open += (c[*k] == '(') as i32 - (c[*k] == ')') as i32;
+                open == 0
+            });
+            if let Some(end) = end.filter(|k| c.get(k + 1) == Some(&'/')) {
+                dropped.extend([i, end]);
+            }
+        }
+        if !dropped.contains(&i) {
+            out.push(*ch);
+        }
+    }
+    out
+}
+
+/// Words set upright, bold letters, boxes and environments, in order. Typed text writes few of
+/// them, so one that is not there afterwards was lost.
+fn set_apart(latex: &str) -> Vec<String> {
+    let src = chars(latex);
+    let mut out = Vec::new();
+    for m in crate::re(r"\\([A-Za-z]+)").captures_iter(latex) {
+        let style = match &m[1] {
+            "text" | "mbox" | "hbox" | "textrm" | "textnormal" | "mathrm" | "operatorname" => "",
+            s @ ("textit" | "textbf" | "mathbf" | "underline" | "boxed" | "fbox" | "overbrace" | "underbrace" | "begin") => s,
+            _ => continue,
+        };
+        let at = latex[..m.get(0).unwrap().end()].chars().count();
+        let arg = collapse_spaces(&read_arg(&src, at).map(|(a, _)| a).unwrap_or_default());
+        // names of functions are always upright, and the d of dx loses nothing in italics
+        let known = arg.is_empty() || FUNCTIONS.contains(&arg.as_str()) || ["d", "e", "i"].contains(&arg.as_str()) || signs::by_word(&arg).is_some_and(|s| s.kind == Kind::Name);
+        if (style.is_empty() && known) || (style == "begin" && arg == "cases") {
+            continue;
+        }
+        let blank = style == "underline" && latex_to_plain(&arg).trim().is_empty();
+        out.push(if blank { "blank".into() } else { format!("{style} {arg}") });
+    }
+    out
 }
 
 fn is_digits(s: &str) -> bool {
@@ -1307,12 +2197,19 @@ pub fn unread_commands(latex: &str) -> Vec<String> {
         "textstyle", "scriptstyle", "scriptscriptstyle", "limits", "nolimits", "in", "cdot", "times", "div", "pm", "mp", "le", "leq",
         "ge", "geq", "ne", "neq", "to", "rightarrow", "longrightarrow", "infty", "approx", "circ", "ldots", "cdots", "dots", "quad",
         "qquad", "lt", "gt", "ast", "prime", "lbrace", "rbrace", "lbrack", "rbrack", "mid", "lvert", "rvert", "vert", "int",
-        "integral", "iint", "iiint", "oint", "sum", "prod",
+        "integral", "iint", "iiint", "oint", "sum", "prod", "binom", "dbinom", "tbinom", "choose", "pmod", "overline", "bar", "colon", "nexists",
     ];
     let mut out: Vec<String> = Vec::new();
-    for m in crate::re(r"\\([A-Za-z]+)").captures_iter(latex) {
+    // \mathbb{Z} and \not\subset are one sign each, though \mathbb and \not alone say nothing
+    let latex = crate::re(r"\\mathbb\s*(?:\{\s*[A-Za-z]\s*\}|[A-Za-z])|\\not\s*(?:\\[A-Za-z]+|=)").replace_all(latex, |c: &regex::Captures| {
+        let sign: String = c[0].split_whitespace().collect();
+        let sign = crate::re(r"^\\mathbb([A-Za-z])$").replace(&sign, "\\mathbb{$1}").to_string();
+        if sign == "\\not=" || signs::by_latex(&sign).is_some() { " ".into() } else { c[0].to_string() }
+    });
+    for m in crate::re(r"\\([A-Za-z]+)").captures_iter(&latex) {
         let c = m[1].to_string();
         let known = OTHER.contains(&c.as_str())
+            || signs::by_latex(&m[0]).is_some()
             || FUNCTIONS.contains(&c.as_str())
             || GREEK.contains(&c.as_str())
             || ["big", "Big", "bigg", "Bigg"].iter().any(|b| c == *b || [format!("{b}l"), format!("{b}r"), format!("{b}m")].contains(&c));
@@ -1422,10 +2319,11 @@ fn walk_letters(n: &Node, found: &mut Vec<String>) {
         }
         Node::Var(_) | Node::Num(_) | Node::Sym(_) => {}
         Node::List(v) => v.iter().for_each(|m| walk_letters(m, found)),
-        Node::Rel { left, right, .. } | Node::Bin { left, right, .. } | Node::Mul { left, right, .. } => {
+        Node::Rel { left, right, .. } | Node::Bin { left, right, .. } | Node::Mul { left, right, .. } | Node::Join { left, right, .. } => {
             walk_letters(left, found);
             walk_letters(right, found);
         }
+        Node::Before { arg, .. } => walk_letters(arg, found),
         Node::Frac { num, den } => {
             walk_letters(num, found);
             walk_letters(den, found);
@@ -1490,9 +2388,23 @@ fn letter_of(main: &str) -> String {
     if found.len() == 1 { found.pop().unwrap() } else { "x".into() }
 }
 
+/// Does the text stop at a sign that needs something after it: "S =", "A = B union"? Then what
+/// follows belongs to the sign; it is not where a function applies.
+fn wants_more(text: &str) -> bool {
+    let text = text.trim_end_matches([' ', ',']);
+    let word = text.rsplit(|c: char| !c.is_ascii_alphabetic()).next().unwrap_or("");
+    // V_in and x_or are names. ("in" itself is inches here: y = 20 in, [0, 5].)
+    if word == "in" || text[..text.len() - word.len()].ends_with(['_', '^']) {
+        return false;
+    }
+    let sign = signs::by_word(word).or_else(|| text.chars().next_back().and_then(signs::by_char));
+    sign.is_some_and(|s| !matches!(s.kind, Kind::Alone | Kind::Name))
+}
+
 /// The function and where it applies, from plain text; None when the text has no interval.
 pub fn split_domain(text: &str) -> Result<Option<Domain>, MathError> {
-    let source = text.replace('∈', " in ");
+    // ("for all x > 0" says something of every x; it is not "for x > 0")
+    let source = crate::re(r"\bfor all\b").replace_all(text, "forall").replace('∈', " in ");
     let source = source.trim();
     let empty = |main: String, condition: String, kind: &'static str| Domain { main, condition, kind, interval: None, letter: "x".into(), word: String::new(), inner: String::new() };
     // {0 < x < 1} after the function
@@ -1500,6 +2412,9 @@ pub fn split_domain(text: &str) -> Result<Option<Domain>, MathError> {
         && c[1].contains('=')
         && crate::re(r"\b[A-Za-z]\b").is_match(&c[2])
         && crate::re(r"[<>≤≥≠]|!=|\bin\b").is_match(&c[2])
+        // S = {x | x > 0} is a set
+        && !wants_more(&c[1])
+        && !c[2].contains(['|', ':', '∣'])
     {
         let inner = c[2].trim().to_string();
         let main = c[1].trim().trim_end_matches(',').to_string();
@@ -1529,7 +2444,9 @@ pub fn split_domain(text: &str) -> Result<Option<Domain>, MathError> {
         };
         if let Some(m) = m {
             let g4 = m.get(4).map(|x| x.as_str().to_string());
-            if m[1].contains('=') && (m.get(3).is_some() || g4.is_some() || (m.get(2).is_some() && (found.open == '[' || found.close == ']'))) {
+            // A = [0, 2] is a set (but y = x^2 = on [0, 2] a slip)
+            let set = m[1].ends_with('=') && m.get(2).is_none() && m.get(3).is_none() && g4.is_none();
+            if m[1].contains('=') && !set && !wants_more(&m[1]) && (m.get(3).is_some() || g4.is_some() || (m.get(2).is_some() && (found.open == '[' || found.close == ']'))) {
                 let main = m[1].trim_end_matches(',').trim().to_string();
                 let letter = g4.as_ref().map(|g| g.trim().chars().next().unwrap().to_string()).unwrap_or_else(|| letter_of(&main));
                 let condition = interval_words(&found)?;
@@ -1574,6 +2491,9 @@ pub fn domain_latex(d: &Domain) -> Result<String, MathError> {
                 } else if is_minus_inf(v) {
                     "-\\infty".into()
                 } else {
+                    if !bars_stand(&parse_plain(v)?, false) {
+                        return err(LONE_BAR);
+                    }
                     plain_to_latex(v)?
                 })
             };
@@ -1599,7 +2519,15 @@ fn plain_with_domain(source: &str) -> Result<Option<String>, MathError> {
         return domain_latex(&d).map(Some);
     }
     // x in {-2pi, 2pi}: braces are a set, those two numbers only, not an interval.
-    if let Some(c) = crate::re(r"(?i)(?:\bx\s*(?:in|on)|\bon)\s*\{([^{}]*,[^{}]*)\}\s*$").captures(source) {
+    // (On its own, x in {1, 2, 3} says that x is one of them, and so does exists x in {1, 2, 3}.)
+    let set_after = |c: &regex::Captures| {
+        let before = &source[..c.get(0).unwrap().start()];
+        let own = !before.contains('=') && c[0].to_lowercase().trim_start().trim_start_matches('x').trim_start().starts_with("in");
+        !own && !sign_tokens(before).is_ok_and(|(_, signs)| signs)
+    };
+    if let Some(c) = crate::re(r"(?i)(?:\bx\s*(?:in|on)|\bon)\s*\{([^{}]*,[^{}]*)\}\s*$").captures(source)
+        && set_after(&c)
+    {
         let inner = c[1].trim();
         return err(format!("Curly braces make a set: {{{inner}}} is only those numbers. For an interval write [{inner}] (ends included) or ({inner}) (ends left out)."));
     }
@@ -1639,7 +2567,8 @@ pub fn mixed_to_latex(text: &str) -> Option<String> {
     words.sort_by_key(|w| std::cmp::Reverse(w.len()));
     let plain = crate::re(r"<=|>=|!=|->|~=|\+-|\*|[²³π∞≤≥≠→√∛]").is_match(&bare)
         || regex::Regex::new(r"\\lim(?:\s*\\limits)?\s*_\s*\{").map(|r| source.contains("\\lim") && !r.is_match(source)).unwrap_or(false)
-        || crate::re(r"[A-Za-z]{2,}").find_iter(&bare).any(|run| words.iter().any(|w| run.as_str().contains(w)));
+        || crate::re(r"[A-Za-z]{2,}").find_iter(&bare).any(|run| words.iter().any(|w| run.as_str().contains(w)))
+        || sign_tokens(&bare).is_ok_and(|(_, signs)| signs);
     if !plain {
         return None;
     }

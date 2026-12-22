@@ -862,7 +862,17 @@ impl GraphMode {
         }
         let ends_here = s.ends().into_iter().any(near);
         let dot = s.marks.iter().any(|m| matches!(m.kind, Kind::Dot | Kind::Hole) && near(m.x));
-        (ends_here && self.at_picture_edge(x) && !dot).then(|| "The curve reaches the edge of the graph.".to_string())
+        if !ends_here || dot {
+            return None;
+        }
+        if self.at_picture_edge(x) {
+            return Some("The curve reaches the edge of the graph.".into());
+        }
+        let [low, high] = self.record.span.y;
+        let slack = 0.012 * (high - low).abs();
+        let at = |edge: f64| s.runs.iter().flat_map(|r| [r[0], r[r.len() - 1]]).any(|p| near(p.0) && (p.1 - edge).abs() <= slack);
+        let side = if at(high) { "top" } else if at(low) { "bottom" } else { return None };
+        Some(format!("The curve leaves the graph at the {side}."))
     }
 
     /// A place of a shape graph in words (describe.rs shape_place): "on the left, just above the x-axis".
@@ -938,6 +948,13 @@ impl GraphMode {
         {
             return format!("{} {}: a hole; the curve approaches y {}", self.f().across(), Self::exact(self.x), self.height(l));
         }
+        // the end of a piece at an open dot
+        if self.f().sampled.is_some()
+            && let (Some(y), None) | (None, Some(y)) = (self.f().side_limit(self.x, -1.0), self.f().side_limit(self.x, 1.0))
+            && self.beyond_words(self.x).is_none()
+        {
+            return format!("{} {}: no point here; the curve comes to y {}", self.f().across(), Self::exact(self.x), self.height(y));
+        }
         // just past an arrow or at the picture's edge (Home and End go to the edge)
         if let Some(words) = self.beyond_words(self.x) {
             return format!("{} {}: no point drawn here. {words}", self.f().across(), Self::exact(self.x));
@@ -995,6 +1012,10 @@ impl GraphMode {
         if dir == 0.0 || !y_from.is_finite() || f.y(to).is_finite() {
             return None;
         }
+        // it comes to an open dot, exactly at the step
+        if f.sampled.is_some() && f.side_limit(to, -dir).is_some() {
+            return None;
+        }
         // the curve goes on just past the step: only a point is missing
         for past in [to + dir * 1e-6, to + dir * self.step * 0.5] {
             if past >= lo && past <= hi && f.y(past).is_finite() {
@@ -1012,8 +1033,13 @@ impl GraphMode {
         // a curve measured from a picture: its end to two decimals, as its description says it
         // ("minus 4.99", not "minus 4.9949")
         let two = (end * 100.0).round() / 100.0;
-        if self.measured() && f.y(two).is_finite() {
-            end = two;
+        if self.measured() {
+            if f.y(two).is_finite() {
+                end = two;
+            } else if two != from && f.side_limit(two, -dir).is_some() {
+                // an open dot between the steps
+                return self.trace_to(two, engine, true);
+            }
         }
         let (y_end, y_before) = (f.y(end), f.y(end - dir * 1e-3));
         // running off to infinity there, not ending
@@ -1023,7 +1049,22 @@ impl GraphMode {
         let side = if dir < 0.0 { "left" } else { "right" };
         // an arrow there, or the picture's edge: the curve goes on, or may, past what is drawn
         let beyond = self.beyond_words(end);
+        // another piece further on (after an asymptote): it says so, and the next step goes there
+        let next = self.f().sampled.as_ref().and_then(|s| s.end_beside(end + dir * 1e-3 * (hi - lo), dir)).map(|e| e.0).filter(|e| (lo..=hi).contains(&e.0));
         if (end - from).abs() < 1e-6 {
+            if let Some((x, y)) = next {
+                let (a, b) = (end.min(x), end.max(x));
+                let passed: Vec<Landmark> = self.told().filter(|l| l.x > a + 1e-9 && l.x < b - 1e-9 || l.x == x).cloned().collect();
+                for l in &passed {
+                    engine.landmark(l.kind, l.x, self.boundary());
+                }
+                let passed: String = passed.iter().map(|l| format!("{}. ", self.words_for(l))).collect();
+                self.x = x;
+                self.prev_y = Some(y);
+                engine.voice = self.voice();
+                engine.step(x, y, self.boundary(), None);
+                return Some(format!("{passed}The curve goes on at {}.", self.where_words()));
+            }
             engine.landmark(Kind::End, end, self.boundary());
             return Some(match beyond {
                 Some(words) => format!("Nothing more is drawn to the {side}. {words}"),
@@ -1035,7 +1076,11 @@ impl GraphMode {
         engine.voice = self.voice();
         engine.step(end, y_end, self.boundary(), None);
         engine.landmark(Kind::End, end, self.boundary());
-        Some(format!("{}. {}", self.at_words(end, y_end), beyond.unwrap_or_else(|| "The curve ends here.".into())))
+        let more = match next {
+            Some(_) => format!(" It goes on further to the {side}."),
+            None => String::new(),
+        };
+        Some(format!("{}. {}{more}", self.at_words(end, y_end), beyond.unwrap_or_else(|| "The curve ends here.".into())))
     }
 
     fn trace_to(&mut self, x: f64, engine: &mut Engine, speak: bool) -> Option<String> {
@@ -1176,6 +1221,24 @@ impl GraphMode {
         if !f.y(x).is_finite() {
             return format!("At x = {}: no slope, there is no point here.", Self::exact(x));
         }
+        if let (Some(s), 0) = (&f.sampled, f.order) {
+            // known by its points: the slope of the piece on each side
+            let at = format!("At x = {}", Self::exact(x));
+            let off = |y: Option<f64>| y.is_some_and(|y| !s.same(y, f.y(x)));
+            return match (s.side_slope(x, -1.0), s.side_slope(x, 1.0)) {
+                (Some(_), Some(_)) if s.jumps(x) => format!("{at}: no slope, the curve jumps here."),
+                (l, r) if (l.is_some() || r.is_some()) && (l.is_none() || off(s.side(x, -1.0))) && (r.is_none() || off(s.side(x, 1.0))) => {
+                    format!("{at}: no slope, the point here is apart from the curve.")
+                }
+                (Some(l), Some(r)) if s.corner(x) || (l - r).abs() > 0.25 * (1.0 + l.abs()) => {
+                    format!("{at}: no single slope, a corner. From the left, {}; from the right, {}.", slope_words(l), slope_words(r))
+                }
+                (Some(l), Some(r)) => format!("{at}: {}.", slope_words((l + r) / 2.0)),
+                (Some(m), None) => format!("{at} the curve ends. Coming from the left: {}.", slope_words(m)),
+                (None, Some(m)) => format!("{at} the curve begins. Going to the right: {}.", slope_words(m)),
+                (None, None) => format!("{at}: no slope, a single point."),
+            };
+        }
         let h = 1e-5 * (1.0 + x.abs());
         let left = (f.y(x) - f.y(x - h)) / h;
         let right = (f.y(x + h) - f.y(x)) / h;
@@ -1199,6 +1262,13 @@ impl GraphMode {
         let words = |l: Option<f64>, dir: f64| match l {
             Some(v) => say(v),
             None => {
+                // read from its points, beside an asymptote: the way it leaves the graph
+                if let Some(s) = &f.sampled
+                    && f.order == 0
+                {
+                    let way = s.runs_off.iter().find(|r| (r.0 - x).abs() < 1e-9 && r.1 == dir).map(|r| r.2);
+                    return way.map_or("no curve", |w| if w > 0.0 { "goes up to infinity" } else { "goes down to minus infinity" }).into();
+                }
                 let v = f.y(x + dir * 1e-7);
                 if v.is_finite() && v > 0.0 {
                     "goes up to infinity".into()
@@ -1210,10 +1280,10 @@ impl GraphMode {
             }
         };
         let (l, r) = (f.side_limit(x, -1.0), f.side_limit(x, 1.0));
-        let here = f.y(x);
+        let here = f.sampled.as_ref().filter(|_| f.order == 0).map_or(f.y(x), |s| s.told(f.y(x)));
         let value = if here.is_finite() { format!("the value is {}", say(here)) } else { "there is no point here".into() };
         let verdict = match (l, r) {
-            (Some(a), Some(b)) if (a - b).abs() <= 1e-4 * (1.0 + a.abs()) => format!("The limit is {}.", say(a)),
+            (Some(a), Some(b)) if (a - b).abs() <= 1e-4 * (1.0 + a.abs()) || f.sampled.as_ref().is_some_and(|s| f.order == 0 && s.same(a, b)) => format!("The limit is {}.", say(a)),
             (Some(_), Some(_)) => "No limit: the two sides do not meet.".into(),
             _ => "No limit here.".into(),
         };
@@ -1900,6 +1970,31 @@ mod tests {
         g.x = 1.5;
         assert_eq!(said(g.key(GKey::K, &mut e)), "x 1.8, y 1. The curve ends here.");
         assert_eq!(said(g.key(GKey::K, &mut e)), "The curve ends here: nothing more to the right.");
+    }
+
+    /// 2 + 3/(x - 1) as a page draws it: two pieces that leave the graph at the bottom and at the
+    /// top, a dashed upright line at 1 and a dashed level line at 2.
+    #[test]
+    fn an_asymptote_drawn_on_a_page_is_stepped_over_and_told() {
+        unsafe { std::env::set_var("MATH_NOTEBOOK_TEST", "1") };
+        let mut e = Engine::new();
+        let branch = |a: f64, b: f64| -> Vec<[f64; 2]> { (0..=100).map(|i| a + (b - a) * i as f64 / 100.0).map(|x| [x, 2.0 + 3.0 / (x - 1.0)]).collect() };
+        let rec: GraphRecord = serde_json::from_value(serde_json::json!({
+            "summary": "", "span": {"x": [-4.0, 6.0], "y": [-4.0, 6.0]}, "points": [],
+            "curves": [{"color": "blue", "dashed": false, "label": null, "continues": [], "kind": "curve", "samples": branch(-4.0, 0.4999)},
+                       {"color": "black", "dashed": true, "label": null, "continues": [], "kind": "straight pieces", "corners": [[-4.0, 2.0], [6.0, 2.0]]},
+                       {"color": "black", "dashed": true, "label": null, "continues": [], "kind": "straight pieces", "corners": [[1.0, -4.0], [1.0, 6.0]]},
+                       {"color": "blue", "dashed": false, "label": null, "continues": [], "kind": "curve", "samples": branch(1.75, 6.0)}]
+        }))
+        .unwrap();
+        let (mut g, _) = GraphMode::open("g", &rec, 0.5, &mut e).unwrap();
+        assert_eq!(g.functions.iter().map(|f| f.label.as_str()).collect::<Vec<_>>(), ["function 1", "dashed line y = 2"]);
+        g.x = 0.0;
+        assert_eq!(said(g.key(GKey::K, &mut e)), "x 0.5, y minus 4");
+        assert_eq!(said(g.key(GKey::K, &mut e)), "vertical asymptote at x = 1. The curve goes on at x 1.75, y 6.");
+        assert_eq!(said(g.key(GKey::J, &mut e)), "vertical asymptote at x = 1. The curve goes on at x 0.5, y minus 4.");
+        assert_eq!(said(g.key(GKey::Period, &mut e)), "vertical asymptote at x = 1");
+        assert_eq!(said(g.key(GKey::L, &mut e)), "At x = 1: from the left goes down to minus infinity, from the right goes up to infinity; there is no point here. No limit here.");
     }
 
     #[test]

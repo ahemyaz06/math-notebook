@@ -44,12 +44,6 @@ fn frame(app: &mut NotebookApp, ctx: &egui::Context, events: Vec<egui::Event>) {
 }
 
 fn press(key: egui::Key, shift: bool, ctrl: bool) -> Vec<egui::Event> {
-    match (ctrl, key) {
-        (true, C) => return vec![egui::Event::Copy],
-        (true, X) => return vec![egui::Event::Cut],
-        (true, V) => return vec![egui::Event::Paste("pasted\ntext".into())],
-        _ => {}
-    }
     let modifiers = egui::Modifiers { shift, ctrl, command: ctrl, ..Default::default() };
     let mut events = vec![egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers }];
     if !ctrl && key.name().len() == 1 {
@@ -58,7 +52,9 @@ fn press(key: egui::Key, shift: bool, ctrl: bool) -> Vec<egui::Event> {
     events
 }
 
-fn check(app: &NotebookApp) {
+/// `words_pasted`: part of a description, or a graph pasted as plain text, is only words, so
+/// such words may be on any line then.
+fn check(app: &NotebookApp, words_pasted: bool) {
     let d = &app.nb.doc;
     let (a, b) = app.selected_range();
     assert!(a <= b && b <= d.text.chars().count(), "the caret is outside the text");
@@ -70,7 +66,7 @@ fn check(app: &NotebookApp) {
                 assert!(t.starts_with("Graph: Description: ") && t.ends_with("by sound."), "graph line broken: {t}");
                 assert!(app.nb.graphs.iter().any(|(k, _)| k == id), "a line whose graph is gone");
             }
-            None => assert!(!t.contains("Description: "), "a description on a line that is no graph: {t}"),
+            None => assert!(words_pasted || !t.contains("Description: "), "a description on a line that is no graph: {t}"),
         }
     }
 }
@@ -104,6 +100,8 @@ fn any_key_anywhere() {
         }
         assert_eq!(app.nb.graphs.len(), 3, "{}", app.status());
         let mut pressed: Vec<String> = vec![];
+        let mut words_pasted = false;
+        *nb_native::outside::COPIED.lock().unwrap() = None;
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             for _ in 0..500 {
                 let key = KEYS[random.below(KEYS.len())];
@@ -112,7 +110,8 @@ fn any_key_anywhere() {
                 pressed.push(format!("{}{}{}", if ctrl { "Ctrl+" } else { "" }, if shift { "Shift+" } else { "" }, key.name()));
                 frame(&mut app, &ctx, press(key, shift, ctrl));
                 frame(&mut app, &ctx, vec![]);
-                check(&app);
+                words_pasted |= ctrl && key == V && nb_native::clipboard::read_text().is_some_and(|t| t.contains("Description: "));
+                check(&app, words_pasted);
             }
             let html = app.nb.doc.to_html();
             assert_eq!(Document::from_html(&html).to_html(), html, "saved and read back");

@@ -75,37 +75,75 @@ impl NotebookApp {
         self.nb.doc.equation_near(self.caret())
     }
 
-    pub(super) fn open_equation_dialog(&mut self, editing: Option<usize>, prefill: Option<String>) {
-        let text = match (editing, prefill) {
-            (_, Some(p)) => p,
-            (Some(i), None) => match &self.nb.doc.atoms[i].kind {
-                AtomKind::Equation { latex, .. } => latex_to_plain(latex),
-                _ => String::new(),
-            },
-            _ => String::new(),
-        };
+    fn latex_at(&self, i: usize) -> &str {
+        match &self.nb.doc.atoms[i].kind {
+            AtomKind::Equation { latex, .. } => latex,
+            _ => "",
+        }
+    }
+
+    /// An equation as text to edit: its typed form, or its LaTeX (and true) when typing that form
+    /// would not give the same equation again.
+    fn editable(latex: &str) -> (String, bool) {
+        if latex.trim().is_empty() {
+            return (String::new(), false);
+        }
+        crate::equation::typed_form(latex).map_or_else(|| (latex.to_string(), true), |typed| (typed, false))
+    }
+
+    /// The equation box: on the equation being edited, or for a new one that starts as a copy.
+    pub(super) fn open_equation_dialog(&mut self, editing: Option<usize>, copied: Option<String>) {
+        let latex = editing.map(|i| self.latex_at(i).to_string()).or(copied).unwrap_or_default();
+        let (text, as_latex) = Self::editable(&latex);
         self.dialog = Some(Dialog::Equation { text, editing, error: String::new(), first: true });
-        self.say(if editing.is_some() {
-            "Edit equation. Type it as plain text or LaTeX, then press Enter."
-        } else {
-            "Insert equation. Type it as plain text or LaTeX, then press Enter."
+        self.say(match (editing.is_some(), as_latex) {
+            (true, true) => "Edit equation, as LaTeX: plain text would lose part of it. Press Enter when done.",
+            (true, false) => "Edit equation. Type it as plain text or LaTeX, then press Enter.",
+            (false, true) => "Insert equation, as LaTeX: plain text would lose part of it. Press Enter when done.",
+            (false, false) => "Insert equation. Type it as plain text or LaTeX, then press Enter.",
         });
     }
 
-    /// The first word in typed maths: a run of four or more letters that is not a maths name
-    /// and does not start with one (sinx, sqrtx, thetax and dxdy are maths). LaTeX commands
-    /// and the words inside 	ext{...} are not counted.
+    /// The LaTeX of what stands in the box. Text that was not changed is the equation as it was.
+    pub(super) fn latex_of_box(&self, text: &str, editing: Option<usize>) -> Result<String, String> {
+        match editing.map(|i| self.latex_at(i)) {
+            Some(latex) if Self::editable(latex).0 == text => Ok(latex.to_string()),
+            _ => Self::to_latex(text),
+        }
+    }
+
+    /// Is this run of letters maths: names, as in sinx, dxdy or 2pirh, with at most two loose
+    /// letters between them? Section starts with sec, and Expand with exp, but "tion" and "and" are
+    /// no maths.
+    fn all_names(run: &str, names: &[&str]) -> bool {
+        let starts = |s: &str| names.iter().filter(|n| n.len() >= 2 && s.starts_with(**n)).map(|n| n.len()).collect::<Vec<_>>();
+        // (from a name on: true when what follows it is maths too)
+        fn after(s: &str, loose: usize, starts: &dyn Fn(&str) -> Vec<usize>) -> bool {
+            s.is_empty() || starts(s).iter().any(|n| after(&s[*n..], 0, starts)) || (loose < 2 && after(&s[1..], loose + 1, starts))
+        }
+        starts(run).iter().any(|n| after(&run[*n..], 0, &starts))
+    }
+
+    /// The first word in typed maths: a run of four or more letters that is not a maths name or
+    /// names (sinx, sqrtx, thetax and dxdy are maths), or a short word that is never maths. LaTeX
+    /// commands and the words inside \text{...} are not counted.
     fn word_in(text: &str) -> Option<String> {
+        // (not "as", "at", "by" or "an": 2as, at, by and an are products)
+        const WORDS: &[&str] = &[
+            "is", "of", "so", "we", "the", "let", "are", "was", "has", "its", "but", "can", "get", "set", "use", "how", "why", "who", "you", "our", "see", "since", "into", "must", "much", "draw",
+            "drop", "pick", "minus", "limit", "roots",
+        ];
         const NAMES: &[&str] = &[
             "sqrt", "cbrt", "root", "floor", "ceil", "cases", "otherwise", "when", "then", "else", "infinity", "infty",
-            "prod", "approx", "times", "cdot", "abs", "sum", "int",
+            "prod", "approx", "times", "cdot", "abs", "sum", "int", "inf",
         ];
         let text = crate::re(r"\\(?:text|textrm|textit|textbf|mathrm|mathit|mathbf|operatorname|mbox)\s*\{[^{}]*\}").replace_all(text, " ");
-        let known = |w: &str| {
-            let l = w.to_lowercase();
-            let names = crate::equation::FUNCTIONS.iter().chain(crate::equation::GREEK).chain(NAMES).chain(["dx", "dy", "dz", "dt", "du", "dr", "ds", "pi", "e"].iter());
-            names.clone().any(|n| l == n.to_lowercase()) || names.filter(|n| n.len() >= 2).any(|n| l.starts_with(&n.to_lowercase()))
-        };
+        let text = crate::signs::without_phrases(&text);
+        // (and dtheta, as in dr/dtheta)
+        let angles: Vec<String> = crate::equation::GREEK.iter().map(|g| format!("d{g}")).collect();
+        let names = crate::equation::FUNCTIONS.iter().chain(crate::equation::GREEK).chain(NAMES).chain(&["dx", "dy", "dz", "dt", "du", "dr", "ds", "pi", "e"]).copied();
+        let names: Vec<&str> = names.chain(angles.iter().map(String::as_str)).collect();
+        let known = |w: &str| crate::signs::is_word(w) || names.contains(&w.to_lowercase().as_str()) || Self::all_names(&w.to_lowercase(), &names);
         let chars: Vec<char> = text.chars().collect();
         let mut i = 0;
         while i < chars.len() {
@@ -116,7 +154,11 @@ impl NotebookApp {
                 }
                 let run: String = chars[start..i].iter().collect();
                 let command = start > 0 && chars[start - 1] == '\\';
-                if !command && run.len() >= 4 && !known(&run) {
+                let lower = run.to_lowercase();
+                // "If p then q" is a sentence: if x > 0 comes after what it belongs to
+                let first = chars[..start].iter().all(|c| c.is_whitespace());
+                let sentence = WORDS.contains(&lower.as_str()) || (first && ["if", "then", "when", "else", "otherwise"].contains(&lower.as_str()));
+                if !command && (sentence || run.len() >= 4 && !known(&run)) {
                     return Some(run);
                 }
             } else {
@@ -130,9 +172,13 @@ impl NotebookApp {
         crate::re(r"\\|[_^]\{").is_match(text)
     }
 
-    /// Plain text (x^2 + 1) or LaTeX (x^{2} + 1) to LaTeX.
+    /// Plain text (x^2 + 1), LaTeX (x^{2} + 1) or both together to LaTeX.
     pub(super) fn to_latex(text: &str) -> Result<String, String> {
         if Self::looks_latex(text) {
+            // plain pieces in it are made LaTeX too, or sqrt would be the letters s q r t
+            if let Some(whole) = crate::equation::mixed_to_latex(text) {
+                return Ok(whole);
+            }
             // a LaTeX mistake (a { with no }) is said, not kept as a broken equation
             crate::equation::latex_to_plain_checked(text).map_err(|e| e.0)?;
             return Ok(text.trim().to_string());
@@ -158,27 +204,44 @@ impl NotebookApp {
 
     /// An equation back to its typed form or its LaTeX, remembered for Ctrl+Shift+E.
     pub(super) fn unwrap_equation(&mut self, i: usize, as_latex: bool) {
+        let latex = self.latex_at(i).to_string();
         self.begin_step();
         let (start, end) = self.nb.doc.equation_to_text(i, as_latex);
         self.set_cursor = Some((end, end));
         let text: String = self.nb.doc.text.chars().skip(start).take(end - start).collect();
-        self.from_equation = Some((start, end, text));
+        self.from_equation = Some((start, end, text, latex));
+    }
+
+    /// Ctrl+Shift+E on an equation: its typed form, or its LaTeX when that form would lose something.
+    pub(super) fn equation_to_text(&mut self, i: usize) {
+        let as_latex = Self::editable(self.latex_at(i)).1;
+        self.unwrap_equation(i, as_latex);
+        self.say(if as_latex { "LaTeX." } else { "Plain text." });
     }
 
     pub(super) fn finish_equation(&mut self, text: &str, editing: Option<usize>) -> Result<(), String> {
-        let latex = Self::to_latex(text)?;
+        let latex = self.latex_of_box(text, editing)?;
+        self.put_equation(&latex, editing)
+    }
+
+    /// This LaTeX as an equation: in place of one, or of what is selected.
+    pub(super) fn put_equation(&mut self, latex: &str, editing: Option<usize>) -> Result<(), String> {
         if latex.is_empty() {
             return Err("The equation is empty.".into());
         }
-        self.begin_step();
+        let unchanged = editing.filter(|i| self.latex_at(*i) == latex);
+        if unchanged.is_none() {
+            self.begin_step();
+        }
         let (_, end) = match editing {
-            Some(i) => self.nb.doc.set_equation(i, &latex),
+            Some(i) if unchanged.is_some() => (0, self.nb.doc.atoms[i].end()),
+            Some(i) => self.nb.doc.set_equation(i, latex),
             None => {
                 let (a, b) = self.selection();
                 let line = self.nb.doc.line_of(a);
                 let (ls, le) = self.nb.doc.line_range(line);
                 let whole_line = ls == le || (a == ls && b == le);
-                let r = self.nb.doc.insert_equation(a, b, &latex, whole_line);
+                let r = self.nb.doc.insert_equation(a, b, latex, whole_line);
                 if whole_line {
                     self.nb.doc.blocks[line].add_class("eq-line");
                 }
@@ -187,8 +250,8 @@ impl NotebookApp {
         };
         self.set_cursor = Some((end, end));
         let display = matches!(self.nb.doc.atoms.iter().find(|x| x.end() == end).map(|x| &x.kind), Some(AtomKind::Equation { display: true, .. }));
-        let words = self.equation_words(&latex, display);
-        self.announced_eq = Some((self.nb.doc.equation_near(end).unwrap_or(0), latex.clone()));
+        let words = self.equation_words(latex, display);
+        self.announced_eq = Some((self.nb.doc.equation_near(end).unwrap_or(0), latex.to_string()));
         // In the document mode NVDA reads the line itself when the equation window closes and
         // the document has the focus again: saying it here as well made it heard twice.
         if !(self.uia_active() && self.dialog.is_some()) {
@@ -234,7 +297,12 @@ impl NotebookApp {
             self.say("Move next to an equation first, for example y = sin x.");
             return;
         };
-        let AtomKind::Equation { latex, .. } = &self.nb.doc.atoms[i].kind else { return };
+        let latex = self.latex_at(i);
+        if crate::equation::typing_loses(latex) {
+            // the box writes the equation again from its typed form
+            self.say("Plain text would lose part of this equation. Press Ctrl+E and write the interval at its end, as LaTeX.");
+            return;
+        }
         let (main, typed) = Self::without_interval(&latex_to_plain(latex));
         self.say(format!("Interval. For the equation {main}. Interval for x: {}", if typed.is_empty() { "none".to_string() } else { typed.clone() }));
         self.dialog = Some(Dialog::Interval { eq: i, main, text: typed, error: String::new(), first: true });

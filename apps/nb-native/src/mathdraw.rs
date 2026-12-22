@@ -89,8 +89,10 @@ fn elements(e: &Element) -> Vec<&Element> {
     out
 }
 
-const RELATIONS: &[&str] = &["=", "<", ">", "≤", "≥", "≠", "≈", "≡", "→", "⇒", "⇔", "∈", "∼", "↦"];
-const BINARY: &[&str] = &["+", "−", "-", "±", "∓", "×", "⋅", "·", "÷", "∘"];
+const RELATIONS: &[&str] = &[
+    "=", "<", ">", "≤", "≥", "≠", "≈", "≡", "→", "⇒", "⇔", "∈", "∼", "↦", "↔", "∉", "⊂", "⊆", "⊈", "⊃", "⊇", "∤", "≅",
+];
+const BINARY: &[&str] = &["+", "−", "-", "±", "∓", "×", "⋅", "·", "÷", "∘", "∧", "∨", "⊕", "∪", "∩", "∖"];
 const LARGE: &[&str] = &["∫", "∬", "∭", "∮", "∑", "∏"];
 
 struct Layout<'a> {
@@ -124,8 +126,19 @@ impl Layout<'_> {
         MBox { w, asc, desc, ops: b.shifted(left, 0.0) }
     }
 
+    /// A line over a piece (the complement of a set) or under it (a line to write an answer on).
+    fn barred(&self, mut b: MBox, over: bool, size: f32) -> MBox {
+        let (gap, width) = (0.08 * size, 0.05 * size);
+        let y = if over { -(b.asc + gap) } else { b.desc + gap };
+        b.ops.push(Op::Line { a: (0.0, y), b: (b.w, y), width });
+        let side = if over { &mut b.asc } else { &mut b.desc };
+        *side += gap + width;
+        b
+    }
+
     fn token(&self, e: &Element, size: f32) -> MBox {
-        let t: String = e.text_content().chars().filter(|c| !matches!(c, '\u{2061}'..='\u{2064}' | '\u{200b}')).collect();
+        // (without what is not drawn: "f applied to", and "show this as text, not as a picture")
+        let t: String = e.text_content().chars().filter(|c| !matches!(c, '\u{2061}'..='\u{2064}' | '\u{200b}' | '\u{fe00}'..='\u{fe0f}')).collect();
         match e.tag.as_str() {
             "mi" => {
                 let one = t.chars().count() == 1 && e.attr("mathvariant") != Some("normal");
@@ -137,10 +150,12 @@ impl Layout<'_> {
                     return self.text(s, size * 1.6);
                 }
                 let b = self.text(if s == "-" { "−" } else { s }, size);
+                let room = |side: &str| e.attr(side).and_then(|w| w.trim_end_matches("em").parse::<f32>().ok()).unwrap_or(0.0) * size;
                 if e.attr("lspace").is_some() || e.has_class("tml-prime") {
-                    return b;
+                    return self.padded(b, room("lspace"), room("rspace"));
                 }
-                if RELATIONS.contains(&s) {
+                // (a struck sign can be the sign and a stroke: "not a subset of")
+                if RELATIONS.contains(&s.trim_end_matches('\u{338}')) {
                     self.padded(b, 0.28 * size, 0.28 * size)
                 } else if BINARY.contains(&s) {
                     self.padded(b, 0.22 * size, 0.22 * size)
@@ -236,6 +251,11 @@ impl Layout<'_> {
                 out.w = right + 0.04 * size;
                 out
             }
+            "menclose" if matches!(e.attr("notation"), Some("top" | "bottom")) => {
+                let inside = self.row(kids.iter().map(|k| self.node(k, size)).collect());
+                self.barred(inside, e.attr("notation") == Some("top"), size)
+            }
+            "mover" if kids.len() == 2 && matches!(kids[1].text_content().trim(), "‾" | "¯") => self.barred(self.node(kids[0], size), true, size),
             "munder" | "mover" | "munderover" => {
                 let base = self.node(kids.first().copied().unwrap_or(e), size);
                 let s = size * 0.7;
@@ -405,6 +425,49 @@ mod tests {
         let b = layout(&mathml("x^{2}"), 20.0, &Fixed).unwrap();
         let two = b.ops.iter().find_map(|o| if let Op::Text { y, size, text, .. } = o { (text == "2").then_some((*y, *size)) } else { None }).unwrap();
         assert!(two.0 < 0.0 && two.1 < 20.0, "{two:?}");
+    }
+
+    /// The level lines of an equation: from, to, and how high (below the baseline is negative).
+    fn level_lines(latex: &str) -> (Vec<(f32, f32, f32)>, f32) {
+        let b = layout(&mathml(latex), 1.0, &Fixed).unwrap();
+        (b.ops.iter().filter_map(|o| if let Op::Line { a, b, .. } = o { (a.1 == b.1).then_some((a.0, b.0, -a.1)) } else { None }).collect(), b.w)
+    }
+
+    /// Without its bar the complement of A union B is printed as A union B.
+    #[test]
+    fn a_bar_covers_all_that_it_belongs_to() {
+        for latex in ["\\overline{A \\cup B}", "\\overline{A}", "\\bar{A}", "\\underline{x + 1}", "\\underline{\\qquad}"] {
+            let (lines, w) = level_lines(latex);
+            assert_eq!(lines.len(), 1, "{latex}: {lines:?}");
+            let (from, to, height) = lines[0];
+            assert!(from <= 0.05 && to >= w - 0.05 && w > 0.4, "{latex}: {lines:?} of {w}");
+            // just above the letters, or just below the baseline
+            if latex.contains("under") { assert!((-0.5..0.0).contains(&height), "{latex}: {height}") } else { assert!((0.7..0.95).contains(&height), "{latex}: {height}") }
+        }
+        // a bar over a bar is above it
+        let (lines, _) = level_lines("\\overline{\\overline{A} \\cup B}");
+        assert!(lines.len() == 2 && (lines[0].2 - lines[1].2).abs() > 0.05, "{lines:?}");
+        assert_eq!(level_lines("x^{2} + 1").0, []);
+    }
+
+    /// 17 mod 5 was printed as 17mod5.
+    #[test]
+    fn signs_stand_apart_from_what_they_join() {
+        // how much of the width is not taken up by characters
+        let room = |latex: &str| {
+            let b = layout(&mathml(latex), 1.0, &Fixed).unwrap();
+            b.w - b.ops.iter().map(|o| if let Op::Text { text, .. } = o { Fixed.text(text).0 } else { 0.0 }).sum::<f32>()
+        };
+        for sign in nb_maths::signs::SIGNS {
+            use nb_maths::signs::Kind;
+            if matches!(sign.kind, Kind::Logic(_) | Kind::Relation | Kind::Set | Kind::Product) {
+                let room = room(&format!("a {} b", sign.latex));
+                assert!((0.4..0.6).contains(&room), "{}: {room}", sign.latex);
+            }
+        }
+        // what stands around a factorial or a prime is not pushed away
+        assert_eq!(room("n!"), 0.0);
+        assert!(layout(&mathml("p \\oplus q"), 1.0, &Fixed).unwrap().ops.iter().all(|o| !matches!(o, Op::Text { text, .. } if text.contains('\u{fe0e}'))));
     }
 
     #[test]

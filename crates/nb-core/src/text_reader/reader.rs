@@ -1747,6 +1747,8 @@ pub struct Figure {
     pub keep: Vec<[f64; 4]>,
     /// Where the figure itself starts, if below the top of bbox.
     pub top: Option<f64>,
+    /// What the figure itself covers inside bbox, when that is known: other text there stays text.
+    pub covers: Option<Vec<[f64; 4]>>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -1934,7 +1936,11 @@ fn read_page_inner(page: &Page, figures: &[Figure]) -> Reading {
         let mut local = vec![];
         let a = glyph(c, &c.text, &mut local);
         let (cx, cy) = (a.cx(), a.cy());
-        if figures.iter().any(|f| inside(&f.bbox, cx, cy) && !f.keep.iter().any(|k| inside(k, cx, cy))) {
+        let of = |f: &Figure| match &f.covers {
+            Some(c) => c.iter().any(|b| inside(b, cx, cy)),
+            None => inside(&f.bbox, cx, cy),
+        };
+        if figures.iter().any(|f| of(f) && !f.keep.iter().any(|k| inside(k, cx, cy))) {
             continue;
         }
         for n in local {

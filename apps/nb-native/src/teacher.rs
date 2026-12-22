@@ -164,7 +164,7 @@ fn student_graph_unlocked(g: &Value) -> Value {
     if rec.functions.is_empty() && !rec.rest.contains_key("drawing") && !rec.rest.contains_key("drawings") {
         return page_graph(g, &rec, &hide);
     }
-    let fs: Vec<Function> = rec.functions.iter().filter_map(|f| Function::from_latex(&f.latex).ok()).collect();
+    let fs: Vec<Function> = rec.functions.iter().filter_map(|f| Function::from_saved(&f.latex).ok()).collect();
     let span = rec.span.clone();
     let n = fs.len();
     let names: Vec<String> = opts.get("names").and_then(Value::as_array).map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default();
@@ -281,6 +281,14 @@ fn page_graph(g: &Value, rec: &GraphRecord, hide: &[String]) -> Value {
     if has("holes") {
         o.insert("points".into(), json!([]));
     }
+    // The line that shows an asymptote goes with it (a graph of such lines alone keeps them: there
+    // they are the functions).
+    if has("asymptotes")
+        && let Some(curves) = o.get_mut("curves").and_then(Value::as_array_mut)
+        && !curves.iter().all(|c| nb_maths::graph::is_guide_line(c, &rec.span))
+    {
+        curves.retain(|c| !nb_maths::graph::is_guide_line(c, &rec.span));
+    }
     let mut n = 0;
     for c in o.get_mut("curves").and_then(Value::as_array_mut).into_iter().flatten() {
         n += 1;
@@ -301,7 +309,14 @@ fn page_graph(g: &Value, rec: &GraphRecord, hide: &[String]) -> Value {
     } else {
         format!(" Shown for x from {} to {} and y from {} to {}.", say(rec.span.x[0]), say(rec.span.x[1]), say(rec.span.y[0]), say(rec.span.y[1]))
     };
-    o.insert("summary".into(), json!(format!("{curves} from the page.{shown} Some of its points are for you to find.")));
+    // What the PDF reader left out is told with its places, and those can be what is kept back (an
+    // asymptote is a dashed line): the student learns only that something is missing.
+    let missing = match o.remove("left_out").as_ref().and_then(Value::as_array).map_or(0, Vec::len) {
+        0 => String::new(),
+        1 => " 1 part of it was not read from the PDF.".into(),
+        n => format!(" {n} parts of it were not read from the PDF."),
+    };
+    o.insert("summary".into(), json!(format!("{curves} from the page.{shown} Some of its points are for you to find.{missing}")));
     out
 }
 

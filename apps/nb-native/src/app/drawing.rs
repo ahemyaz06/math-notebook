@@ -358,7 +358,8 @@ impl NotebookApp {
                 }
                 egui::TextEdit::multiline(&mut self.nb.doc)
                     .id(id)
-                    .lock_focus(true)
+                    // (Tab, the arrows and Escape are the document's: Escape would take the focus away)
+                    .event_filter(egui::EventFilter { tab: true, horizontal_arrows: true, vertical_arrows: true, escape: true })
                     .desired_width(f32::INFINITY)
                     .desired_rows(20)
                     .frame(egui::Frame::NONE)

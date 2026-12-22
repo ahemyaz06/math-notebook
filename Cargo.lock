@@ -2629,7 +2629,7 @@ checksum = "743fb55ba31b18fb1ecef6bdc9aa2743314978ac084044301a7eee33fb99a20d"
 
 [[package]]
 name = "nb-core"
-version = "0.9.3"
+version = "0.9.5"
 dependencies = [
  "graph-scene",
  "hex",
@@ -2641,11 +2641,12 @@ dependencies = [
  "rquickjs",
  "serde_json",
  "sha2 0.10.9",
+ "unicode-normalization",
 ]
 
 [[package]]
 name = "nb-maths"
-version = "0.9.3"
+version = "0.9.5"
 dependencies = [
  "regex",
  "serde",
@@ -2654,7 +2655,7 @@ dependencies = [
 
 [[package]]
 name = "nb-native"
-version = "0.9.3"
+version = "0.9.5"
 dependencies = [
  "accessible-doc",
  "base64",

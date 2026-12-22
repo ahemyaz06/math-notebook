@@ -976,8 +976,10 @@ impl Document {
                 x.start += n;
             }
         }
+        // (bold switched on, but nothing typed in it yet: not for what is pasted)
+        self.marks.retain(|m| m.start < m.end);
         for m in &mut self.marks {
-            if at <= m.start && m.start < m.end {
+            if at <= m.start {
                 m.start += n;
                 m.end += n;
             } else if at < m.end {
@@ -1013,9 +1015,25 @@ impl Document {
             } else {
                 self.blocks[line] = here;
             }
+        } else if other.graph_fills_line(0) {
+            self.blocks[line] = other.blocks[0].clone(); // (which graph it is)
         }
         self.revision += 1;
         at + n
+    }
+
+    /// The whole document in one line, as a table's cell needs it: a space where a line or a cell
+    /// ended. Its equations stay equations; a graph is its words.
+    pub fn make_one_line(&mut self) {
+        self.text = self.text.replace(['\n', '\t'], " ");
+        self.atoms.retain(|a| a.kind != AtomKind::Locked);
+        let end = self.atoms.iter().map(|a| a.end()).max().unwrap_or(0).max(char_len(self.text.trim_end()));
+        self.text = self.text.chars().take(end).collect();
+        self.marks.retain_mut(|m| {
+            m.end = m.end.min(end);
+            m.start < m.end
+        });
+        self.blocks = vec![Block::paragraph()];
     }
 
     /// Chars a..b as a document of their own (what Copy puts on the clipboard as HTML).
@@ -1508,6 +1526,16 @@ mod tests {
         // copy: a part of the document as a document of its own
         let d = Document::from_html("<h1>Head</h1><p>one <b>two</b> three</p>");
         assert_eq!(d.slice(9, 16).to_html(), "<p><b>two</b> thr</p>");
+    }
+
+    /// Bold switched on with nothing typed yet waits at the caret: what is pasted there does not
+    /// get an empty bold in it.
+    #[test]
+    fn bold_that_waits_is_gone_after_pasting() {
+        let mut d = Document::from_html("<p>ab</p>");
+        d.toggle_mark(1, 1, "strong");
+        d.splice(1, &Document::from_html("<p>x</p>"));
+        assert_eq!(d.to_html(), "<p>axb</p>");
     }
 }
 

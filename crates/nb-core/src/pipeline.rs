@@ -9,7 +9,7 @@ use std::sync::Mutex;
 
 /// Raised whenever the page pipeline changes what it would read from a page, so pages saved
 /// by an older pipeline are read again. Saved as "rust_pipeline" in each page record.
-pub const RUST_PIPELINE: i64 = 10;
+pub const RUST_PIPELINE: i64 = 12;
 static PAGE_LOCK: Mutex<()> = Mutex::new(());
 const PAGE_PIXELS: i32 = 1024;
 /// Curves this small, outside any figure, on a page without maths fonts: formulas drawn as
@@ -99,8 +99,8 @@ fn find_figures(source: &std::path::Path, index: usize, folder: &std::path::Path
         (as_box(b), 6f64.min(0.5f64.max(d)))
     }).collect();
     let mut boxes: Vec<([f64; 4], Option<Value>)> = vec![];
-    for bbox in candidates {
-        let exact = vector_graph::read_vector_graph(page, &chars, &page_words, bbox).ok().filter(|r| r["status"] == "exact");
+    for (bbox, read) in vector_graph::read_boxes(page, &chars, &page_words, &candidates) {
+        let exact = read.ok().filter(|r| r["status"] == "exact");
         let inside: Vec<[f64; 4]> = pictures.iter().filter(|p| contains(&bbox, p)).copied().collect();
         if exact.is_none() && !inside.is_empty() {
             // A box around text and a picture: describe the picture, not the text.
@@ -206,10 +206,10 @@ pub fn read_page_record(id: &str, number: usize, stage: &dyn Fn(&str)) -> Result
         Err(_) => vec![],
     };
     // Tick labels inside exactly read graphs are checked by the graph reader instead.
-    let skip: Vec<[f64; 4]> = found.iter().filter_map(|f| f.exact.as_ref()).map(|e| {
-        let t = &e["text_box"];
-        [0, 1, 2, 3].map(|i| t[i].as_f64().unwrap_or(0.0))
-    }).collect();
+    let covers = |e: &Value| -> Vec<[f64; 4]> {
+        e["covers"].as_array().into_iter().flatten().map(|t| [0, 1, 2, 3].map(|i| t[i].as_f64().unwrap_or(0.0))).collect()
+    };
+    let skip: Vec<[f64; 4]> = found.iter().filter_map(|f| f.exact.as_ref()).flat_map(covers).collect();
     let keep: Vec<[f64; 4]> = found.iter().filter(|f| f.exact.is_some()).flat_map(|f| f.prose.clone().unwrap_or_default()).take(400).collect();
     let pdf_text = pdf::native_text(&source, index, &skip, &keep)?;
     let page = parsed.map(|(p, _)| p);
@@ -268,9 +268,9 @@ pub fn read_page_record(id: &str, number: usize, stage: &dyn Fn(&str)) -> Result
     let marks: Vec<text_reader::Figure> = kept.iter().map(|f| match &f.exact {
         Some(e) => text_reader::Figure {
             bbox: f.bbox, marker: marker(f).into(), keep: f.prose.clone().unwrap_or_default(),
-            top: Some(e["text_box"][1].as_f64().unwrap_or(f.bbox[1]) + 14.0),
+            top: Some(e["covers"][0][1].as_f64().unwrap_or(f.bbox[1])), covers: Some(covers(e)),
         },
-        None => text_reader::Figure { bbox: f.bbox, marker: marker(f).into(), keep: vec![], top: None },
+        None => text_reader::Figure { bbox: f.bbox, marker: marker(f).into(), keep: vec![], top: None, covers: None },
     }).collect();
     let mut result = text_reader::read_page(&page, &marks)?;
     // The typeset check (reading_check): each equation typeset again with Tectonic and compared

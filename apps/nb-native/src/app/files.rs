@@ -117,6 +117,11 @@ impl NotebookApp {
         self.undo.clear();
         self.redo.clear();
         self.burst_open = false;
+        // (Save writes the notebook that is previewed: it would go into this one's file)
+        self.preview = None;
+        // what was still being read was for the notebook before
+        self.importing = None;
+        self.pasting = None;
         self.set_cursor = Some((0, 0));
         self.last_line = 0;
         self.announced_eq = None;
@@ -185,24 +190,21 @@ impl NotebookApp {
                 copy.doc.revision = self.nb.doc.revision; // previewing changes nothing
                 let teacher = std::mem::replace(&mut self.nb, copy);
                 self.preview = Some(teacher);
+                // its undo steps wait with it: what is tried in the preview is none of them
+                self.steps_aside = (std::mem::take(&mut self.undo), std::mem::take(&mut self.redo));
                 self.set_cursor = Some((0, 0));
                 self.say("Student preview: this is exactly what students get. It cannot be edited; Tools, Teacher, Preview student copy again returns to your document.");
             }
             Some(teacher) => {
                 self.nb = teacher;
+                (self.undo, self.redo) = std::mem::take(&mut self.steps_aside);
                 self.set_cursor = Some((0, 0));
                 self.say("Back to your document, with everything in it.");
             }
         }
         self.last_line = 0;
         self.announced_eq = None;
-        if let Some(mb) = &self.menubar {
-            for (cmd, item) in &mb.checks {
-                if *cmd == Cmd::StudentPreview {
-                    item.set_checked(self.preview.is_some());
-                }
-            }
-        }
+        self.sync_checks();
     }
 
     /// The document for a Word or PDF file: a graph description shortened with F4 is whole there.

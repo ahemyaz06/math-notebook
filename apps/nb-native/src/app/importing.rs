@@ -254,6 +254,10 @@ impl NotebookApp {
 
     /// Each frame while a PDF is read: the pages that are ready, added in order.
     pub(super) fn poll_import(&mut self, ctx: &egui::Context) {
+        // (what is put into the student preview is thrown away with it: the pages wait)
+        if self.preview.is_some() {
+            return;
+        }
         self.poll_pictures(ctx);
         let Some(job) = self.importing.as_mut() else { return };
         ctx.request_repaint_after(Duration::from_millis(500));
@@ -400,7 +404,7 @@ impl NotebookApp {
     /// The message about pictures that ran out of time, for any PDF with such a line in the
     /// document (also when none of its pictures is still waiting). Once for each picture.
     pub(super) fn ask_timed_out(&mut self) {
-        if self.dialog.is_some() || self.reader.is_none() {
+        if self.dialog.is_some() || self.reader.is_none() || self.preview.is_some() {
             return;
         }
         // (twice a second is soon enough; it asks the reader about every PDF in the document)

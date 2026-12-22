@@ -1,6 +1,6 @@
 //! Math Notebook: a native Rust window (egui for drawing, AccessKit to tell NVDA what is on it).
 // The maths is a library of its own (crates/nb-maths), under the names it always had here.
-pub use nb_maths::{draw, equation, graph, linecheck, re, sampled, walk};
+pub use nb_maths::{draw, equation, graph, linecheck, re, sampled, signs, walk};
 
 pub mod app;
 pub mod doc;

@@ -1,6 +1,32 @@
 //! Which keys the window takes before the document's own field sees them.
 use super::*;
 
+/// What a key asks of the clipboard: Ctrl+C, X and V, and the older Ctrl+Insert, Shift+Delete and
+/// Shift+Insert.
+fn clipboard_key(e: &egui::Event) -> Option<Cmd> {
+    let egui::Event::Key { key, pressed: true, modifiers: m, .. } = e else { return None };
+    match (key, m.ctrl, m.shift, m.alt) {
+        (Key::C | Key::Insert, true, false, false) => Some(Cmd::Copy),
+        (Key::X, true, false, false) | (Key::Delete, false, true, false) => Some(Cmd::Cut),
+        (Key::V, true, false, false) | (Key::Insert, false, true, false) => Some(Cmd::Paste),
+        _ => None,
+    }
+}
+
+/// A box's text field knows these keys only as egui's own events.
+pub(super) fn clipboard_keys_in_a_box(ctx: &egui::Context) {
+    ctx.input_mut(|i| {
+        for e in &mut i.events {
+            *e = match clipboard_key(e) {
+                Some(Cmd::Copy) => egui::Event::Copy,
+                Some(Cmd::Cut) => egui::Event::Cut,
+                Some(_) => egui::Event::Paste(crate::clipboard::read_text().unwrap_or_default().replace("\r\n", "\n")),
+                None => continue,
+            };
+        }
+    });
+}
+
 impl NotebookApp {
     /// Keys of the menus are taken out of the input before the edit field sees them.
     pub(super) fn take_shortcuts(&mut self, ctx: &egui::Context) -> Vec<Cmd> {
@@ -8,6 +34,10 @@ impl NotebookApp {
         let mut found = Vec::new();
         ctx.input_mut(|i| {
             i.events.retain(|e| {
+                if let Some(cmd) = clipboard_key(e) {
+                    found.push(cmd);
+                    return false;
+                }
                 if let egui::Event::Key { key, pressed: true, modifiers, .. } = e {
                     for (s, cmd) in shortcuts {
                         if s.key == *key && s.ctrl == modifiers.ctrl && s.shift == modifiers.shift && s.alt == modifiers.alt {
@@ -32,7 +62,6 @@ impl NotebookApp {
                 }
                 true
             });
-            i.events.retain(|e| !matches!(e, egui::Event::Copy | egui::Event::Cut | egui::Event::Paste(_)));
             // Alt+= also arrives as the text "="; Ctrl+Alt+digit as a digit
             if found.iter().any(|c| matches!(c, Cmd::InsertEquation | Cmd::Heading1 | Cmd::Heading2 | Cmd::Heading3 | Cmd::NormalText | Cmd::NumberedList)) {
                 i.events.retain(|e| !matches!(e, egui::Event::Text(_)));

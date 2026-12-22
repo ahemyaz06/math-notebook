@@ -332,8 +332,11 @@ fn figure_line(text: &str, figure: Option<&Value>, sinks: &mut Sinks) -> String 
 fn graph_of(numbers: &Value, summary: &str) -> Value {
     let g = &numbers["graph"];
     let mut out = serde_json::json!({"summary": summary, "span": g["axis_span"], "curves": g["curves"], "points": g["points"]});
-    if g["marks"].as_array().is_some_and(|m| !m.is_empty()) {
-        out["marks"] = g["marks"].clone();
+    // (what the reader left out is kept too: the description is written again when the graph changes)
+    for k in ["marks", "left_out"] {
+        if g[k].as_array().is_some_and(|m| !m.is_empty()) {
+            out[k] = g[k].clone();
+        }
     }
     out
 }

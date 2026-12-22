@@ -1,5 +1,6 @@
 //! Math Notebook's core: everything that is not the user interface. Shared by both apps.
 pub mod attachments;
+mod bars;
 pub mod clock;
 pub mod graph_reader;
 pub mod imageops;

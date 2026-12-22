@@ -15,7 +15,7 @@ impl NotebookApp {
                 r.request_focus();
                 *first = false;
             }
-            match Self::to_latex(text) {
+            match self.latex_of_box(text, *editing) {
                 Ok(latex) if !latex.is_empty() => {
                     ui.label(format!("LaTeX: {latex}"));
                 }

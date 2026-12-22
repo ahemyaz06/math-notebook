@@ -24,7 +24,7 @@ import time
 HERE = Path(__file__).resolve().parent
 CARGO = Path(shutil.which('cargo') or Path.home() / '.cargo' / 'bin' / 'cargo.exe')
 ENV = dict(os.environ, MATH_NOTEBOOK_TEST='1', PATH=f'{CARGO.parent}{os.pathsep}{os.environ["PATH"]}')
-SLOW = {'pdf', 'pdfimport', 'picture_time', 'features', 'import_file'}
+SLOW = {'pdf', 'pdfimport', 'picture_time', 'features', 'import_file', 'lessons', 'lesson_graphs'}
 ALONE = {'frame_time'}
 
 

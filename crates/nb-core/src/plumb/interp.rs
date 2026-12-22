@@ -82,6 +82,10 @@ pub struct RawChar {
 pub struct RawShape {
     pub kind: &'static str, // "line", "rect", "curve"
     pub pts: Vec<(f64, f64)>,
+    /// The path with its bends followed, when it has bends (`pts` has only their ends).
+    pub path: Vec<(f64, f64)>,
+    /// The box outside which the PDF hides it.
+    pub clip: Option<(f64, f64, f64, f64)>,
     pub bbox: (f64, f64, f64, f64),
     pub linewidth: f64,
     pub stroke: bool,
@@ -129,6 +133,8 @@ struct GState {
     scolor: Color,
     ncolor: Color,
     dash: Dash,
+    /// The box around the clipping path: nothing is shown outside it.
+    clip: Option<(f64, f64, f64, f64)>,
 }
 
 /// A colour space as pdfminer keeps it: whether it is the Pattern space, and its components.
@@ -174,6 +180,8 @@ struct Frame {
     gs: GState,
     gstack: Vec<(M, TextState, GState)>,
     path: Vec<Seg>,
+    /// After W: the next painted path is the clip of what follows it.
+    clips: bool,
     fontmap: HashMap<Vec<u8>, Rc<Font>>,
     xobjects: HashMap<Vec<u8>, Object>,
     csmap: HashMap<Vec<u8>, Cs>,
@@ -251,9 +259,13 @@ impl<'a> Interp<'a> {
 
     /// Runs content streams (render_contents) with these resources and starting matrix.
     pub fn render(&mut self, resources: Option<&Dictionary>, streams: &[Object], ctm: M) {
+        self.render_inside(resources, streams, ctm, None);
+    }
+
+    fn render_inside(&mut self, resources: Option<&Dictionary>, streams: &[Object], ctm: M, clip: Option<(f64, f64, f64, f64)>) {
         let (fontmap, xobjects, csmap) = self.init_resources(resources);
         let mut f = Frame {
-            ctm, ts: TextState::default(), gs: GState { linewidth: 0.0, ncs: GRAY, scs: GRAY, scolor: Color::Int(0), ncolor: Color::Int(0), dash: None }, gstack: Vec::new(), path: Vec::new(),
+            ctm, ts: TextState::default(), gs: GState { linewidth: 0.0, ncs: GRAY, scs: GRAY, scolor: Color::Int(0), ncolor: Color::Int(0), dash: None, clip }, gstack: Vec::new(), path: Vec::new(), clips: false,
             fontmap, xobjects, csmap, resources: resources.cloned(), stack: Vec::new(),
         };
         // Circular references (a form that draws itself) are refused.
@@ -396,7 +408,8 @@ impl<'a> Interp<'a> {
             b"f" | b"F" | b"f*" => self.paint(f, false, true),
             b"B" | b"B*" => self.paint(f, true, true),
             b"b" | b"b*" => { f.path.push(Seg::H); self.paint(f, true, true) }
-            b"n" => f.path.clear(),
+            b"n" => { Self::clip(f); f.path.clear() }
+            b"W" | b"W*" => f.clips = true,
             b"CS" => if let Obj::Name(nm) = &args[0] { if let Some(c) = f.csmap.get(nm) { f.gs.scs = *c } },
             b"cs" => if let Obj::Name(nm) = &args[0] { if let Some(c) = f.csmap.get(nm) { f.gs.ncs = *c } },
             b"G" => if let Some(g) = n(0) { f.gs.scolor = Color::Gray(g); f.gs.scs = f.csmap[b"DeviceGray".as_slice()] },
@@ -495,7 +508,11 @@ impl<'a> Interp<'a> {
                 None => f.resources.clone(),
             };
             let ctm = mult(&matrix, &f.ctm);
-            self.render(res.as_ref(), &[obj], ctm);
+            // (a form shows nothing outside its box)
+            let clip = dict.get(b"BBox").ok().and_then(|b| self.pdf.array(b)).map(|a| a.iter().filter_map(|x| num_of(self.pdf.resolve(x))).collect::<Vec<f64>>()).filter(|v| v.len() == 4)
+                .map(|v| bound(&[(v[0], v[1]), (v[2], v[1]), (v[2], v[3]), (v[0], v[3])].map(|p| apply_pt(&ctm, p))));
+            let clip = both(f.gs.clip, clip);
+            self.render_inside(res.as_ref(), &[obj], ctm, clip);
         } else if subtype == "Image" && dict.get(b"Width").is_ok() && dict.get(b"Height").is_ok() {
             let num = |k: &[u8]| dict.get(k).ok().and_then(|o| num_of(self.pdf.resolve(o))).unwrap_or(0.0);
             self.image(f, String::from_utf8_lossy(nm).into_owned(), (num(b"Width"), num(b"Height")));
@@ -557,8 +574,22 @@ impl<'a> Interp<'a> {
 
     /// paint_path: lines, rectangles and curves, sorted as pdfminer sorts them.
     fn paint(&mut self, f: &mut Frame, stroke: bool, fill: bool) {
+        // (the path is drawn inside the old clip; its own clip begins after it)
         let path = std::mem::take(&mut f.path);
         self.paint_path(f, &path, stroke, fill);
+        f.path = path;
+        Self::clip(f);
+        f.path.clear();
+    }
+
+    /// After W: what follows is shown only inside the path (its box: a graph's window is a box).
+    fn clip(f: &mut Frame) {
+        if std::mem::take(&mut f.clips) {
+            let pts: Vec<(f64, f64)> = f.path.iter().filter_map(Seg::last).map(|p| apply_pt(&f.ctm, p)).collect();
+            if !pts.is_empty() {
+                f.gs.clip = both(f.gs.clip, Some(bound(&pts)));
+            }
+        }
     }
 
     fn paint_path(&mut self, f: &Frame, path: &[Seg], stroke: bool, fill: bool) {
@@ -596,7 +627,8 @@ impl<'a> Interp<'a> {
         }
         let lw = f.gs.linewidth;
         let (sc, nc, dash) = (f.gs.scolor.clone(), f.gs.ncolor.clone(), f.gs.dash.clone());
-        let shape_of = |kind: &'static str, pts: Vec<(f64, f64)>| RawShape { kind, bbox: bound(&pts), pts, linewidth: lw, stroke, fill, scolor: sc.clone(), ncolor: nc.clone(), dash: dash.clone() };
+        let bends = follow_bends(path).into_iter().map(|p| apply_pt(&f.ctm, p)).collect::<Vec<_>>();
+        let shape_of = |kind: &'static str, pts: Vec<(f64, f64)>| RawShape { kind, bbox: bound(&pts), pts, path: bends.clone(), clip: f.gs.clip, linewidth: lw, stroke, fill, scolor: sc.clone(), ncolor: nc.clone(), dash: dash.clone() };
         let curve = |pts: Vec<(f64, f64)>| shape_of("curve", pts);
         if shape == "mlh" || shape == "ml" {
             let p = vec![pts[0], pts[1]];
@@ -621,6 +653,63 @@ impl<'a> Interp<'a> {
 
 fn st_is_top(st: &Stack) -> bool {
     st.depth() == 0
+}
+
+/// The part two boxes share; None is everywhere.
+fn both(a: Option<(f64, f64, f64, f64)>, b: Option<(f64, f64, f64, f64)>) -> Option<(f64, f64, f64, f64)> {
+    match (a, b) {
+        (Some(a), Some(b)) => Some((a.0.max(b.0), a.1.max(b.1), a.2.min(b.2), a.3.min(b.3))),
+        (a, b) => a.or(b),
+    }
+}
+
+/// A path's points with 16 steps along each bend (a Bezier curve: two ends and two points that
+/// pull it), or nothing when no part of it bends by more than a twentieth of a point: a curve
+/// plotted through many points keeps those.
+fn follow_bends(path: &[Seg]) -> Vec<(f64, f64)> {
+    let (mut out, mut at, mut first, mut bent): (Vec<(f64, f64)>, _, _, _) = (vec![], (0.0, 0.0), (0.0, 0.0), false);
+    for s in path {
+        let (c1, c2, end) = match *s {
+            Seg::M(x, y) => {
+                (at, first) = ((x, y), (x, y));
+                out.push(at);
+                continue;
+            }
+            Seg::L(x, y) => {
+                at = (x, y);
+                out.push(at);
+                continue;
+            }
+            Seg::H => {
+                if at != first {
+                    out.push(first);
+                }
+                at = first;
+                continue;
+            }
+            Seg::C(a, b, c, d, x, y) => ((a, b), (c, d), (x, y)),
+            Seg::V(c, d, x, y) => (at, (c, d), (x, y)),
+            Seg::Y(a, b, x, y) => ((a, b), (x, y), (x, y)),
+        };
+        let mix = |t: f64| {
+            let (u, v) = (1.0 - t, t);
+            let (k0, k1, k2, k3) = (u * u * u, 3.0 * u * u * v, 3.0 * u * v * v, v * v * v);
+            (k0 * at.0 + k1 * c1.0 + k2 * c2.0 + k3 * end.0, k0 * at.1 + k1 * c1.1 + k2 * c2.1 + k3 * end.1)
+        };
+        // how far the bend leaves the straight way between its ends
+        let off = |p: (f64, f64)| {
+            let (dx, dy) = (end.0 - at.0, end.1 - at.1);
+            let l = dx.hypot(dy);
+            if l < 1e-9 { (p.0 - at.0).hypot(p.1 - at.1) } else { ((p.0 - at.0) * dy - (p.1 - at.1) * dx).abs() / l }
+        };
+        if [0.25, 0.5, 0.75].iter().any(|t| off(mix(*t)) > 0.05) {
+            bent = true;
+            out.extend((1..16).map(|k| mix(k as f64 / 16.0)));
+        }
+        out.push(end);
+        at = end;
+    }
+    if bent { out } else { vec![] }
 }
 
 /// get_bound: the smallest box around the points.

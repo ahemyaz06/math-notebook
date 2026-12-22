@@ -120,7 +120,7 @@ pub fn mathcat_addon_preferences() -> Vec<(String, String)> {
     out
 }
 
-fn load() -> bool {
+pub(crate) fn load() -> bool {
     if std::env::var("MATH_NOTEBOOK_TEST").as_deref() == Ok("1") && std::env::var("MATH_NOTEBOOK_TEST_MATHCAT").as_deref() != Ok("1") {
         return false;
     }

@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/nb-maths", "crates/nb-core", "crates/graph-scene", "crates/accessible-doc", "apps/nb-native"]
 
 [workspace.package]
-version = "0.9.3"
+version = "0.9.5"
 edition = "2024"
 
 [workspace.dependencies]

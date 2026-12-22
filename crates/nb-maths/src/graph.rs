@@ -199,6 +199,9 @@ fn case_rows(latex: &str) -> Option<(String, Vec<(String, String)>)> {
 
 /// The function side of an equation: (its name, its body, the letter it varies).
 fn function_side(tree: Node, plain: &str) -> Result<(Option<String>, Node, String), String> {
+    if let Some(word) = crate::equation::first_sign(&tree) {
+        return Err(format!("{plain} has \"{word}\" in it, which cannot be graphed."));
+    }
     let (name, body) = match tree {
         Node::Rel { op, left, right } if op == "=" => {
             if is_name(&left) {
@@ -232,6 +235,74 @@ fn function_side(tree: Node, plain: &str) -> Result<(Option<String>, Node, Strin
         return Err(format!("{var} is on both sides of the =, so this is not a function to graph."));
     }
     Ok((name, body, var))
+}
+
+/// Finds what `eval` has no value for, whatever x is. Err: why it cannot be graphed, to be said after
+/// "y = ... has". Otherwise `need` gets the letters that want a number: the m and b of mx + b.
+fn unknown(n: &Node, var: &str, need: &mut Vec<String>) -> Result<(), String> {
+    let cannot = |what: &str| Err(format!("{what} in it, which cannot be graphed."));
+    let mut wants = |name: String| {
+        if !need.contains(&name) {
+            need.push(name);
+        }
+    };
+    match n {
+        Node::Var(v) if v == var || v == "e" => {}
+        Node::Var(v) => wants(v.clone()),
+        // x_0 is a name of its own
+        Node::Sub { .. } => {
+            wants(latex_to_plain(&crate::equation::to_latex(n)));
+            return Ok(());
+        }
+        Node::Sym(s) => match s.as_str() {
+            "\\pi" | "\\infty" => {}
+            "\\pm" => return cannot("a plus or minus sign"),
+            // (the - of a^-)
+            "-" => return cannot("a lone minus sign"),
+            "+" => return cannot("a lone plus sign"),
+            greek if crate::equation::GREEK.contains(&greek.trim_start_matches('\\')) => wants(greek.trim_start_matches('\\').into()),
+            other => return cannot(latex_to_plain(other).trim()),
+        },
+        Node::Frac { den, .. } => {
+            let under = if let Node::Pow { base, .. } = &**den { base } else { den };
+            if crate::equation::changes_with(under).is_some() {
+                return cannot("a derivative");
+            }
+        }
+        Node::Prime(_) => return cannot("a derivative"),
+        Node::Mul { left, right, .. } => {
+            // the g of 2g(x)
+            let mut before = &**left;
+            while let Node::Mul { right, .. } = before {
+                before = right;
+            }
+            if let (Node::Var(f), Node::Paren { open: '(', inner, .. }) = (before, &**right)
+                && "fghFGH".contains(f.as_str())
+            {
+                // (h(h + 1) is h times h + 1; the f of f(3) is no letter that changes)
+                let mut inside = Vec::new();
+                letters(inner, &mut inside);
+                if f != var || !inside.contains(f) {
+                    return Err(format!("the function {f} in it. Write its formula there to graph it."));
+                }
+            }
+        }
+        Node::Lim { .. } => return cannot("a limit"),
+        Node::Large { latex, .. } => {
+            return cannot(match latex.as_str() {
+                "\\sum" => "a sum",
+                "\\prod" => "a product",
+                l if l.contains("int") => "an integral",
+                l => l.trim_start_matches('\\'),
+            });
+        }
+        // (arcsin has no value at 1.5, acosh none at 0.5)
+        Node::Fn { name, .. } if function_value(name, 0.5).is_nan() && function_value(name, 1.5).is_nan() => return cannot(name),
+        Node::Bin { op, .. } if op != "+" && op != "-" => return cannot("a plus or minus sign"),
+        Node::List(_) => return cannot("a comma"),
+        _ => {}
+    }
+    n.parts().into_iter().try_for_each(|part| unknown(part, var, need))
 }
 
 /// A point of interest.
@@ -424,6 +495,7 @@ pub fn eval(n: &Node, var: &str, x: f64) -> f64 {
             if d == 0.0 { f64::NAN } else { e(num) / d }
         }
         Node::Pow { base, exp } => power(e(base), e(exp)),
+        Node::Join { sign, left, right } if sign == "\\times" => e(left) * e(right),
         Node::Paren { inner, .. } => e(inner),
         Node::Abs(a) => e(a).abs(),
         Node::Sqrt { arg, index } => {
@@ -462,7 +534,7 @@ pub fn eval(n: &Node, var: &str, x: f64) -> f64 {
             y
         }
         Node::Fact(a) => factorial(e(a)),
-        Node::Prime(_) | Node::Sub { .. } | Node::List(_) | Node::Rel { .. } | Node::Lim { .. } | Node::Large { .. } => f64::NAN,
+        Node::Prime(_) | Node::Sub { .. } | Node::List(_) | Node::Rel { .. } | Node::Lim { .. } | Node::Large { .. } | Node::Join { .. } | Node::Before { .. } => f64::NAN,
     }
 }
 
@@ -475,10 +547,11 @@ fn letters(n: &Node, out: &mut Vec<String>) {
         }
         Node::Num(_) | Node::Sym(_) => {}
         Node::List(v) => v.iter().for_each(|m| letters(m, out)),
-        Node::Rel { left, right, .. } | Node::Bin { left, right, .. } | Node::Mul { left, right, .. } => {
+        Node::Rel { left, right, .. } | Node::Bin { left, right, .. } | Node::Mul { left, right, .. } | Node::Join { left, right, .. } => {
             letters(left, out);
             letters(right, out);
         }
+        Node::Before { arg, .. } => letters(arg, out),
         Node::Frac { num, den } => {
             letters(num, out);
             letters(den, out);
@@ -526,8 +599,40 @@ fn is_name(n: &Node) -> bool {
 }
 
 impl Function {
-    /// A function from an equation's LaTeX: y = ..., f(x) = ..., or an expression in x.
+    /// A function to graph, from an equation's LaTeX: y = ..., f(x) = ..., or an expression in x.
+    /// y = mx + b is refused with a reason: with no numbers for m and b no point of it is known.
     pub fn from_latex(latex: &str) -> Result<Function, String> {
+        let f = Function::from_saved(latex)?;
+        let parts: Vec<(&Function, &str)> = match &f.rows {
+            Some(rows) => rows.iter().map(|r| (&r.f, r.expr.as_str())).collect(),
+            None => vec![(&f, f.label.as_str())],
+        };
+        for (part, name) in parts {
+            let mut need = Vec::new();
+            unknown(&part.body, &part.var, &mut need).map_err(|why| format!("{name} has {why}"))?;
+            let Some((last, others)) = need.split_last() else { continue };
+            let list = if others.is_empty() { last.clone() } else { format!("{} and {last}", others.join(", ")) };
+            let what = match others.len() {
+                // (x_0 is a name, not a letter)
+                _ if list.contains('_') => list,
+                0 => format!("the letter {list}"),
+                _ => format!("the letters {list}"),
+            };
+            // y = sin theta has no other letter: theta is what changes
+            let mut changing = Vec::new();
+            letters(&part.body, &mut changing);
+            let advice = match others.len() {
+                0 if changing.is_empty() && f.rows.is_none() => "Write x in its place",
+                0 => "Put a number in its place",
+                _ => "Put numbers in their place",
+            };
+            return Err(format!("{name} has {what} in it. {advice} to graph it."));
+        }
+        Ok(f)
+    }
+
+    /// The same for a graph that a notebook holds already: it opens whatever is in it.
+    pub fn from_saved(latex: &str) -> Result<Function, String> {
         // floor and ceiling are not worked out yet: graph mode would open and say "no point here"
         // at every step, so they are refused with a reason
         if latex.contains(r"\lfloor") || latex.contains(r"\lceil") {
@@ -731,10 +836,10 @@ impl Function {
         if let Some(s) = &self.sampled {
             return match self.order {
                 0 => s.y(x),
-                1 => {
-                    let h = 1e-5 * (1.0 + x.abs());
-                    (s.y(x + h) - s.y(x - h)) / (2.0 * h)
-                }
+                1 => match (s.side_slope(x, -1.0), s.side_slope(x, 1.0)) {
+                    (Some(a), Some(b)) if s.y(x).is_finite() && !s.jumps(x) => (a + b) / 2.0,
+                    _ => f64::NAN,
+                },
                 _ => s.second(x),
             };
         }
@@ -782,6 +887,9 @@ impl Function {
 
     /// The limit from one side (dir -1 from the left, +1 from the right): None when it runs off.
     pub fn side_limit(&self, x: f64, dir: f64) -> Option<f64> {
+        if let (Some(s), 0) = (&self.sampled, self.order) {
+            return s.side(x, dir).map(|y| s.told(y));
+        }
         let mut last = f64::NAN;
         let mut prev_gap = f64::INFINITY;
         let mut first_gap = f64::NAN;
@@ -1817,7 +1925,11 @@ pub fn base_of(record: &GraphRecord) -> (Vec<Function>, Vec<String>) {
     let all: Vec<serde_json::Value> = record.rest.get("curves").and_then(|c| c.as_array()).cloned().unwrap_or_default();
     let all: Vec<serde_json::Value> = all.into_iter().filter(|c| c.get("samples").or_else(|| c.get("corners")).is_some()).collect();
     let (verticals, curves): (Vec<&serde_json::Value>, Vec<&serde_json::Value>) = all.iter().partition(|c| is_vertical(c));
-    let dashed: Vec<f64> = verticals.iter().filter(|c| c["dashed"].as_bool() == Some(true)).filter_map(|c| c["corners"][0][0].as_f64()).collect();
+    // (a dashed line from a point down to the axis is no asymptote: that one goes most of the way)
+    let tall = record.span.y[1] - record.span.y[0];
+    let dashed: Vec<f64> = verticals.iter().filter(|c| c["dashed"].as_bool() == Some(true))
+        .filter(|c| (c["corners"][0][1].as_f64().unwrap_or(0.0) - c["corners"][1][1].as_f64().unwrap_or(0.0)).abs() >= 0.6 * tall)
+        .filter_map(|c| c["corners"][0][0].as_f64()).collect();
     let dots: Vec<serde_json::Value> = record.points.iter().filter(|p| p.get("function").is_none_or(|v| v.is_null())).cloned().collect();
     let slack = 0.02 * (record.span.x[1] - record.span.x[0]);
     let points_of = |c: &serde_json::Value| -> Vec<(f64, f64)> {
@@ -1853,22 +1965,50 @@ pub fn base_of(record: &GraphRecord) -> (Vec<Function>, Vec<String>) {
             None => groups.push((vec![c], vec![range], colour, dashed_c, label)),
         }
     }
+    // A level line that is dashed or goes the whole way is more often an asymptote than the function
+    // of the graph: it is called by its height and comes after the others.
+    let wide = record.span.x[1] - record.span.x[0];
+    let level = |g: &Group| -> Option<String> {
+        let y = points_of(g.0.first()?).first()?.1;
+        let flat = g.4.is_none() && g.0.iter().all(|c| points_of(c).iter().all(|p| p.1 == y));
+        let whole = g.1.iter().map(|r| r.1 - r.0).sum::<f64>() >= 0.95 * wide;
+        (flat && (g.3 || whole)).then(|| format!("{} y = {}", if g.3 { "dashed line" } else { "line" }, say(y)))
+    };
+    let lines: Vec<Option<String>> = groups.iter().map(level).collect();
+    let lines = if lines.iter().all(Option::is_some) { vec![None; groups.len()] } else { lines };
     let n = groups.len();
+    let bare: Vec<crate::sampled::Sampled> = groups.iter().map(|g| crate::sampled::Sampled::group(&g.0, &[], &[])).collect();
+    let mut order: Vec<usize> = (0..n).collect();
+    order.sort_by_key(|&i| lines[i].is_some());
     let reach = |ranges: &[(f64, f64)], x: f64| ranges.iter().any(|r| x >= r.0 - slack && x <= r.1 + slack);
-    for (i, (members, ranges, _, _, label)) in groups.iter().enumerate() {
-        let label = label.clone().unwrap_or_else(|| if n > 1 { format!("function {}", i + 1) } else { "the function".into() });
-        // its dots: those within its reach along x (a dot no function reaches goes to all)
+    for (place, &i) in order.iter().enumerate() {
+        let (members, ranges, _, _, label) = &groups[i];
+        let label = label.clone().or_else(|| lines[i].clone()).unwrap_or_else(|| if n > 1 { format!("function {}", place + 1) } else { "the function".into() });
+        // its dots: those on it. A dot on no curve goes to those that reach it along x (a value
+        // apart from the curve), or to all; not to an asymptote
         let own: Vec<serde_json::Value> = dots
             .iter()
             .filter(|d| {
                 let x = d["coordinate"][0].as_f64().unwrap_or(f64::NAN);
-                reach(ranges, x) || !groups.iter().any(|g| reach(&g.1, x))
+                let y = d["coordinate"][1].as_f64().unwrap_or(f64::NAN);
+                let on = |k: usize| bare[k].holds((x, y), (slack, 0.02 * tall));
+                on(i) || (!(0..n).any(on) && lines[i].is_none() && (reach(ranges, x) || !groups.iter().any(|g| reach(&g.1, x))))
             })
             .cloned()
             .collect();
-        // a dashed vertical line it runs off beside
-        let asym: Vec<f64> = dashed.iter().copied().filter(|&a| ranges.iter().any(|r| (r.0 - a).abs() <= slack || (r.1 - a).abs() <= slack)).collect();
-        out.push(Function::sampled(&label, crate::sampled::Sampled::group(members, &own, &asym)));
+        // a dashed vertical line it runs off beside: a piece ends close to it, or leaves the graph
+        // at the top or the bottom on its way there
+        let off = |a: f64, dir: f64| -> Option<(f64, f64, f64)> {
+            let ((x, y), before) = bare[i].end_beside(a, dir)?;
+            let edge = (y - record.span.y[0]).abs().min((y - record.span.y[1]).abs()) <= 0.04 * tall;
+            (edge && (x - a).abs() <= 0.25 * wide && y != before).then(|| (a, dir, (y - before).signum()))
+        };
+        let between = |a: f64| !bare[i].y(a).is_finite() || bare[i].jumps(a);
+        let runs_off: Vec<(f64, f64, f64)> = dashed.iter().filter(|a| between(**a)).flat_map(|&a| [off(a, -1.0), off(a, 1.0)]).flatten().collect();
+        let asym: Vec<f64> = dashed.iter().copied().filter(|&a| runs_off.iter().any(|r| r.0 == a) || ranges.iter().any(|r| (r.0 - a).abs() <= slack || (r.1 - a).abs() <= slack)).collect();
+        let mut s = crate::sampled::Sampled::group(members, &own, &asym);
+        s.runs_off = runs_off;
+        out.push(Function::sampled(&label, s));
         keys.push(format!("curve:{i}"));
     }
     for (i, d) in drawings_of(record).iter().enumerate() {
@@ -1884,7 +2024,7 @@ pub fn base_of(record: &GraphRecord) -> (Vec<Function>, Vec<String>) {
         }
     }
     for (i, fr) in record.functions.iter().enumerate() {
-        if let Ok(f) = Function::from_latex(&fr.latex) {
+        if let Ok(f) = Function::from_saved(&fr.latex) {
             out.push(f.clone());
             keys.push(format!("eq:{i}"));
             for k in 1..=fr.derivative.unwrap_or(0).min(2) {
@@ -1900,6 +2040,14 @@ pub fn base_of(record: &GraphRecord) -> (Vec<Function>, Vec<String>) {
 pub fn is_vertical(c: &serde_json::Value) -> bool {
     c["kind"].as_str() != Some("curve")
         && c["corners"].as_array().is_some_and(|k| k.len() == 2 && k[0][0].as_f64().is_some() && k[0][0].as_f64() == k[1][0].as_f64())
+}
+
+/// A line that a page draws to show an asymptote: a dashed straight line, or a level one that goes
+/// the whole way across the graph.
+pub fn is_guide_line(c: &serde_json::Value, span: &Span) -> bool {
+    let points: Vec<(f64, f64)> = c.get("corners").and_then(|v| v.as_array()).into_iter().flatten().filter_map(|p| Some((p.get(0)?.as_f64()?, p.get(1)?.as_f64()?))).collect();
+    let ([a, b], false) = (&points[..], c["kind"].as_str() == Some("curve")) else { return false };
+    c["dashed"].as_bool() == Some(true) || (a.1 == b.1 && (b.0 - a.0).abs() >= 0.95 * (span.x[1] - span.x[0]))
 }
 
 /// A graph's drawn functions: { name, pieces, derivative? }. (The first version kept one, as
@@ -1974,7 +2122,7 @@ pub fn retold(g: &serde_json::Value, curves_in_words: impl Fn(&serde_json::Value
             return None;
         }
         curves.as_array_mut()?.sort_by(|a, b| left(a).total_cmp(&left(b)));
-        curves_in_words(&serde_json::json!({"axis_span": g["span"], "curves": curves, "points": list("points"), "marks": list("marks"), "blank_grid": false}))
+        curves_in_words(&serde_json::json!({"axis_span": g["span"], "curves": curves, "points": list("points"), "marks": list("marks"), "left_out": list("left_out"), "blank_grid": false}))
     } else {
         let rec: GraphRecord = serde_json::from_value(g.clone()).ok()?;
         let (fs, _) = base_of(&rec);
@@ -2025,6 +2173,71 @@ mod tests {
         assert_eq!(f("A = 1200 - 4y^{2}").var, "y");
         assert_eq!(f("x = \\frac{1}{y}").var, "y");
         assert_eq!(f("y = \\ln(x)").var, "x");
+    }
+
+    /// y = mx + b made a graph that "is not defined anywhere from x = minus 5 to 5", which is false:
+    /// it has no value only because m and b have none.
+    #[test]
+    fn a_graph_says_what_it_has_no_value_for() {
+        let cannot = |what: &str| format!(" has {what} in it, which cannot be graphed.");
+        let cases = [
+            ("y = m x + b", "y = mx + b has the letters m and b in it. Put numbers in their place to graph it.".to_string()),
+            ("m x + b", "y = mx + b has the letters m and b in it. Put numbers in their place to graph it.".into()),
+            ("y = a x^2", "y = ax^2 has the letter a in it. Put a number in its place to graph it.".into()),
+            ("f(x) = a x^2 + b x + c", "f(x) = ax^2 + bx + c has the letters a, b and c in it. Put numbers in their place to graph it.".into()),
+            ("y = x^n", "y = x^n has the letter n in it. Put a number in its place to graph it.".into()),
+            ("y = x_0 + 2x", "y = x_0 + 2x has x_0 in it. Put a number in its place to graph it.".into()),
+            ("y = x + theta", "y = x + theta has the letter theta in it. Put a number in its place to graph it.".into()),
+            ("y = sin theta", "y = sin theta has the letter theta in it. Write x in its place to graph it.".into()),
+            ("y = f(x)", "y = f(x) has the function f in it. Write its formula there to graph it.".into()),
+            ("y = 2g(x + 1)", "y = 2g(x + 1) has the function g in it. Write its formula there to graph it.".into()),
+            // (it was the straight line "f times 3")
+            ("y = f(3)", "y = f(3) has the function f in it. Write its formula there to graph it.".into()),
+            ("y = f'(x)", format!("y = f'(x){}", cannot("a derivative"))),
+            ("y = d/dx (x^2)", format!("y = d/dx (x^2){}", cannot("a derivative"))),
+            ("y = x d/dx [x^2]", format!("y = xd/dx [x^2]{}", cannot("a derivative"))),
+            ("dy/dx", format!("y = dy/dx{}", cannot("a derivative"))),
+            ("dT/dt", format!("y = (dT)/dt{}", cannot("a derivative"))),
+            ("y = d^2/dx^2 (x^3)", format!("y = d^2/dx^2(x^3){}", cannot("a derivative"))),
+            ("y = int_0^x t^2 dt", format!("y = int_0^x t^2 dt{}", cannot("an integral"))),
+            ("y = 2x dx", format!("y = 2x dx{}", cannot("dx"))),
+            ("y = sum_(k=0)^3 x^k", format!("y = sum_(k = 0)^3 x^k{}", cannot("a sum"))),
+            ("y = lim_(h->0) (x + h)", format!("y = lim_(h -> 0) (x + h){}", cannot("a limit"))),
+            ("y = max(x, 1)", format!("y = max(x, 1){}", cannot("max"))),
+            ("y = +-sqrt(x)", format!("y = +- sqrt(x){}", cannot("a plus or minus sign"))),
+            ("y = 26^-", format!("y = 26^-{}", cannot("a lone minus sign"))),
+            // in a row of a function in pieces, and on an interval
+            ("f(x) = cases(x^2, x < 0; 2theta, x >= 0)", "2 theta has the letter theta in it. Put a number in its place to graph it.".into()),
+            ("f(x) = cases(x^2, x < 0; a x, x >= 0)", "ax has the letter a in it. Put a number in its place to graph it.".into()),
+            ("y = a x, x in [0, 2]", "ax has the letter a in it. Put a number in its place to graph it.".into()),
+        ];
+        let mut wrong = Vec::new();
+        for (typed, right) in cases {
+            let got = crate::equation::plain_to_latex(typed).map_err(|e| e.0).and_then(|l| make_graph(&[l], 0)).map(|g| g.summary);
+            if got.as_ref().err() != Some(&right) {
+                wrong.push(format!("{typed}\n   should be refused: {right}\n   but is {got:?}"));
+            }
+        }
+        assert!(wrong.is_empty(), "{} wrong:\n{}", wrong.len(), wrong.join("\n"));
+        // these really have no value anywhere, or have values: they are graphed as before
+        for typed in [
+            "y = ln(-5)", "y = sqrt(-1 - x^2)", "y = 1/0", "y = k", "A = 1200 - 4y^2", "y = x!", "y = pi x", "y = e^x", "y = log_2 x", "y = sin^2 x", "y = sin^(-1) x", "y = cbrt(x)", "y = root(4, x)",
+            "y = |x|", "h(t) = ln(t + t^3)", "y = 3", "y = arcsec x", "y = acosh x", "y = atanh x", "y = sign(x)", "y = exp(x)", "y = inf", "y = 2 * x", "y = t(t + 1)", "y = x, x in [0, 2]", "f(x) = cases(x^2, x < 0; 3x, x >= 0)",
+        ] {
+            let latex = crate::equation::plain_to_latex(typed).unwrap();
+            assert!(make_graph(&[latex], 0).is_ok(), "{typed} is not graphed: {:?}", Function::from_latex(&crate::equation::plain_to_latex(typed).unwrap()).err());
+        }
+    }
+
+    /// A notebook made with 0.9.3 can hold such a graph. It opens as it did.
+    #[test]
+    fn a_graph_in_an_old_notebook_still_opens() {
+        let mut rec = make_graph(&["y = x^{2}".into(), "y = 3x".into()], 0).unwrap();
+        rec.functions[0].latex = "y = mx + b".into();
+        let (functions, keys) = base_of(&rec);
+        assert_eq!(keys, ["eq:0", "eq:1"]);
+        assert_eq!(functions[0].label, "y = mx + b");
+        assert!(functions[0].y(1.0).is_nan());
     }
 
     fn close(a: f64, b: f64) -> bool {

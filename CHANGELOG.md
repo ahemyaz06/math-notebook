@@ -2,6 +2,98 @@
 
 Earlier versions are also described on the [releases page](https://github.com/ahemyaz06/math-notebook/releases).
 
+## 0.9.5 (beta), not released yet
+
+Until it is on the releases page, the newest version to download is 0.9.3. There is no 0.9.4.
+
+### Student preview: check notebooks that you opened from it
+
+- In 0.9.0 to 0.9.3, opening another notebook while the student preview was on, and then saving,
+  wrote the first notebook into the other one's file, answers included. Now opening a notebook ends
+  the preview. If you did this with one of those versions, check the other notebook.
+- Undo after the preview could put the student copy in the place of your document, and pages of a
+  PDF that were read during the preview were lost. Both are fixed.
+
+### Signs for logic, sets and whole numbers
+
+- New: type the word and it becomes the sign, for a course in discrete mathematics. NVDA says the
+  sign's name.
+  - Logic: and, or, not, xor, implies, iff, therefore, forall, exists.
+  - Sets: in, not in, union, intersect, setminus, times, subset, subseteq, emptyset, {1, 2, 3},
+    {x in integers | x > 0}, and |A| for the size of a set.
+  - Whole numbers: 3 divides 12, 17 mod 5, 17 equiv 5 (mod 12), gcd(12, 18), lcm(4, 6), n choose k.
+- They also come in from LaTeX files and from what you paste, and are real signs in Word and PDF
+  files.
+- Between two comparisons, as in x = 2 or x = 3, "or" and "and" stay words, as calculus books print
+  them.
+- F9 and graphs do not work with these signs yet, and say so.
+
+### Checking a step with F9
+
+- It follows a substitution. Under int 2x cos(x^2) dx and u = x^2, the line int cos u du gives:
+  "With u written above: same as the line before it." It follows integration by parts and a letter
+  put into a formula in the same way, such as y = 50 - x into A = x y. Before, such a line was not
+  compared, or was called wrong when it was right.
+- Implicit differentiation and related rates: under x^2 + y^2 = 25, the line 2x + 2y dy/dx = 0 is
+  right. Under V = s^3, the line dV/dt = 3s^2 gives: "s changes with t, and ds/dt is missing".
+- Answers can be joined with "or", as in x = 2 or x = -2. All answers of an equation with sine,
+  cosine or tangent can be given with a letter for any whole number, as in x = pi/6 + 2pi n. An
+  interval written further up is kept in mind.
+- These right lines were called wrong, and no longer are:
+  - d/dh (h^2) = 2h, and slopes over most other letters;
+  - f(3) = 9 under f(x) = x^2, and F = 6 under F = m a, m = 2 and a = 3;
+  - f(x) = x^3 + C under f'(x) = 3x^2;
+  - r = sqrt(A/pi) under A = pi r^2, which it now calls "Right for positive numbers, not for all";
+  - dy/dx = 3t/2 under x = t^2 and y = t^3.
+- When a line can be read in two ways, or has a function in it that no line above gives, it says so.
+- Some integrals could stop the program for minutes. F9 now gives up and says "Could not check".
+
+### Keys in the document
+
+- Ctrl+C, Ctrl+X and Ctrl+V work in the document. In 0.9.0 to 0.9.3 only the Edit menu's items did.
+- After Escape you stay in the document. Before, what you typed next went nowhere.
+- A copied graph is pasted as a graph in the same window. In 0.9.3 only its words were.
+- What you paste into a table's cell becomes one line. Before, more lines broke the row.
+- In graph mode, commands for the document are refused: "That is for the document. Press Escape to
+  go back to it first." Before, Undo could take the open graph's line away without a word. While you
+  draw, Undo and Redo are the drawing's.
+
+### Equations
+
+- Ctrl+E and then Enter leaves an equation as it was. Before, one that plain text cannot hold, such
+  as one with a hat over a letter or with words in it, lost a part. It now opens as LaTeX, and the
+  box says so. Ctrl+Shift+E twice gives the same equation back, too.
+- LaTeX and typed maths can be mixed on one line: \frac{1}{2}x^2 + sqrt(x).
+- Read right now: f(x)/g(x), e^f(x), x_max - 1, Delta x as one letter, and F = m * a * x, which
+  became "max".
+- sin x (x + 1) is sin x times the brackets. Before, graphs and F9 took the sine of all of it.
+- An equation that cannot be graphed says why: "y = mx + b has the letters m and b in it. Put numbers
+  in their place to graph it." Before, it became a graph without a single point.
+
+### What you hear
+
+- The two bars of an absolute value belong together, as in 2|x|^2 and ln|sec x + tan x| + C. Before,
+  one of them was often said as "divides".
+- |A| is the "size of" a set, (a, b) is called an interval only where it can be one, and an
+  antiderivative with its limits is "evaluated at" them.
+- x_max and v_min are read. Before, an equation with one of them could not be read at all.
+
+### Graphs in PDFs made with LaTeX
+
+- Black and gray lines are read, and are in graph mode: the steps of the floor function with their
+  solid and open dots, asymptotes, and tangent lines. K steps over a vertical asymptote to the next
+  piece of the curve.
+- When a part of a graph could not be read, the first sentence says so: "but 2 parts of it were not
+  read". The end of the description (F4) says what they are and where.
+- The value, the limits and the slope at a jump are right.
+- Circles, bends and triangles, two graphs close together, and grids in a light colour are read
+  right, and the text beside a graph is no longer lost.
+- To get this for a PDF that you imported before, import it again.
+
+### Licences
+
+- The zip has the full licence text of every library the program is built from.
+
 ## 0.9.3 (beta)
 
 ### Student copies: make them again if you hid something on a graph

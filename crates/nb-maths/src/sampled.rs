@@ -15,6 +15,15 @@ pub struct Sampled {
     /// Where (x) an end of its curves is drawn with an arrow: the curve continues past what is
     /// drawn (the record's "continues": "start", "end" or both).
     pub arrows: Vec<f64>,
+    /// Its dots: x, y, and whether it is solid.
+    dots: Vec<(f64, f64, bool)>,
+    /// How far it reaches across and up.
+    size: (f64, f64),
+    /// Its points were worked out from a formula (600 of them), not measured on a page or a picture.
+    exact: bool,
+    /// Where it runs off beside an asymptote: its x, the side the curve is on (-1 left, 1 right),
+    /// and which way it goes there (1 up, -1 down).
+    pub runs_off: Vec<(f64, f64, f64)>,
 }
 
 /// The x of each end of `curve` drawn with an arrow.
@@ -32,6 +41,11 @@ fn numbers(v: Option<&Value>) -> Vec<f64> {
 impl Sampled {
     /// From one curve of a record, and the record's dots (holes, single points).
     pub fn new(curve: &Value, dots: &[Value]) -> Sampled {
+        Sampled::points_of(curve, dots).with_dots(dots)
+    }
+
+    /// The points as they are and what the record says of them.
+    fn points_of(curve: &Value, dots: &[Value]) -> Sampled {
         let mut runs: Vec<Vec<(f64, f64)>> = vec![vec![]];
         let points = curve.get("samples").or_else(|| curve.get("corners")).and_then(Value::as_array).cloned().unwrap_or_default();
         for p in &points {
@@ -48,7 +62,7 @@ impl Sampled {
         for r in &mut runs {
             r.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
         }
-        let mut s = Sampled { runs, marks: vec![], arrows: arrow_ends(curve) };
+        let mut s = Sampled { runs, marks: vec![], arrows: arrow_ends(curve), dots: vec![], size: (0.0, 0.0), exact: points.len() >= 500, runs_off: vec![] };
         let mut out = Vec::new();
         for t in curve.get("turning_points").and_then(Value::as_array).into_iter().flatten() {
             let Some((x, y)) = t.get("at").and_then(pair) else { continue };
@@ -112,8 +126,10 @@ impl Sampled {
         let mut runs = Vec::new();
         let mut marks = Vec::new();
         let mut arrows = Vec::new();
+        let mut exact = !curves.is_empty();
         for c in curves {
-            let one = Sampled::new(c, &[]);
+            let one = Sampled::points_of(c, &[]);
+            exact &= one.exact;
             runs.extend(one.runs);
             marks.extend(one.marks);
             arrows.extend(one.arrows);
@@ -141,7 +157,7 @@ impl Sampled {
             marks.push(Landmark { kind: if kind == "open dot" { Kind::Hole } else { Kind::Dot }, x, y, words: Some(words) });
         }
         marks.sort_by(|a, b| a.x.partial_cmp(&b.x).unwrap());
-        Sampled { runs, marks, arrows }
+        Sampled { runs, marks, arrows, dots: vec![], size: (0.0, 0.0), exact, runs_off: vec![] }.with_dots(dots)
     }
 
     /// Where each unbroken run of its points begins and ends (x).
@@ -162,41 +178,183 @@ impl Sampled {
         let (low, high) = all().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), p| (a.min(p.1), b.max(p.1)));
         // a formula's curve has 600 points, worked out; one read from a page or a picture has
         // fewer, measured, and less exact
-        let (part, noise) = if all().count() >= 500 { (0.02, 1e-4) } else { (0.06, 5e-3) };
+        let (part, noise) = if self.exact { (0.02, 1e-4) } else { (0.06, 5e-3) };
         let h = part * (hi - lo);
         if h <= 0.0 {
             return f64::NAN;
         }
         let corner = |a: f64, b: f64| self.marks.iter().any(|m| m.kind == Kind::Corner && a + 1e-9 < m.x && m.x < b - 1e-9);
         for c in [x, x + h, x - h] {
-            let v = self.y(c - h) - 2.0 * self.y(c) + self.y(c + h);
-            if v.is_finite() && !corner(c - h, c + h) {
+            let y = |x: f64| self.side(x, 1.0).or_else(|| self.side(x, -1.0)).unwrap_or(f64::NAN);
+            let v = y(c - h) - 2.0 * y(c) + y(c + h);
+            // (three heights of one piece: over a jump they would tell a bend that is not there)
+            let one_piece = self.runs.iter().any(|r| r[0].0 <= c - h + 1e-9 && c + h <= r[r.len() - 1].0 + 1e-9);
+            if v.is_finite() && one_piece && !corner(c - h, c + h) {
                 return if v.abs() < noise * (high - low) { 0.0 } else { v / (h * h) };
             }
         }
         f64::NAN
     }
 
-    /// The height at x: on the line between the two points around it (NaN off the curve).
+    /// The height at x: a solid dot's where there is one, else on the line between the two points
+    /// around it. NaN off the curve and at an open dot.
     pub fn y(&self, x: f64) -> f64 {
-        for r in &self.runs {
-            let (a, b) = (r[0].0, r[r.len() - 1].0);
-            if x < a - 1e-9 || x > b + 1e-9 {
-                continue;
-            }
-            if r.len() == 1 {
-                return r[0].1;
-            }
-            let i = r.partition_point(|p| p.0 < x).clamp(1, r.len() - 1);
-            let (p, q) = (r[i - 1], r[i]);
-            if (q.0 - p.0).abs() < 1e-12 {
-                return q.1;
-            }
-            let t = ((x - p.0) / (q.0 - p.0)).clamp(0.0, 1.0);
-            return p.1 + t * (q.1 - p.1);
+        if let Some(v) = self.dot_at(x) {
+            return v;
         }
-        f64::NAN
+        self.runs.iter().find(|r| x >= r[0].0 - 1e-9 && x <= r[r.len() - 1].0 + 1e-9).map_or(f64::NAN, |r| along(r, x))
     }
+
+    /// What the dots at x say the height is: at a jump that of the solid one, at an open dot alone
+    /// NaN. None without a dot on the curve there.
+    fn dot_at(&self, x: f64) -> Option<f64> {
+        let here: Vec<&(f64, f64, bool)> = self.dots.iter().filter(|d| (d.0 - x).abs() <= 1e-6 * (1.0 + x.abs())).collect();
+        if here.is_empty() {
+            return None;
+        }
+        let sides = [self.side(x, -1.0), self.side(x, 1.0)];
+        let (on, off): (Vec<&(f64, f64, bool)>, Vec<&(f64, f64, bool)>) = here.into_iter().partition(|d| sides.iter().flatten().any(|y| self.same(*y, d.1)));
+        if let Some(d) = on.iter().find(|d| d.2) {
+            return Some(d.1);
+        }
+        // (a solid dot over or under a hole is the value there)
+        (!on.is_empty()).then(|| off.iter().find(|d| d.2).map_or(f64::NAN, |d| d.1))
+    }
+
+    /// The run of points that comes to x from one side (dir -1 from the left, 1 from the right).
+    /// The ends are measured, so one that stops just before x comes to it too.
+    fn run_beside(&self, x: f64, dir: f64) -> Option<&Vec<(f64, f64)>> {
+        let t = x + dir * 1e-3 * self.size.0;
+        self.runs.iter().find(|r| r.len() > 1 && r[0].0 <= t && t <= r[r.len() - 1].0)
+    }
+
+    /// The height the curve comes to at x from one side; None where there is no curve on that side.
+    pub fn side(&self, x: f64, dir: f64) -> Option<f64> {
+        self.run_beside(x, dir).map(|r| along(r, x.clamp(r[0].0, r[r.len() - 1].0)))
+    }
+
+    /// The nearest end of a piece on one side of x: its place, and the height a little before it.
+    pub fn end_beside(&self, x: f64, dir: f64) -> Option<((f64, f64), f64)> {
+        let end = |r: &Vec<(f64, f64)>| {
+            let (e, inside) = if dir < 0.0 { (r[r.len() - 1], -0.02) } else { (r[0], 0.02) };
+            (e, along(r, e.0 + inside * self.size.0))
+        };
+        self.runs.iter().filter(|r| r.len() > 1).map(end).filter(|(e, _)| (e.0 - x) * dir >= -1e-3 * self.size.0).min_by(|a, b| (a.0.0 - x).abs().total_cmp(&(b.0.0 - x).abs()))
+    }
+
+    /// The slope on one side of x.
+    pub fn side_slope(&self, x: f64, dir: f64) -> Option<f64> {
+        let r = self.run_beside(x, dir)?;
+        let (x, h) = (x.clamp(r[0].0, r[r.len() - 1].0), 1e-5 * (1.0 + x.abs()));
+        Some((along(r, x + dir * h) - along(r, x)) / (dir * h))
+    }
+
+    /// Are two heights the same, as far as the drawing can tell?
+    pub fn same(&self, a: f64, b: f64) -> bool {
+        (a - b).abs() <= 0.015 * self.size.1
+    }
+
+    /// Does the curve come to two different heights at x?
+    pub fn jumps(&self, x: f64) -> bool {
+        matches!((self.side(x, -1.0), self.side(x, 1.0)), (Some(a), Some(b)) if !self.same(a, b))
+    }
+
+    /// Is a sharp corner drawn at x?
+    pub fn corner(&self, x: f64) -> bool {
+        self.marks.iter().any(|m| m.kind == Kind::Corner && (m.x - x).abs() <= 1e-3 * self.size.0)
+    }
+
+    /// Is p on the curve, give or take `by` (across, up)?
+    pub fn holds(&self, p: (f64, f64), by: (f64, f64)) -> bool {
+        let at = |q: (f64, f64)| ((q.0 - p.0) / by.0, (q.1 - p.1) / by.1);
+        self.runs.iter().any(|r| {
+            r.windows(2).any(|w| {
+                let (a, b) = (at(w[0]), at(w[1]));
+                let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+                let d = dx * dx + dy * dy;
+                let t = if d == 0.0 { 0.0 } else { (-(a.0 * dx + a.1 * dy) / d).clamp(0.0, 1.0) };
+                (a.0 + t * dx).hypot(a.1 + t * dy) <= 1.0
+            }) || (r.len() == 1 && at(r[0]).0.hypot(at(r[0]).1) <= 1.0)
+        })
+    }
+
+    /// A height with the digits that a measured one has: 1.998 on a graph 8 high is 2.
+    pub fn told(&self, y: f64) -> f64 {
+        if self.exact || !y.is_finite() || self.size.1 <= 0.0 {
+            return y;
+        }
+        let k = 10f64.powi((2 - (self.size.1 / 2.0).log10().floor() as i32).max(0));
+        (y * k).round() / k + 0.0
+    }
+
+    /// The dots, its size, and what follows from them: a piece that ends at a dot ends exactly
+    /// there, and the height on the y-axis is that of the solid dot.
+    fn with_dots(mut self, dots: &[Value]) -> Sampled {
+        self.dots = dots.iter().filter_map(|d| {
+            let (x, y) = d.get("coordinate").and_then(pair)?;
+            Some((x, y, d.get("kind").and_then(Value::as_str) != Some("open dot")))
+        }).collect();
+        let range = |of: &dyn Fn(&(f64, f64)) -> f64| {
+            let (lo, hi) = self.runs.iter().flatten().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), p| (a.min(of(p)), b.max(of(p))));
+            if hi > lo { hi - lo } else { 0.0 }
+        };
+        let (w, h) = (range(&|p| p.0), range(&|p| p.1));
+        self.size = (w, if h > 0.0 { h } else { w });
+        let (w, h) = self.size;
+        for r in self.runs.iter_mut().filter(|r| r.len() > 1) {
+            let near = |p: (f64, f64)| self.dots.iter().map(|d| (((d.0 - p.0) / (0.01 * w)).hypot((d.1 - p.1) / (0.015 * h)), (d.0, d.1))).filter(|d| d.0 <= 1.0).min_by(|a, b| a.0.total_cmp(&b.0)).map(|d| d.1);
+            if let Some(d) = near(r[0]) {
+                r.retain(|p| p.0 > d.0);
+                r.insert(0, d);
+            }
+            if let Some(d) = near(r[r.len() - 1]) {
+                r.retain(|p| p.0 < d.0);
+                r.push(d);
+            }
+        }
+        // a measured end has two digits too many: 0.4999 is 0.5
+        if !self.exact && w > 0.0 {
+            let k = 10f64.powi((2 - (w / 2.0).log10().floor() as i32).max(0));
+            for r in self.runs.iter_mut().filter(|r| r.len() > 1) {
+                let last = r.len() - 1;
+                let (a, b) = ((r[0].0 * k).round() / k + 0.0, (r[last].0 * k).round() / k + 0.0);
+                if a < r[1].0 {
+                    r[0].0 = a;
+                }
+                if b > r[last - 1].0 {
+                    r[last].0 = b;
+                }
+            }
+        }
+        if let Some(i) = self.marks.iter().position(|m| m.kind == Kind::YAxis) {
+            let y = self.y(0.0);
+            if !y.is_finite() {
+                self.marks.remove(i);
+            } else if !self.same(y, self.marks[i].y) {
+                let y = self.told(y);
+                self.marks[i].y = y;
+                self.marks[i].words = Some(format!("crosses the y-axis at {}", say(y)));
+                if y == 0.0 {
+                    self.marks.remove(i);
+                }
+            }
+        }
+        self
+    }
+}
+
+/// The height at x on one run of points.
+fn along(r: &[(f64, f64)], x: f64) -> f64 {
+    if r.len() == 1 {
+        return r[0].1;
+    }
+    let i = r.partition_point(|p| p.0 < x).clamp(1, r.len() - 1);
+    let (p, q) = (r[i - 1], r[i]);
+    if (q.0 - p.0).abs() < 1e-12 {
+        return q.1;
+    }
+    let t = ((x - p.0) / (q.0 - p.0)).clamp(0.0, 1.0);
+    p.1 + t * (q.1 - p.1)
 }
 
 #[cfg(test)]
@@ -219,6 +377,38 @@ mod tests {
         assert_eq!(s.y(3.5), 1.0);
         let words: Vec<String> = s.marks.iter().map(|m| m.words.clone().unwrap()).collect();
         assert_eq!(words, ["valley at 0, 0", "touches the x-axis at 0"], "turning points first, as graph-mode.js lists them");
+    }
+
+    /// The floor function from x = -1 to 2: three level pieces, each with a solid dot at its start
+    /// and an open one at its end. At each step the value is the solid dot's, the sides are the
+    /// two levels, and there is no slope and no bend.
+    #[test]
+    fn the_steps_of_the_floor_function() {
+        let piece = |n: f64| serde_json::json!({"kind": "straight pieces", "corners": [[n, n], [n + 0.9999, n]], "crosses_y_axis_at": if n == -1.0 { Some(-1.0) } else { None }});
+        let dot = |x: f64, y: f64, kind: &str| serde_json::json!({"coordinate": [x, y], "kind": kind});
+        let pieces: Vec<Value> = [-1.0, 0.0, 1.0].map(piece).into();
+        let dots: Vec<Value> = [-1.0, 0.0, 1.0].into_iter().flat_map(|n| [dot(n, n, "solid dot"), dot(n + 1.0, n, "open dot")]).collect();
+        let s = Sampled::group(&pieces.iter().collect::<Vec<_>>(), &dots, &[]);
+        for n in [0.0, 1.0] {
+            assert_eq!((s.y(n), s.side(n, -1.0), s.side(n, 1.0)), (n, Some(n - 1.0), Some(n)), "at {n}");
+            assert!(s.jumps(n));
+            assert_eq!(s.second(n), 0.0, "level on both sides of {n}: no bend");
+        }
+        assert_eq!((s.y(0.5), s.side_slope(0.5, 1.0), s.jumps(0.5)), (0.0, Some(0.0), false));
+        assert!(s.y(2.0).is_nan() && s.side(2.0, -1.0) == Some(1.0) && s.side(2.0, 1.0).is_none(), "it ends at an open dot");
+        assert!(!s.marks.iter().any(|m| m.kind == Kind::YAxis), "floor(0) is 0, not -1: {:?}", s.marks);
+    }
+
+    /// x + 1 with a hole at 1, and a solid dot over it at (1, 4): the value is 4, the limit 2.
+    #[test]
+    fn a_value_apart_from_the_curve() {
+        let c = serde_json::json!({"kind": "straight pieces", "corners": [[-3, -2], [3, 4]]});
+        let hole = serde_json::json!({"coordinate": [1, 2], "kind": "open dot"});
+        let over = serde_json::json!({"coordinate": [1, 4], "kind": "solid dot"});
+        let s = Sampled::new(&c, &[hole.clone()]);
+        assert!(s.y(1.0).is_nan() && s.side(1.0, -1.0) == Some(2.0) && !s.jumps(1.0));
+        assert_eq!(Sampled::new(&c, &[hole, over.clone()]).y(1.0), 4.0);
+        assert_eq!(Sampled::new(&c, &[over]).y(1.0), 2.0, "a dot of its own, with no hole under it, is not the value");
     }
 
     /// |x - 1| is straight on both sides of its corner (second derivative 0); x^2 - 4 has 2.

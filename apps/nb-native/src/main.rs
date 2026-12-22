@@ -1,7 +1,6 @@
 // Math Notebook: the native Rust window.
 #![windows_subsystem = "windows"]
 
-use eframe::egui;
 use nb_native::{app, menus};
 
 /// Portable mode: a folder named "data" beside the program keeps the settings, drafts and
@@ -37,13 +36,9 @@ fn main() -> eframe::Result {
     let file = std::env::args_os().nth(1).map(std::path::PathBuf::from);
     // the picture reader's models load in the background, so a pasted graph is read at once
     std::thread::spawn(nb_core::pipeline::warm_picture_reader);
-    let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_title("Math Notebook").with_inner_size([1000.0, 760.0]),
-        ..Default::default()
-    };
     eframe::run_native(
         "Math Notebook (native)",
-        options,
+        app::window_options(),
         Box::new(move |cc| {
             app::set_fonts(&cc.egui_ctx);
             // The real Windows menu bar (NVDA reads it like any program's).

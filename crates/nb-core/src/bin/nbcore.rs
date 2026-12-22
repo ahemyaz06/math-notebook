@@ -179,10 +179,9 @@ fn main() -> ExitCode {
                 let d0 = doc.initial_doctop(i)?;
                 let chars: Vec<words::WChar> = page.chars.iter().map(|c| words::WChar::of(c, d0)).collect();
                 let page_words = words::extract_words(&chars, false);
-                let boxes = nb_core::inspect::inspect_page(path, i, &page).unwrap_or_default();
-                let found: Vec<serde_json::Value> = boxes.iter().map(|bx| {
-                    let r = nb_core::vector_graph::read_vector_graph(&page, &chars, &page_words, *bx)
-                        .unwrap_or_else(|e| serde_json::json!({"status": "error", "why": e}));
+                let boxes = nb_core::inspect::inspect_page(path, i, &page)?;
+                let found: Vec<serde_json::Value> = nb_core::vector_graph::read_boxes(&page, &chars, &page_words, &boxes).into_iter().map(|(bx, r)| {
+                    let r = r.unwrap_or_else(|e| serde_json::json!({"status": "error", "why": e}));
                     serde_json::json!({"bbox": bx, "result": r})
                 }).collect();
                 out.push(serde_json::Value::Array(found));

@@ -300,6 +300,31 @@ fn f9_checks_a_line_and_f8_finds_review_notes() {
     assert_eq!(app.status(), "No more review notes below.");
 }
 
+/// The usual way to write a substitution, typed line by line: the integral in u goes on from the
+/// integral in x, not from the lines that say what u is.
+#[test]
+fn f9_follows_a_substitution() {
+    let (mut app, ctx) = setup("<p><br></p>");
+    frames(&mut app, &ctx, 2, vec![]);
+    let press = |key, modifiers: egui::Modifiers| egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers };
+    let ctrl_shift = egui::Modifiers { ctrl: true, command: true, shift: true, ..Default::default() };
+    let mut heard = |line: &str| {
+        frames(&mut app, &ctx, 1, vec![egui::Event::Text(line.into())]);
+        frames(&mut app, &ctx, 1, vec![press(egui::Key::E, ctrl_shift)]);
+        assert_eq!(app.status(), "Equation.", "{line}");
+        frames(&mut app, &ctx, 1, vec![press(egui::Key::F9, Default::default())]);
+        let said = app.status().to_string();
+        frames(&mut app, &ctx, 1, vec![press(egui::Key::Enter, Default::default())]);
+        said
+    };
+    heard("int 2x cos(x^2) dx");
+    assert_eq!(heard("u = x^2"), "This line names u, so it is not compared with the line above.");
+    heard("du = 2x dx");
+    assert_eq!(heard("int cos u du"), "With u written above: same as the line before it.");
+    assert_eq!(heard("sin u + C"), "Same as the line above.");
+    assert_eq!(heard("sin(x^2) + C"), "Same as the line above.");
+}
+
 #[test]
 fn importing_a_tex_file() {
     let (mut app, ctx) = setup("<p><br></p>");

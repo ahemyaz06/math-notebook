@@ -78,7 +78,11 @@ The keys are Word's, so most of what you know from Word works here.
 - Find and replace: Ctrl+F finds (Enter goes to the match), F3 and Shift+F3 find again, Ctrl+H
   replaces one or all. Tools > Word count counts words.
 - Pasting: text from a web page keeps its headings, lists, tables, bold and italic, and its
-  maths (MathML) becomes real equations. Ctrl+Shift+V pastes plain text only.
+  maths (MathML) becomes real equations. Ctrl+Shift+V pastes plain text only. What you paste into
+  a table's cell becomes one line.
+- Copying a graph: select its whole line (Home, then Shift+Down), then Ctrl+C or Ctrl+X. In the
+  same window it is pasted as a graph of its own, as it was when you copied it. In another window
+  or program only its words are pasted.
 - Printing: Ctrl+P.
 
 ### Undo, saving and recovering work
@@ -125,8 +129,42 @@ The document is one edit field, as in Word, so you can stay in focus mode the wh
 - A line can start with = to carry on from the line above, as in factoring: write x^2 - 4, and
   on the next line = (x - 2)(x + 2). F9 on that line says whether the two are equal.
 - A few things to know about how plain text is read: 1/2x is a half times x (write 1/(2x) for
-  one over 2x); sin 2x is the sine of 2x, and sin x * x is sin x times x; -x^2 is minus x
-  squared (write (-x)^2 for the other); 2^3^2 is 2 to the power 9.
+  one over 2x); f(x)/g(x) is f of x over g of x; sin 2x is the sine of 2x, and sin x * x is sin x
+  times x; sin x (x + 1) is sin x times the brackets, but sin 2(x + 1) is the sine of all of it;
+  -x^2 is minus x squared (write (-x)^2 for the other); 2^3^2 is 2 to the power 9; x_max and x_min
+  are names, x with a small max or min.
+- Derivatives and integrals are typed as they are said: dy/dx, d/dx (x^2 + 1), d^2y/dx^2,
+  int x^2 dx, int_0^1 x^2 dx. Any letter can follow the d, as in dr/dtheta or int w^2 dw.
+
+### Signs for logic, sets and whole numbers
+
+For discrete mathematics, type the word and it becomes the sign. NVDA then says the sign's name.
+
+- Logic: p and q, p or q, not p, p xor q, p implies q, p iff q (if and only if), therefore q.
+  "And" goes before "or", and "implies" and "iff" come last, so p or q implies r means
+  (p or q) implies r. Brackets work as usual: not (p and q).
+- For all and there exists: forall x in integers, x^2 >= 0. Also exists x, and not exists x.
+  "For all x" and "there exists x" with a space work too.
+- Sets: x in A, x not in A, A union B, A intersect B, A setminus B (what is in A but not in B),
+  A times B, emptyset. A subseteq B: every member of A is in B. A subset B: the same, and most
+  books mean that A and B are not equal. overline(A) or bar(A) draws a line over A, for its
+  complement.
+- Sets with their members or their rule: {1, 2, 3}, and {x in integers | x > 0}, the set of all x in
+  the integers such that x is greater than 0. The sets of numbers are naturals, integers,
+  rationals, reals and complexes.
+- The size of a set, how many things are in it: |A|, |A union B|, |{1, 2, 3}|. You hear "size of".
+  Bars around a number or a function are its absolute value, as in calculus.
+- Whole numbers: 3 divides 12, 5 not divides 12, 17 mod 5, 17 equiv 5 (mod 12), gcd(12, 18),
+  lcm(4, 6), and n choose k or binom(n, k).
+- Others: f circ g (f composed with g), deg(v), a sim b, G cong H.
+
+Things to know:
+
+- Between two comparisons, such as x = 2 or x = 3, "or" and "and" stay words, as calculus books
+  print them. In logic and with sets they are the signs.
+- A line with ordinary words, such as "A is a subset of B", stays text.
+- F9 and graphs do not work with these signs: F9 says "Could not check", and Ctrl+G says which sign
+  cannot be graphed.
 
 ### Reading and changing an equation
 
@@ -139,9 +177,13 @@ The document is one edit field, as in Word, so you can stay in focus mode the wh
   or turn this off.
 - An equation is one piece of the text: the arrow keys go past it, typing inside it is refused
   ("Inside an equation. Press Control+E to edit it."), and Backspace or Delete removes it whole.
-- Ctrl+E edits it in a box as plain text. Enter beside an equation starts a new line.
+- Ctrl+E edits it in a box as plain text. An equation that plain text cannot hold whole, such as
+  one with a hat over a letter or with words in it, opens as LaTeX, and the box says so. Enter with
+  nothing changed leaves the equation exactly as it was. Enter beside an equation starts a new line.
 - Ctrl+T turns an equation back into plain text, Ctrl+L into LaTeX text. Ctrl+Shift+E makes
-  either one an equation again.
+  either one an equation again; if you changed nothing in it, it is the very same equation.
+  Ctrl+Shift+E on an equation also gives its text: plain, or LaTeX when plain text would lose part
+  of it.
 - Letters in equations reach NVDA as plain letters, so it says "x", not "x normalized". They
   still look italic on screen.
 - Saying equations can be turned off in Tools > Settings > Reading.
@@ -161,13 +203,33 @@ It uses rules, not AI, and it never tells you the answer. Some examples:
 - Under (x+1)^2, the line x^2 + 1 gives: "Not the same as the line above. At x = 1.7 the line
   above is 7.29 and this line is 3.89".
 - Under x^2 = 2x, the line x = 2 gives: "the line above has x = 0, which is missing here".
-  Several answers can be listed: x = 2, x = -2.
-- Inequalities must be true for the same numbers.
-- f'(x) = ..., y' = ... and dy/dx = ... are compared with the slope of the function above.
-  d/dx (...) = ... is compared with the slope of what is in its brackets.
+  Several answers can be listed: x = 2, x = -2. The word or works too: x = 2 or x = -2.
+- An interval holds for the lines under it, so answers outside it can be left out. Write it on a
+  line of its own, 0 <= x <= 2pi, or after the function, f(x) = x^3 - 3x on [0, 2].
+- sin x = 1/2 has answers without end. Give those of one turn, x = pi/6, x = 5pi/6, or all of them
+  with a letter for any whole number, x = pi/6 + 2pi n, x = 5pi/6 + 2pi n.
+- Inequalities must be true for the same numbers. Two parts are joined with or: x < -1 or x > 1.
+- f'(x) = ..., y' = ... and dy/dx = ... are compared with the slope of the function above, and
+  f''(x), y'' and d^2y/dx^2 with its second derivative. Any letter works: dy/dt, dr/dtheta. When y'
+  could be over more than one letter, as under y = uv, it asks you to write dy/du or dy/dv.
+- d/dx (...) = ... is compared with the slope of what is in its brackets. Without brackets, d/dx
+  takes all that is multiplied after it: d/dx x^2 sin x is the slope of x^2 sin x. Square brackets
+  stop it: d/dx [x^2] sin x is the slope of x^2, times sin x.
+- Letters that change with another one are noticed. Under x^2 + y^2 = 25, the line
+  2x + 2y dy/dx = 0 is right. Under V = s^3, the line dV/dt = 3s^2 gives: "s changes with t, and
+  ds/dt is missing". Numbers for one moment go on lines of their own: s = 2, then ds/dt = 5.
+- Lines that only say what a letter is, such as u = x^2, du = 2x dx or y = 50 - x, are passed over:
+  the next step is compared with the line before them. Under int 2x cos(x^2) dx and u = x^2, the
+  line int cos u du gives: "With u written above: same as the line before it."
+- Lengths, areas, masses and other sizes are taken as positive when a line is right only then, and
+  it says so: "Right for positive numbers, not for all".
+- Delta x is one letter, as in (f(x + Delta x) - f(x))/Delta x.
 - Limits and integrals are worked out with numbers, for example `lim_(x->2) ... = 4` (or
   `lim x -> 2 ... = 4`, without brackets) and `int_0^1 x^2 dx = 1/3`. A limit too slow to see
-  in numbers, such as ln(ln x) as x grows, is said to be one the check cannot tell. An integral with no limits is checked by taking the slope of your answer.
+  in numbers, such as ln(ln x) as x grows, is said to be one the check cannot tell. An integral
+  with no limits is checked by taking the slope of your answer.
+- Under f(x) = x^2, the line f(3) = 9 gives: "Right: with f written above, the two sides of this
+  line are equal."
 - It also notices when one line has a value where the other has none, such as (x^2 - 4)/(x - 2)
   and x + 2 at x = 2.
 
@@ -176,8 +238,9 @@ with: "Equal to the line above", or "Not equal to the line above" with the numbe
 a factoring can start with =, one under the other. Words or a heading end
 a piece of work, so a new problem is not compared with the last one. When it cannot tell (a sum
 that goes on to infinity, a limit that settles too slowly, a name it has no value for such as
-x with a hat) it says "Could not check" instead of guessing. Matching at
-every number it tries is strong evidence, but not a proof.
+x with a hat, a function that no line above gives, an integral that takes too long) it says
+"Could not check" instead of guessing. Matching at every number it tries is strong evidence, but
+not a proof.
 
 ### Comments
 
@@ -236,6 +299,10 @@ and the other letter goes across:
 - y = 100 - 4y has y on both sides, so it is an equation to solve, not a graph; the notebook says
   so. To graph 100 - 4y as y changes, give the height another letter: x = 100 - 4y.
 - All the functions on one graph share the letter that goes across.
+- Every other letter needs a number. y = mx + b is not graphed: the notebook names m and b, and you
+  type numbers in their place, such as y = 2x + 1. It also says so when there is something in the
+  equation that a graph cannot work out: an integral, a limit, a derivative, max, or f(x) with no
+  formula for f.
 
 The window is chosen for you: it covers every hole and jump, the zeros, peaks and valleys up to
 100 away (y = 100 - 4x shows x from minus 5 to 30, to reach its zero at 25), and the height fits
@@ -533,7 +600,14 @@ How pages are read:
 
 - PDFs made with LaTeX, which most course notes and homework are, are rebuilt from the letters and
   symbols in the file, using their positions to tell a fraction from an exponent.
-- Graphs drawn by LaTeX are read exactly and can be explored by sound.
+- Graphs drawn by LaTeX are read exactly and can be explored by sound: curves, the level steps of a
+  function such as the floor function with their solid and open dots, and asymptotes. A level
+  asymptote is a line of its own, called "dashed line y = 2". A vertical one is a point of interest:
+  K steps over it to the next piece ("vertical asymptote at x = 1. The curve goes on at x 1.75, y 6").
+- If something drawn on such a graph could not be read, its first sentence says so: "but 2 parts of
+  it were not read". The end of the description (F4) names each part and its place, for example
+  "Not read: a shaded area from x = 0 to 2 and y = 0 to 4". These parts are not in graph mode. They
+  are often shaded areas, rectangles, gray curves and printed words.
 - Graphs in pictures (screenshots, scans, textbook pictures) are read from the picture, in well
   under a second each. They become a graph line too ("Graph, estimated from the picture: ..."), with
   the same graph mode, points and sounds. Their numbers are estimates, close to a tenth of a grid

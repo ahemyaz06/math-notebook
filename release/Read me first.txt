@@ -21,6 +21,8 @@ First steps
   the next).
 - Type y = x^2 - 4 and press Ctrl+Shift+E: it becomes an equation. Ctrl+G opens its graph: Space
   plays it, J and K step along it, Escape goes back.
+- Signs of logic and sets are typed as words: p implies q, A union B, forall x in reals. The user
+  guide lists them.
 - Help > Sound guide and lessons teaches the graph sounds one at a time.
 
 With NVDA

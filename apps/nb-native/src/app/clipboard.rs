@@ -35,10 +35,14 @@ impl NotebookApp {
         }
         let part = self.nb.doc.slice(a, b);
         let text: String = self.nb.doc.text.chars().skip(a).take(b - a).collect();
-        if !crate::clipboard::write(&part.to_html(), &text) {
+        let html = part.to_html();
+        if !crate::clipboard::write(&html, &text) {
             self.say("Could not use the clipboard.");
             return;
         }
+        // its graphs, as they are now
+        let ids: Vec<&str> = part.blocks.iter().filter_map(|b| b.attr("data-graph-id")).collect();
+        self.copied = (html, self.nb.graphs.iter().filter(|(id, _)| ids.contains(&id.as_str())).cloned().collect());
         if cut {
             self.begin_step();
             self.nb.doc.delete(a, b);
@@ -50,15 +54,21 @@ impl NotebookApp {
     /// Paste: HTML from web pages, Word or the notebook itself keeps its structure and its maths
     /// (MathML becomes an equation); plain text is typed in. plain: Paste as plain text.
     pub fn paste(&mut self, plain: bool) {
+        let mut text = crate::clipboard::read_text().unwrap_or_default();
         // a picture with no text (a graph copied from a web page or a screenshot): read as a graph
         if !plain
-            && crate::clipboard::read_text().is_none_or(|t| t.trim().is_empty())
+            && text.trim().is_empty()
             && let Some(bytes) = crate::clipboard::read_image()
         {
             self.paste_picture(bytes, nb_core::pipeline::PASTED_PICTURE_LIMIT);
             return;
         }
         let html = if plain { None } else { crate::clipboard::read_html() };
+        let part = html.as_ref().map(|h| Document::from_html(&crate::mathml::clean_paste(h))).filter(|p| !p.text.is_empty());
+        if part.is_none() && text.is_empty() {
+            self.say("Nothing to paste.");
+            return;
+        }
         let (a, b) = self.selection();
         // (inside a graph's description, or over part of one: not possible)
         if self.nb.doc.atoms.iter().any(|x| x.kind == AtomKind::Locked && if a == b { x.start < a && a < x.end() } else { x.start < b && a < x.end() && (x.start < a || b < x.end()) }) {
@@ -70,11 +80,13 @@ impl NotebookApp {
             self.nb.doc.delete(a, b);
         }
         let at = self.nb.doc.cursor_fix.take().unwrap_or(a);
-        let end = match html {
-            Some(h) => {
-                let cleaned = crate::mathml::clean_paste(&h);
-                let mut part = Document::from_html(&cleaned);
-                self.own_pasted_graphs(&mut part);
+        let in_a_cell = self.nb.doc.blocks[self.nb.doc.line_of(at)].row.is_some();
+        let end = match part {
+            Some(mut part) => {
+                if in_a_cell {
+                    part.make_one_line();
+                }
+                self.own_pasted_graphs(&mut part, html.is_some_and(|h| h == self.copied.0));
                 // a single block of loose text goes into the line as it is
                 if part.blocks.len() == 1 && part.blocks[0].tag.is_empty() {
                     part.blocks[0] = self.nb.doc.blocks[self.nb.doc.line_of(at)].clone();
@@ -82,7 +94,9 @@ impl NotebookApp {
                 self.nb.doc.splice(at, &part)
             }
             None => {
-                let text = crate::clipboard::read_text().unwrap_or_default();
+                if in_a_cell {
+                    text = text.replace("\r\n", "\n").replace(['\n', '\t'], " ").trim_end().to_string();
+                }
                 at + self.nb.doc.insert(at, &text)
             }
         };
@@ -92,13 +106,18 @@ impl NotebookApp {
         self.set_cursor = Some((end, end));
     }
 
-    /// Pasted graph lines: a graph of this notebook becomes a graph of its own (a copy, so that
-    /// changing one does not change the other); one this notebook does not have is only its words.
-    fn own_pasted_graphs(&mut self, part: &mut Document) {
+    /// Pasted graph lines: what was copied in this window (`here`) becomes a graph of its own, as
+    /// it was when it was copied, so that changing one does not change the other. The clipboard
+    /// has only the words of a graph, so one copied in another window is only its words.
+    fn own_pasted_graphs(&mut self, part: &mut Document, here: bool) {
         for line in 0..part.blocks.len() {
             let Some(id) = part.blocks[line].attr("data-graph-id").map(String::from) else { continue };
-            match self.nb.graphs.iter().find(|(k, _)| *k == id).map(|(_, g)| g.clone()) {
+            match self.copied.1.iter().find(|(k, _)| here && *k == id).map(|(_, g)| g.clone()) {
                 Some(g) => {
+                    // (its picture is among the pictures of the notebook it was copied from)
+                    if !self.nb.graphs.iter().any(|(k, _)| *k == id) {
+                        part.blocks[line].attrs.retain(|(k, _)| k != "data-picture");
+                    }
                     let new = self.nb.new_graph_id();
                     for (k, v) in &mut part.blocks[line].attrs {
                         if k == "data-graph-id" {
@@ -151,6 +170,10 @@ impl NotebookApp {
 
     /// The pasted picture, once it is read (or ran out of time: then it is asked about).
     pub(super) fn poll_paste(&mut self, ctx: &egui::Context) {
+        // (it waits for the end of the student preview, as an import's pages do)
+        if self.preview.is_some() {
+            return;
+        }
         let Some((_, rx)) = &self.pasting else { return };
         match rx.try_recv() {
             Err(std::sync::mpsc::TryRecvError::Empty) => ctx.request_repaint_after(Duration::from_millis(100)),

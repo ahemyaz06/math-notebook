@@ -2,11 +2,14 @@
 //! those instructions. The tick labels are real text at exact places and the curves real
 //! point lists, so the axes are calibrated and the curves turned into graph coordinates without
 //! guessing; if the numbers do not make an even scale, nothing is read.
-//! Test: compare/test_vector_graph.py, against the Python original on every graph box.
-use crate::plumb::{Color, Page, Shape, words};
+//! `parts` sorts out what each shape is and names what the reading leaves out.
+//! Test: tests/lesson_graphs.rs, on lesson pages whose graphs are known.
+use crate::plumb::{Color, Page, words};
 use serde_json::{Map, Value, json};
 
-pub const VERSION: i64 = 5;
+mod parts;
+
+pub const VERSION: i64 = 7;
 type P = (f64, f64);
 
 const COLORS: [(&str, [f64; 3]); 12] = [
@@ -22,10 +25,6 @@ fn dist(a: P, b: P) -> f64 {
 /// Python's round(v, places).
 fn round_to(v: f64, places: usize) -> f64 {
     format!("{v:.places$}").parse().unwrap_or(v)
-}
-/// Python's round(v) to a whole number.
-fn round_int(v: f64) -> i64 {
-    v.round_ties_even() as i64
 }
 fn clean(v: f64) -> f64 {
     let r = round_to(v, 2);
@@ -152,6 +151,9 @@ struct W {
     color: Color,
 }
 impl W {
+    fn of(w: &words::Word) -> W {
+        W { text: w.text.clone(), x0: w.x0, x1: w.x1, top: w.top, bottom: w.bottom, color: w.non_stroking_color.clone().unwrap_or(Color::Int(0)) }
+    }
     fn centre(&self) -> P {
         ((self.x0 + self.x1) / 2.0, (self.top + self.bottom) / 2.0)
     }
@@ -159,19 +161,23 @@ impl W {
 
 fn axis_labels(ws: &[W]) -> (Option<Vec<W>>, Option<Vec<W>>) {
     let nums: Vec<&W> = ws.iter().filter(|w| is_number(&w.text)).collect();
-    let group = |key: &dyn Fn(&W) -> i64| {
-        let mut g: Vec<(i64, Vec<W>)> = vec![];
-        for w in &nums {
-            let k = key(w);
-            match g.iter_mut().find(|(kk, _)| *kk == k) {
-                Some(e) => e.1.push((*w).clone()),
-                None => g.push((k, vec![(*w).clone()])),
+    // Numbers in one row or column: each less than 1.5 points from the next one, by `key` (a minus
+    // makes a number a little taller, so "−3" and "3" are not at quite the same height). Not the
+    // numbers of `other`: one of the x-axis may stand in the column of the y-axis.
+    let group = |key: &dyn Fn(&W) -> f64, other: &[W]| {
+        let mut all: Vec<&W> = nums.iter().copied().filter(|w| !other.iter().any(|o| o.centre() == w.centre())).collect();
+        all.sort_by(|a, b| key(a).total_cmp(&key(b)));
+        let mut g: Vec<Vec<W>> = vec![];
+        for w in all {
+            match g.last_mut() {
+                Some(l) if key(w) - key(l.last().unwrap()) < 1.5 => l.push(w.clone()),
+                _ => g.push(vec![w.clone()]),
             }
         }
         g
     };
     let mut best_x: Option<Vec<W>> = None;
-    for (_, mut row) in group(&|w| round_int((w.top + w.bottom) / 4.0)) {
+    for mut row in group(&|w| w.centre().1, &[]) {
         row.sort_by(|a, b| a.x0.partial_cmp(&b.x0).unwrap());
         let v: Vec<f64> = row.iter().map(|w| number(&w.text)).collect();
         if row.len() >= 3 && v.windows(2).all(|p| p[1] > p[0]) && best_x.as_ref().is_none_or(|b| row.len() > b.len()) {
@@ -179,7 +185,7 @@ fn axis_labels(ws: &[W]) -> (Option<Vec<W>>, Option<Vec<W>>) {
         }
     }
     let mut best_y: Option<Vec<W>> = None;
-    for (_, mut col) in group(&|w| round_int(w.x1 / 3.0)) {
+    for mut col in group(&|w| w.x1, best_x.as_deref().unwrap_or(&[])) {
         col.sort_by(|a, b| a.top.partial_cmp(&b.top).unwrap());
         let v: Vec<f64> = col.iter().map(|w| number(&w.text)).collect();
         if col.len() >= 3 && v.windows(2).all(|p| p[1] < p[0]) && best_y.as_ref().is_none_or(|b| col.len() > b.len()) {
@@ -269,11 +275,11 @@ fn simplify(points: &[P], eps: f64) -> Vec<P> {
         return points.to_vec();
     }
     let ((x1, y1), (x2, y2)) = (points[0], *points.last().unwrap());
-    let l = (x2 - x1).hypot(y2 - y1);
-    let length = if l == 0.0 { 1e-12 } else { l };
+    let length = (x2 - x1).hypot(y2 - y1);
     let (mut worst, mut index) = (0.0, 0);
     for (k, &(x, y)) in points[1..points.len() - 1].iter().enumerate() {
-        let d = ((y2 - y1) * x - (x2 - x1) * y + x2 * y1 - y2 * x1).abs() / length;
+        // (a closed curve ends where it starts: how far each point is from there)
+        let d = if length < 1e-9 { (x - x1).hypot(y - y1) } else { ((y2 - y1) * x - (x2 - x1) * y + x2 * y1 - y2 * x1).abs() / length };
         if d > worst {
             worst = d;
             index = k + 1;
@@ -353,6 +359,24 @@ fn vertex(points: &[P], k: usize) -> [f64; 2] {
 struct Turn {
     kind: &'static str,
     at: [f64; 2],
+}
+
+/// Makes a closed curve begin where nothing is told: outside the window if it leaves it, else away
+/// from both axes, so that each place where it crosses an axis is inside the list of points. A
+/// polygon keeps its first corner.
+fn begin_elsewhere(ch: &mut Vec<P>, window: [f64; 4], to_graph: &dyn Fn(P) -> P, x_step: f64, y_step: f64) {
+    let [left, upper, right, lower] = window;
+    let out = ch.iter().position(|p| p.0 < left || p.0 > right || p.1 < upper || p.1 > lower);
+    let graph: Vec<P> = ch.iter().map(|p| to_graph(*p)).collect();
+    if out.is_none() && simplify(&graph, 0.01 * x_step.max(y_step)).len() <= 12 {
+        return;
+    }
+    let far = |p: &P| (p.0 / x_step).abs().min((p.1 / y_step).abs());
+    let k = out.unwrap_or_else(|| (0..graph.len()).max_by(|a, b| far(&graph[*a]).total_cmp(&far(&graph[*b]))).unwrap());
+    ch.pop();
+    let k = k % ch.len();
+    ch.rotate_left(k);
+    ch.push(ch[0]);
 }
 
 fn features(points: &[P], y_step: f64) -> (Vec<f64>, Vec<Turn>) {
@@ -460,8 +484,70 @@ impl Curve {
     }
 }
 
+impl Curve {
+    /// A dashed straight line or an upright one: an asymptote or a guide, which a name printed
+    /// near it seldom names.
+    fn guide(&self) -> bool {
+        self.m["kind"] == "straight pieces" && (self.m["dashed"] == true || vertical_corners(&Value::Object(self.m.clone())))
+    }
+}
+
 fn pt2(v: &Value) -> [f64; 2] {
     [v[0].as_f64().unwrap_or(0.0), v[1].as_f64().unwrap_or(0.0)]
+}
+
+/// Numbers printed so close together that they are one word, "−3−2−1", each on its own.
+fn apart(w: W, chars: &[words::WChar]) -> Vec<W> {
+    let minus = |t: &str| matches!(t, "-" | "−" | "–");
+    let starts = w.text.char_indices().filter(|(_, c)| minus(&c.to_string())).map(|(i, _)| i).chain([w.text.len()]).collect::<Vec<_>>();
+    if starts.len() < 3 || starts[0] != 0 || !starts.windows(2).all(|p| is_number(&w.text[p[0]..p[1]])) {
+        return vec![w];
+    }
+    let mut on: Vec<&words::WChar> = chars.iter().filter(|c| { let (x, y) = ((c.x0 + c.x1) / 2.0, (c.top + c.bottom) / 2.0); w.x0 <= x && x <= w.x1 && (y - (w.top + w.bottom) / 2.0).abs() < 2.5 }).collect();
+    on.sort_by(|a, b| a.x0.total_cmp(&b.x0));
+    if on.iter().map(|c| c.text.as_str()).collect::<String>() != w.text {
+        return vec![w];
+    }
+    let mut out: Vec<W> = vec![];
+    for c in on {
+        if minus(&c.text) {
+            out.push(W { text: String::new(), x0: c.x0, x1: c.x1, ..w.clone() });
+        }
+        let last = out.last_mut().unwrap();
+        last.text.push_str(&c.text);
+        last.x1 = c.x1;
+    }
+    out
+}
+
+/// The graphs in the boxes the figure finder found on a page, each with its box and its reading.
+/// Two boxes can hold the two halves of one graph: it is read once.
+pub fn read_boxes(page: &Page, chars: &[words::WChar], page_words: &[words::Word], boxes: &[[f64; 4]]) -> Vec<([f64; 4], Result<Value, String>)> {
+    let all: Vec<_> = boxes.iter().flat_map(|b| read_box(page, chars, page_words, *b)).collect();
+    let covers = |k: usize| all[k].1.as_ref().ok().filter(|r| r["status"] == "exact").map(|r| &r["covers"][0]);
+    let mut keep = vec![true; all.len()];
+    for k in 0..all.len() {
+        keep[k] = match covers(k) {
+            Some(c) => !(0..k).any(|o| keep[o] && covers(o) == Some(c)),
+            None => true,
+        };
+    }
+    all.into_iter().zip(keep).filter(|(_, k)| *k).map(|(r, _)| r).collect()
+}
+
+/// The graphs in one box: usually one, or each of several that stand close together. A graph's own
+/// box when it was one of several, and its reading.
+fn read_box(page: &Page, chars: &[words::WChar], page_words: &[words::Word], bbox: [f64; 4]) -> Vec<([f64; 4], Result<Value, String>)> {
+    let read = |b| (b, read_vector_graph(page, chars, page_words, b));
+    let boxes = parts::split(page, chars, page_words, bbox);
+    if let [one] = boxes[..] {
+        return vec![read(one)];
+    }
+    let each: Vec<_> = boxes.into_iter().map(read).collect();
+    if each.iter().all(|(_, r)| r.as_ref().is_ok_and(|r| r["status"] == "exact")) {
+        return each;
+    }
+    vec![(bbox, Ok(json!({"status": "no_vector_scale", "message": "Several graphs stand close together here, so none was read."})))]
 }
 
 /// read_vector_graph(page, bbox). `page_words` is page.extract_words() of the whole page;
@@ -473,58 +559,26 @@ pub fn read_vector_graph(page: &Page, chars: &[words::WChar], page_words: &[word
     let cropped = words::crop(chars, bx, page.bbox)?;
     let ws: Vec<words::Word> = words::extract_words(&words::dedupe(&cropped), true);
     let prose = prose_boxes(page_words);
-    let ws: Vec<W> = ws.into_iter()
-        .map(|w| W { text: w.text.clone(), x0: w.x0, x1: w.x1, top: w.top, bottom: w.bottom, color: w.non_stroking_color.clone().unwrap_or(Color::Int(0)) })
+    let ws: Vec<W> = ws.iter().flat_map(|w| apart(W::of(w), &cropped))
         .filter(|w| !prose.iter().any(|b| { let (cx, cy) = w.centre(); b[0] <= cx && cx <= b[2] && b[1] <= cy && cy <= b[3] }))
         .collect();
-    let (Some(x_labels), Some(y_labels)) = axis_labels(&ws) else {
+    // a number the box cuts through has lost its middle: it would measure wrongly
+    let uncut: Vec<W> = ws.iter().filter(|w| w.x0 > bx[0] + 0.1 && w.x1 < bx[2] - 0.1 && w.top > bx[1] + 0.1 && w.bottom < bx[3] - 0.1).cloned().collect();
+    let (Some(x_labels), Some(y_labels)) = axis_labels(&uncut) else {
         return Ok(json!({"status": "no_vector_scale", "message": "No numbered axes were found in the drawing."}));
     };
 
-    let mut shapes: Vec<(&Shape, Vec<P>, f64, f64)> = vec![];
-    for o in page.curves.iter().chain(page.lines.iter()) {
-        if o.pts.len() < 2 {
-            continue;
-        }
+    // where the straight level and upright lines are: the numbers stand beside them
+    let (mut vertical, mut horizontal) = (vec![], vec![]);
+    for o in page.curves.iter().chain(page.lines.iter()).filter(|o| o.pts.len() == 2) {
         let [sx0, sy0, sx1, sy1] = bounds(&o.pts);
         if sx1 < bx[0] || sx0 > bx[2] || sy1 < bx[1] || sy0 > bx[3] {
             continue;
         }
-        shapes.push((o, o.pts.clone(), sx1 - sx0, sy1 - sy0));
-    }
-    let (mut vertical, mut horizontal, mut frame, mut grid) = (vec![], vec![], vec![], vec![]);
-    let mut strokes: Vec<(Option<&str>, bool, Vec<P>)> = vec![];
-    let mut arrows: Vec<(Option<&str>, Vec<P>)> = vec![];
-    let mut dots: Vec<(&Shape, Vec<P>)> = vec![];
-    let dashed = |o: &Shape| o.dash.as_ref().is_some_and(|(a, _)| !a.is_empty());
-    for (o, pts, w, h) in &shapes {
-        let name = color_name(&o.stroking_color)?;
-        let fill_name = color_name(&o.non_stroking_color)?;
-        let small = w.max(*h) < 9.0;
-        if pts.len() == 2 && (*w < 0.3 || *h < 0.3) {
-            if *w < 0.3 {
-                vertical.push(pts[0].0);
-            } else {
-                horizontal.push(pts[0].1);
-            }
-        }
-        if small && round_shape(pts) {
-            dots.push((o, pts.clone()));
-        } else if small && (o.fill || pts.len() >= 3) {
-            let c = if o.fill && !matches!(fill_name, None | Some("gray")) { fill_name } else { name };
-            arrows.push((c, pts.clone()));
-        } else if name == Some("gray") {
-            frame.extend(pts.iter().copied());
-            grid.extend(pts.iter().copied());
-        } else if name == Some("black") && pts.len() == 2 && (*w < 0.5 || *h < 0.5) {
-            if !small {
-                frame.extend(pts.iter().copied());
-                if dashed(o) {
-                    grid.extend(pts.iter().copied());
-                }
-            }
-        } else if !small && o.stroke {
-            strokes.push((name, dashed(o), pts.clone()));
+        if sx1 - sx0 < 0.3 {
+            vertical.push(o.pts[0].0);
+        } else if sy1 - sy0 < 0.3 {
+            horizontal.push(o.pts[0].1);
         }
     }
     let snap = |position: f64, lines: &[f64], reach: f64| {
@@ -557,10 +611,14 @@ pub fn read_vector_graph(page: &Page, chars: &[words::WChar], page_words: &[word
     let (Some(fx), Some(fy)) = (fx, fy) else {
         return Ok(json!({"status": "no_vector_scale", "message": "The axis numbers do not form a scale."}));
     };
-    if fx.2 > 0.05 * x_step || fy.2 > 0.05 * y_step {
+    // (the first step can be the long one, over a 0 that is not printed)
+    let least = |l: &[W]| l.windows(2).map(|p| (number(&p[1].text) - number(&p[0].text)).abs()).fold(f64::INFINITY, f64::min);
+    if fx.2 > 0.05 * least(&x_labels) || fy.2 > 0.05 * least(&y_labels) {
         return Ok(json!({"status": "no_vector_scale", "message": "The axis numbers are not evenly spaced, so no coordinates were read."}));
     }
     let (ax, bxx, ay, by) = (fx.0, fx.1, fy.0, fy.1);
+    let scale = parts::Scale { ax, bx: bxx, ay, by };
+    let parts::Parts { strokes, arrows, dots, frame, grid, mut left_out, word_boxes } = parts::sort_out(page, page_words, bx, &x_labels, &y_labels, &ws, scale)?;
     let to_graph = |p: P| (ax * p.0 + bxx, ay * p.1 + by);
     let [left, upper, right, lower] = if frame.is_empty() { bx } else { bounds(&frame) };
     let (left, upper, right, lower) = (left - 0.05, upper - 0.05, right + 0.05, lower + 0.05);
@@ -575,15 +633,24 @@ pub fn read_vector_graph(page: &Page, chars: &[words::WChar], page_words: &[word
     let arrows: Vec<(Option<&str>, Vec<P>)> = arrows.into_iter().filter(|(_, a)| !under_dot(a)).collect();
 
     let mut curves: Vec<Curve> = vec![];
-    let mut groups: Vec<((Option<&str>, bool), Vec<Vec<P>>)> = vec![];
+    // Pieces of one look are joined where they meet, but an upright line that meets a curve stays a
+    // line of its own: with it the curve would have two heights at one x.
+    let upright = |pts: &[P]| pts.len() == 2 && (pts[0].0 - pts[1].0).abs() < 0.5;
+    let mut groups: Vec<((Option<&str>, bool, bool), Vec<Vec<P>>)> = vec![];
     for (c, d, pts) in &strokes {
-        match groups.iter_mut().find(|(k, _)| *k == (*c, *d)) {
+        let apart = matches!(c, Some("black" | "gray")) && upright(pts) && strokes.iter().any(|(oc, od, o)| {
+            (oc, od) == (c, d) && o.len() > 2 && [o[0], *o.last().unwrap()].iter().any(|e| dist(*e, pts[0]) <= 0.6 || dist(*e, pts[1]) <= 0.6)
+        });
+        match groups.iter_mut().find(|(k, _)| *k == (*c, *d, apart)) {
             Some(g) => g.1.push(pts.clone()),
-            None => groups.push(((*c, *d), vec![pts.clone()])),
+            None => groups.push(((*c, *d, apart), vec![pts.clone()])),
         }
     }
-    for ((name, is_dashed), pieces) in &groups {
+    for ((name, is_dashed, _), pieces) in &groups {
         for mut ch in chain(pieces, 0.6) {
+            if ch.len() > 3 && dist(ch[0], *ch.last().unwrap()) < 0.6 {
+                begin_elsewhere(&mut ch, [left, upper, right, lower], &to_graph, x_step, y_step);
+            }
             let mut ends = [("start", false), ("end", false)];
             for e in ends.iter_mut() {
                 let side = e.0;
@@ -691,7 +758,9 @@ pub fn read_vector_graph(page: &Page, chars: &[words::WChar], page_words: &[word
         }
         w
     }).collect();
-    let mut names: Vec<W> = ws.iter().filter(|w| is_function_label(&w.text) && w.text != "x" && w.text != "y").cloned().collect();
+    let in_box = |w: &W| { let c = w.centre(); word_boxes.iter().any(|b| b[0] <= c.0 && c.0 <= b[2] && b[1] <= c.1 && c.1 <= b[3]) };
+    let mut used: Vec<P> = vec![];
+    let mut names: Vec<W> = ws.iter().filter(|w| is_function_label(&w.text) && w.text != "x" && w.text != "y" && !in_box(w)).cloned().collect();
     let mut letters: Vec<W> = names.iter().filter(|w| w.text.chars().count() == 1 && framed(w)).cloned().collect();
     if letters.len() >= 3 {
         names.retain(|w| w.text.chars().count() > 1);
@@ -706,7 +775,10 @@ pub fn read_vector_graph(page: &Page, chars: &[words::WChar], page_words: &[word
     for (_, w) in &coloured_first {
         let centre = w.centre();
         let colour = color_name(&w.color)?;
-        let pool: Vec<usize> = (0..curves.len()).filter(|&i| !curves[i].labelled() && (curves[i].color().as_deref() == colour || colour == Some("black"))).collect();
+        let mut pool: Vec<usize> = (0..curves.len()).filter(|&i| !curves[i].labelled() && (curves[i].color().as_deref() == colour || colour == Some("black"))).collect();
+        if pool.iter().any(|&i| !curves[i].guide()) {
+            pool.retain(|&i| !curves[i].guide());
+        }
         if pool.is_empty() {
             continue;
         }
@@ -719,21 +791,25 @@ pub fn read_vector_graph(page: &Page, chars: &[words::WChar], page_words: &[word
         }
         if (colour != Some("black") && curves[nearest].color().as_deref() == colour) || near_d(nearest) < 25.0 {
             curves[nearest].m.insert("label".into(), json!(w.text));
+            used.push(centre);
         }
     }
     let mut inside: Vec<&W> = names.iter().filter(|w| framed(w)).collect();
     if inside.len() != 1 && names.len() == 1 {
         inside = names.iter().collect();
     }
-    if curves.len() == 1 && !curves[0].labelled() && inside.len() == 1 {
-        curves[0].m.insert("label".into(), json!(inside[0].text));
+    let main: Vec<usize> = (0..curves.len()).filter(|&i| curves.len() == 1 || !curves[i].guide()).collect();
+    if main.len() == 1 && !curves[main[0]].labelled() && inside.len() == 1 {
+        curves[main[0]].m.insert("label".into(), json!(inside[0].text));
+        used.push(inside[0].centre());
     }
 
     let mut points: Vec<Value> = vec![];
     for (o, pts) in &dots {
         let [dx0, dy0, dx1, dy1] = bounds(pts);
         let (cx, cy) = ((dx0 + dx1) / 2.0, (dy0 + dy1) / 2.0);
-        if !(left <= cx && cx <= right && upper <= cy && cy <= lower) {
+        // (a dot at a corner stands just outside: an axis ends a little early, under its arrow)
+        if !(left - 4.5 <= cx && cx <= right + 4.5 && upper - 4.5 <= cy && cy <= lower + 4.5) {
             continue;
         }
         let fill = rgb(&o.non_stroking_color)?;
@@ -789,6 +865,7 @@ pub fn read_vector_graph(page: &Page, chars: &[words::WChar], page_words: &[word
         }
         named.insert(n);
         taken.insert(k);
+        used.push(centres[n]);
         mark(&mut marks, n, places[k].0, places[k].1);
     }
     for n in 0..letters.len() {
@@ -806,6 +883,7 @@ pub fn read_vector_graph(page: &Page, chars: &[words::WChar], page_words: &[word
         if let Some(q) = nearest {
             if dist(centres[n], q) <= 20.0 {
                 let g = to_graph(q);
+                used.push(centres[n]);
                 mark(&mut marks, n, q, [g.0, g.1]);
             }
         }
@@ -823,13 +901,16 @@ pub fn read_vector_graph(page: &Page, chars: &[words::WChar], page_words: &[word
     });
     let span = axis_span(&to_graph, span_frame, &xv, &yv, x_step, y_step, &curve_values);
     let labels: Vec<&W> = x_labels.iter().chain(y_labels.iter()).collect();
-    let text_box = [
-        labels.iter().map(|w| w.x0).fold(left, f64::min) - 14.0,
-        labels.iter().map(|w| w.top).fold(upper, f64::min) - 14.0,
-        labels.iter().map(|w| w.x1).fold(right, f64::max) + 14.0,
-        labels.iter().map(|w| w.bottom).fold(lower, f64::max) + 14.0,
-    ].map(|v| round_to(v, 2));
-    let blank = curve_values.is_empty() && points.is_empty();
+    let blank = curve_values.is_empty() && points.is_empty() && left_out.is_empty();
+    let tight = [
+        labels.iter().map(|w| w.x0).fold(left, f64::min) - 1.5,
+        labels.iter().map(|w| w.top).fold(upper, f64::min) - 1.5,
+        labels.iter().map(|w| w.x1).fold(right, f64::max) + 1.5,
+        labels.iter().map(|w| w.bottom).fold(lower, f64::max) + 1.5,
+    ];
+    let (words, covers) = parts::own_words(page, page_words, &prose, tight, &word_boxes, &used, scale);
+    left_out.extend(words);
+    let covers: Vec<[f64; 4]> = covers.into_iter().map(|b| b.map(|v| round_to(v, 2))).collect();
     let mut result = json!({
         "status": "exact",
         "message": "Read from the drawing instructions inside the PDF, not from the picture: values are exact to about 0.01.",
@@ -838,9 +919,10 @@ pub fn read_vector_graph(page: &Page, chars: &[words::WChar], page_words: &[word
         "curves": curve_values,
         "points": points,
         "marks": marks.into_iter().map(|m| m.2).collect::<Vec<_>>(),
+        "left_out": left_out,
         "reader_version": VERSION,
         "blank_grid": blank,
-        "text_box": text_box,
+        "covers": covers,
     });
     let summary = describe(&result);
     result["summary"] = json!(summary);
@@ -951,12 +1033,34 @@ fn axis_words(c: &Value, near: &str) -> Vec<String> {
     if !touches.is_empty() {
         parts.push(format!("It touches the x-axis {near}x = {}.", join(touches.iter().map(|z| fmt(*z)).collect())));
     }
-    if let Some(y) = c.get("crosses_y_axis_at").and_then(Value::as_f64) {
+    // (a curve that is not a function may cross the y-axis more than once)
+    let heights = heights_at_zero(c);
+    if heights.len() > 1 {
+        parts.push(format!("It crosses the y-axis {near}y = {}.", join(heights.iter().map(|y| fmt(*y)).collect())));
+    } else if let Some(y) = c.get("crosses_y_axis_at").and_then(Value::as_f64) {
         if !zeros.iter().chain(touches.iter()).any(|z| z.abs() < 0.005) {
             parts.push(format!("It crosses the y-axis {near}y = {}.", fmt(y)));
         }
     }
     parts
+}
+
+/// Every height at which a curve crosses the y-axis, from its points.
+fn heights_at_zero(c: &Value) -> Vec<f64> {
+    let line: Vec<[f64; 2]> = c.get("samples").or_else(|| c.get("corners")).and_then(Value::as_array).map(|a| a.iter().map(pt2).collect()).unwrap_or_default();
+    let mut out: Vec<f64> = line.windows(2).filter(|w| w[0][0] * w[1][0] < 0.0 || (w[0][0] == 0.0 && w[1][0] != 0.0)).map(|w| clean(w[0][1] - w[0][0] * (w[1][1] - w[0][1]) / (w[1][0] - w[0][0]))).collect();
+    out.sort_by(f64::total_cmp);
+    out.dedup_by(|a, b| (*a - *b).abs() < 0.02);
+    out
+}
+
+/// "2 parts of it were not read", or nothing when the whole drawing was.
+fn partly(result: &Value) -> String {
+    match result["left_out"].as_array().map_or(0, Vec::len) {
+        0 => String::new(),
+        1 => ", but 1 part of it was not read".into(),
+        n => format!(", but {n} parts of it were not read"),
+    }
 }
 
 /// A curve told from its left end to its right end, as the eye follows it: "comes in from the
@@ -1085,11 +1189,13 @@ fn left_to_right(c: &Value, span: &Value, points: &[&Value], told: &mut [bool]) 
     Some(format!("{begin}, {}", parts.join("; ")))
 }
 
-/// The graph in words: its window, each curve from left to right, then the dots on their own.
+/// The graph in words: its window (and whether something was left out: the document shows this
+/// sentence alone), each curve from left to right, then the dots on their own, then what was left
+/// out.
 pub fn describe(result: &Value) -> String {
     let span = &result["axis_span"];
     let (sx, sy) = (f64s(&span["x"]), f64s(&span["y"]));
-    let mut sentences = vec![format!("The graph shows x from {} to {} and y from {} to {}.", fmt(sx[0]), fmt(sx[1]), fmt(sy[0]), fmt(sy[1]))];
+    let mut sentences = vec![format!("The graph shows x from {} to {} and y from {} to {}{}.", fmt(sx[0]), fmt(sx[1]), fmt(sy[0]), fmt(sy[1]), partly(result))];
     if result["blank_grid"].as_bool().unwrap() {
         sentences.push("No curves or points are drawn: this is a blank grid, probably space for your answer.".into());
     }
@@ -1123,9 +1229,18 @@ pub fn describe(result: &Value) -> String {
         } else if straight {
             sentences.push(format!("{name} is made of straight pieces joining {}.{more}", join(corners.iter().map(|p| pt(*p)).collect())));
         } else {
-            let mut parts = vec![format!("{name} runs from {} to {}.", pt(pt2(&c["start"])), pt(pt2(&c["end"])))];
+            let (start, end) = (pt2(&c["start"]), pt2(&c["end"]));
+            let closed = start == end;
+            let mut parts = vec![if closed {
+                let line: Vec<[f64; 2]> = c["samples"].as_array().map(|a| a.iter().map(pt2).collect()).unwrap_or_default();
+                let reach = |k: usize| (fmt(clean(line.iter().map(|p| p[k]).fold(f64::INFINITY, f64::min))), fmt(clean(line.iter().map(|p| p[k]).fold(f64::NEG_INFINITY, f64::max))));
+                let ((l, r), (b, t)) = (reach(0), reach(1));
+                format!("{name} goes around and closes: it reaches from x = {l} to {r} and from y = {b} to {t}.")
+            } else {
+                format!("{name} runs from {} to {}.", pt(start), pt(end))
+            }];
             let turns = c["turning_points"].as_array().unwrap();
-            if !turns.is_empty() {
+            if !turns.is_empty() && !closed {
                 parts.push(format!("It turns at {}.", join(turns.iter().map(|t| format!("a {} near {}", t["kind"].as_str().unwrap(), pt(pt2(&t["at"])))).collect())));
             }
             parts.extend(axis_words(c, "near "));
@@ -1143,5 +1258,15 @@ pub fn describe(result: &Value) -> String {
     if !marks.is_empty() {
         sentences.push(format!("Letters name these points: {}.", join(marks.iter().map(|m| format!("{} at {}", m["name"].as_str().unwrap(), pt(pt2(&m["coordinate"])))).collect())));
     }
+    if let Some(left) = result["left_out"].as_array().filter(|l| !l.is_empty()) {
+        let mut items: Vec<String> = left.iter().filter_map(Value::as_str).take(MOST_LEFT_OUT).map(str::to_string).collect();
+        if left.len() > MOST_LEFT_OUT {
+            items.push(format!("{} more", left.len() - MOST_LEFT_OUT));
+        }
+        sentences.push(format!("Not read: {}.", items.join("; ")));
+    }
     sentences.join(" ")
 }
+
+/// How many of the parts that were left out are named.
+const MOST_LEFT_OUT: usize = 12;

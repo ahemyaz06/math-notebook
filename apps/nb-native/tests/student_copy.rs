@@ -125,3 +125,43 @@ fn a_hidden_formula_takes_its_comment_with_it() {
     let file = student_copy(&n).to_json();
     assert!(!file.contains("opens up") && !file.contains("x^{2}"), "{file}");
 }
+
+/// What the PDF reader left out is told with its places. With the asymptotes kept back, the
+/// student's file must not say where a dashed line is, only that something is missing.
+#[test]
+fn a_page_graph_does_not_tell_what_was_left_out() {
+    let mut n = nb(r#"<p class="graph-line" data-graph-id="g1">Graph</p>"#);
+    let g = |hide: serde_json::Value| json!({"summary": "The graph shows x from −5 to 5 and y from −5 to 5, but 1 part of it was not read. Not read: a vertical dashed black line at x = 1.25.",
+        "span": {"x": [-5.0, 5.0], "y": [-5.0, 5.0]}, "points": [], "left_out": ["a vertical dashed black line at x = 1.25, from y = −5 to 5"],
+        "curves": [{"kind": "curve", "color": "", "samples": [[-4, -6], [0, -2], [4, 2]], "crosses_x_axis_at": [2], "turning_points": []}],
+        "student": {"hideFormula": false, "hide": hide}});
+    n.graphs.push(("g1".into(), g(json!(["asymptotes"]))));
+    let file = student_copy(&n).to_json();
+    assert!(!file.contains("1.25") && !file.contains("dashed"), "{file}");
+    assert!(file.contains("1 part of it was not read from the PDF."), "{file}");
+    // with nothing kept back, students are told what the teacher is told
+    n.graphs[0].1 = g(json!([]));
+    assert!(student_copy(&n).to_json().contains("x = 1.25"));
+}
+
+/// The line that shows an asymptote on a page is a curve of the graph ("dashed line y = 2.25"). With
+/// the asymptotes kept back it is not in the student's file, and graph mode does not tell it.
+#[test]
+fn a_page_graph_keeps_the_lines_of_its_asymptotes_back() {
+    let g = |hide: serde_json::Value| json!({"summary": "A blue curve. A dashed black line runs level at y = 2.25. A dashed black line is a vertical line at x = 1.25.",
+        "span": {"x": [-5.0, 5.0], "y": [-5.0, 5.0]}, "points": [],
+        "curves": [{"kind": "curve", "color": "blue", "samples": [[-5, 2], [0, 0], [0.9, -5]]}, {"kind": "curve", "color": "blue", "samples": [[1.7, 5], [3, 3], [5, 2.5]]},
+                   {"kind": "straight pieces", "color": "black", "dashed": true, "corners": [[-5, 2.25], [5, 2.25]]},
+                   {"kind": "straight pieces", "color": "black", "dashed": true, "corners": [[1.25, -5], [1.25, 5]]}],
+        "student": {"hideFormula": false, "hide": hide}});
+    let mut n = nb(r#"<p class="graph-line" data-graph-id="g1">Graph</p>"#);
+    n.graphs.push(("g1".into(), g(json!(["asymptotes"]))));
+    let file = student_copy(&n).to_json();
+    assert!(!file.contains("2.25") && !file.contains("1.25") && file.contains("2 curves from the page."), "{file}");
+    let said = heard(&g(json!(["asymptotes"])), &[GKey::ListPoints, GKey::I]).join("\n");
+    assert!(!said.contains("2.25") && !said.contains("1.25") && !said.contains("asymptote"), "{said}");
+    // with something else kept back they stay
+    n.graphs[0].1 = g(json!(["zeros"]));
+    let file = student_copy(&n).to_json();
+    assert!(file.contains("2.25") && file.contains("1.25"), "{file}");
+}
