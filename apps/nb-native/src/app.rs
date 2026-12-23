@@ -21,6 +21,7 @@ mod checking;
 mod clipboard;
 mod commands;
 mod diagrams;
+mod matrices;
 mod dialogs;
 mod drawing;
 mod equations;
@@ -131,6 +132,8 @@ pub struct NotebookApp {
     graph: Option<GraphMode>,
     /// The graph of vertices and edges that is open instead (never both).
     diagram: Option<diagrams::DiagramMode>,
+    /// The matrix that is being written instead (never two of the three).
+    matrix: Option<matrices::MatrixMode>,
     menubar: Option<menus::MenuBar>,
     shortcuts: Vec<(Shortcut, Cmd)>,
     last_line: usize,
@@ -237,6 +240,7 @@ impl NotebookApp {
             dialog: None,
             graph: None,
             diagram: None,
+            matrix: None,
             menubar,
             shortcuts: menus::shortcuts(),
             last_line: 0,
@@ -319,6 +323,21 @@ impl NotebookApp {
         }
         self.redo.clear();
         self.burst_open = false;
+    }
+
+    /// The same for a command that may find nothing to change: then there is no step to undo.
+    fn step<T>(&mut self, change: impl FnOnce(&mut Document) -> T) -> T {
+        let before = self.snapshot();
+        let out = change(&mut self.nb.doc);
+        let (was, is) = (&before.doc, &mut self.nb.doc);
+        if was.text == is.text && was.blocks == is.blocks && was.marks == is.marks && was.atoms == is.atoms {
+            is.revision = was.revision;
+        } else {
+            let changed = std::mem::replace(&mut self.nb.doc, before.doc);
+            self.begin_step();
+            self.nb.doc = changed;
+        }
+        out
     }
 
     fn restore(&mut self, s: Snapshot) {
@@ -462,6 +481,9 @@ impl NotebookApp {
             } else if self.diagram.is_some() {
                 self.take_diagram_keys(&ctx);
                 cmds.extend(self.take_shortcuts(&ctx));
+            } else if self.matrix.is_some() {
+                self.take_matrix_keys(&ctx);
+                cmds.extend(self.take_shortcuts(&ctx));
             } else {
                 cmds.extend(self.take_shortcuts(&ctx));
                 cmds.extend(self.take_line_keys(&ctx));
@@ -529,6 +551,8 @@ impl NotebookApp {
                 self.graph_view(ui);
             } else if self.diagram.is_some() {
                 self.diagram_view(ui);
+            } else if self.matrix.is_some() {
+                self.matrix_view(ui);
             } else {
                 self.document(ui);
             }

@@ -128,3 +128,15 @@ fn a_shortened_description_is_whole_in_the_pdf() {
     assert_eq!(app.nb.doc.to_html(), before);
     assert!(nb_core::attachments::read(&bytes).unwrap().unwrap().contains("data-short"));
 }
+
+/// A web page showed only the words of a graph, and told the reader to press Enter.
+#[test]
+fn a_web_page_has_its_graphs() {
+    let mut nb = nb_native::notebook::Notebook::new();
+    (nb.doc, nb.graphs) = notebook();
+    let page = nb_native::export::web_page(&nb);
+    save("graphs.html", page.as_bytes());
+    assert_eq!(page.matches(r#"<img alt="" src="data:image/png;base64,"#).count(), 2, "decoration: the words are read once");
+    assert!(page.contains("Description: y = 1/x: starts at the left edge") && page.contains("Graph: Description: y = 7: level.") && page.contains("After."));
+    assert!(!page.contains("Press Enter"));
+}

@@ -63,7 +63,7 @@ impl NotebookApp {
                 true
             });
             // Alt+= also arrives as the text "="; Ctrl+Alt+digit as a digit
-            if found.iter().any(|c| matches!(c, Cmd::InsertEquation | Cmd::Heading1 | Cmd::Heading2 | Cmd::Heading3 | Cmd::NormalText | Cmd::NumberedList)) {
+            if found.iter().any(|c| matches!(c, Cmd::InsertEquation | Cmd::InsertMatrix | Cmd::Heading1 | Cmd::Heading2 | Cmd::Heading3 | Cmd::NormalText | Cmd::NumberedList)) {
                 i.events.retain(|e| !matches!(e, egui::Event::Text(_)));
             }
         });
@@ -75,14 +75,12 @@ impl NotebookApp {
     ///   sound"; a graph line is never split by Enter);
     /// - Down on a graph line that is the last line makes a new line after it (as after a table
     ///   in Word), so the caret is never stuck at a graph;
-    /// - Enter on an empty list item ends the list there, as in Word.
+    /// - Enter on an empty list item ends the list there, as in Word;
+    /// - Enter in a table makes a whole row below (a new line there was a row of one cell).
     /// Everywhere else Enter is a new line, also beside an equation (Ctrl+E edits one).
     pub(super) fn take_line_keys(&mut self, ctx: &egui::Context) -> Vec<Cmd> {
         self.take_graph_line_keys(ctx);
         let (a, b) = self.selection();
-        if a != b {
-            return vec![];
-        }
         let line = self.caret_line();
         let on_graph = self.graph_line_at(line).is_some();
         let last = line + 1 == self.nb.doc.blocks.len();
@@ -91,6 +89,12 @@ impl NotebookApp {
         // (with Shift these keys select: egui's consume_key would take them too)
         let shift = ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Key { pressed: true, modifiers, .. } if modifiers.shift)));
         let take = |key: Key| !shift && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, key));
+        if self.nb.doc.blocks.get(line).is_some_and(|b| b.row.is_some()) && take(Key::Enter) {
+            return vec![Cmd::TableAddRow];
+        }
+        if a != b {
+            return vec![];
+        }
         if on_graph && take(Key::Enter) {
             return vec![Cmd::ExploreGraph];
         }

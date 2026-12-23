@@ -14,6 +14,15 @@ Until it is on the releases page, the newest version to download is 0.9.3. There
 - Undo after the preview could put the student copy in the place of your document, and pages of a
   PDF that were read during the preview were lost. Both are fixed.
 
+### Student copies: make them again if you hid a row of a table
+
+- In 0.9.0 to 0.9.3, a table row hidden with "Hide this line from students" was shown again after the
+  notebook was saved and opened, and was then in the student copy. Fixed. In a notebook made with
+  one of those versions, hide the row again.
+- Hidden words that you turned from text into an equation (Ctrl+Shift+E), or from an equation into text
+  and back, were no longer hidden. Now they stay hidden.
+- Selecting one line with Shift+Down and hiding it hid the line after it as well.
+
 ### Signs for logic, sets and whole numbers
 
 - New: type the word and it becomes the sign, for a course in discrete mathematics. NVDA says the
@@ -22,6 +31,9 @@ Until it is on the releases page, the newest version to download is 0.9.3. There
   - Sets: in, not in, union, intersect, setminus, times, subset, subseteq, emptyset, {1, 2, 3},
     {x in integers | x > 0}, and |A| for the size of a set.
   - Whole numbers: 3 divides 12, 17 mod 5, 17 equiv 5 (mod 12), gcd(12, 18), lcm(4, 6), n choose k.
+  - Also Pr(A | B), exists! x for "there is exactly one", chi and psi.
+- New: a matrix is typed row by row, [[1, 2], [3, 4]]. Ctrl+T turns it back into that; before, its rows
+  ran together.
 - They also come in from LaTeX files and from what you paste, and are real signs in Word and PDF
   files.
 - Between two comparisons, as in x = 2 or x = 3, "or" and "and" stay words, as calculus books print
@@ -58,13 +70,35 @@ Until it is on the releases page, the newest version to download is 0.9.3. There
   go back to it first." Before, Undo could take the open graph's line away without a word. While you
   draw, Undo and Redo are the drawing's.
 
+### Tables
+
+- Enter in a table adds a whole row below. Before, it made a row of one cell.
+- Backspace, Delete, cutting and typing change the words in the cells, and the cells stay. Before, they
+  could join two cells, two rows, or a row and the text beside the table, without a word.
+- A page break, an answer box, a graph, a pasted picture, another table or an equation copied down goes
+  after the table. Before, it cut the table in two.
+- Ctrl+Shift+E makes an equation of the cell you are in. Before, it made one of the whole row.
+- A row of a table can no longer be turned into a list item, which took it out of the table.
+- "Row deleted" says the right number of rows left when the last row goes.
+
+### Menus and editing
+
+- "Bold off" is true of the next letter you type. Before, what you typed after bold words stayed bold.
+  The same goes for italic and underline.
+- Headings and lists change every selected line, and say how many: "3 lines: bullet". Before, only
+  the line with the cursor changed.
+- Escape in the box of Shift+Enter or F11 leaves the document as it was. Before, an empty line stayed.
+- A command that found nothing to change no longer leaves an empty step for Undo.
+- Two selected lines are no longer made into one equation: "Select inside one line."
+- In the Help menu, U is the user guide and C checks for updates. Before, both had the letter U.
+
 ### Equations
 
 - Ctrl+E and then Enter leaves an equation as it was. Before, one that plain text cannot hold, such
   as one with a hat over a letter or with words in it, lost a part. It now opens as LaTeX, and the
   box says so. Ctrl+Shift+E twice gives the same equation back, too.
 - LaTeX and typed maths can be mixed on one line: \frac{1}{2}x^2 + sqrt(x).
-- Read right now: f(x)/g(x), e^f(x), x_max - 1, Delta x as one letter, and F = m * a * x, which
+- Read right now: f(x)/g(x), E(X)/E(Y), e^f(x), x_max - 1, Delta x as one letter, and F = m * a * x, which
   became "max".
 - sin x (x + 1) is sin x times the brackets. Before, graphs and F9 took the sine of all of it.
 - An equation that cannot be graphed says why: "y = mx + b has the letters m and b in it. Put numbers
@@ -72,11 +106,22 @@ Until it is on the releases page, the newest version to download is 0.9.3. There
 
 ### What you hear
 
+- Numbers with a comma between them are two numbers, also without a space after it: (1,2) is "1 comma,
+  2" and [0,10] is "the interval from 0 to 10". Before, equations from LaTeX files said "12" and
+  "010". Numbers such as 1,000 are still one number.
 - The two bars of an absolute value belong together, as in 2|x|^2 and ln|sec x + tan x| + C. Before,
   one of them was often said as "divides".
 - |A| is the "size of" a set, (a, b) is called an interval only where it can be one, and an
   antiderivative with its limits is "evaluated at" them.
+- f^(-1)(x) is "f inverse of x". Before, it was "the negative 1 power of f of x".
+- The power of a matrix no longer starts with "TEMP NAME of". The bar in Pr(A | B) is "given", and the
+  square brackets of a class such as [x]_R are said.
 - x_max and v_min are read. Before, an equation with one of them could not be read at all.
+
+### Web pages
+
+- A graph has its picture in a saved web page, and its words no longer say "Press Enter to explore it
+  by sound", which only works in the notebook.
 
 ### Graphs in PDFs made with LaTeX
 

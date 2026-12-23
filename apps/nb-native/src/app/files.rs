@@ -127,6 +127,7 @@ impl NotebookApp {
         self.announced_eq = None;
         self.graph = None;
         self.diagram = None;
+        self.matrix = None;
         self.focus_doc = true;
         self.sync_checks();
     }
@@ -223,13 +224,16 @@ impl NotebookApp {
         doc
     }
 
-    pub(super) fn export_docx(&mut self) {
-        let Some(p) = rfd::FileDialog::new().add_filter("Word document", &["docx"]).set_file_name(format!("{}.docx", self.nb.name)).ask_save() else {
+    pub(super) fn export_docx(&mut self, student: bool) {
+        let copy = student.then(|| crate::teacher::student_copy(self.preview.as_ref().unwrap_or(&self.nb)));
+        let nb = copy.as_ref().unwrap_or(&self.nb);
+        let Some(p) = rfd::FileDialog::new().add_filter("Word document", &["docx"]).set_file_name(format!("{}.docx", nb.name)).ask_save() else {
             return;
         };
-        let (bytes, problems) = crate::docx::make_docx(&self.doc_to_export(&self.nb), &self.nb.graphs, &self.nb.name);
+        let (bytes, problems) = crate::docx::make_docx(&self.doc_to_export(nb), &nb.graphs, &nb.name);
         let name = p.file_name().unwrap_or_default().to_string_lossy().into_owned();
         match std::fs::write(&p, bytes) {
+            Ok(()) if problems.is_empty() && student => self.say(format!("Saved the student copy as {name}.")),
             Ok(()) if problems.is_empty() => self.say(format!("Saved {name} as a Word document. Every equation is a Word equation.")),
             Ok(()) => self.say(format!(
                 "Saved {name} as a Word document, but {} could not be made into Word equations and are written as LaTeX text: {}",

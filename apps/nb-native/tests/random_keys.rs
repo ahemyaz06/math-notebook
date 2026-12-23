@@ -1,5 +1,5 @@
 //! Keys pressed at random in a document with three graphs of functions and one of vertices and
-//! edges, as a person might hit anything. After
+//! edges, now and then with a matrix being written, as a person might hit anything. After
 //! every key the document must still be whole: the caret inside the text, each graph on a line of
 //! its own with its description untouched. At the end it is saved and read back.
 //! Headless and silent; with MATH_NOTEBOOK_TEST=1 nothing can open on the screen (outside.rs).
@@ -124,6 +124,10 @@ fn any_key_anywhere() {
                 let (shift, ctrl) = (random.below(3) == 0, random.below(4) == 0);
                 let ctrl = ctrl && !matches!(key, S | P | N | W | Q | F9 | F3 | F4);
                 pressed.push(format!("{}{}{}", if ctrl { "Ctrl+" } else { "" }, if shift { "Shift+" } else { "" }, key.name()));
+                if random.below(60) == 0 {
+                    pressed.push("Matrix".into());
+                    app.run(Cmd::InsertMatrix, &ctx);
+                }
                 frame(&mut app, &ctx, press(key, shift, ctrl));
                 frame(&mut app, &ctx, let_go(key));
                 words_pasted |= ctrl && key == V && nb_native::clipboard::read_text().is_some_and(|t| t.contains("Description: "));

@@ -43,7 +43,7 @@ impl NotebookApp {
                     turn.keep = false;
                     self.begin_step();
                     let line = self.caret_line();
-                    let at = self.nb.doc.insert_table(line, r, c, *header);
+                    let at = self.nb.doc.insert_table(self.nb.doc.end_of_table(line), r, c, *header);
                     self.set_cursor = Some((at, at));
                     self.say(format!(
                         "Table with {c} {} and {r} {}{}. You are in the first cell. Tab moves to the next cell.",

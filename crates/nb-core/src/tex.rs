@@ -79,7 +79,7 @@ pub fn latex_to_speech_mathml(latex: &str, display: bool) -> Result<String, Stri
 pub fn latex_to_word_mathml(latex: &str, display: bool) -> Result<String, String> {
     latex_to_mathml(latex, display).map(|m| {
         let (maths, source) = m.split_at(m.find("<annotation").unwrap_or(m.len()));
-        crate::bars::bars_and_pairs(maths) + source
+        crate::bars::bars_and_pairs(&numbers_apart(maths)) + source
     })
 }
 
@@ -103,7 +103,7 @@ fn signs_as_said(mathml: &str) -> String {
     }
     // ⊕ marked as text (U+FE0E) is a bare sign too. ⌀ is "diameter", ∅ "empty set".
     m = m.replace('\u{fe0e}', "").replace('⌀', "∅");
-    m = crate::bars::bars_and_pairs(&m);
+    m = whole_things(&crate::bars::bars_and_pairs(&numbers_apart(&m)));
 
     let all = pieces(&m);
     let text = |i: usize| all.get(i).map_or("", |p| leaf_text(p));
@@ -146,6 +146,110 @@ fn signs_as_said(mathml: &str) -> String {
         }
     }
     out + source
+}
+
+/// Some things mean one thing only as a whole, and MathCAT reads them piece by piece: f^{-1} is the
+/// inverse of f, \exists! is "there exists exactly one", the bar of \Pr(A | B) is "given", [x] is
+/// the class of x and keeps its brackets, and the power of a matrix was "TEMP NAME of".
+fn whole_things(mathml: &str) -> String {
+    let all = pieces(mathml);
+    let text = |i: usize| all.get(i).map_or("", |p| leaf_text(p));
+    let is = |i: usize, start: &str| all.get(i).is_some_and(|p| p.starts_with(start));
+    let mut out = String::with_capacity(mathml.len() + 80);
+    let mut i = 0;
+    // where the group put around a matrix ends, and the brackets of the Pr that was read last
+    let mut group_ends = Vec::new();
+    let mut given = 0..0;
+    while i < all.len() {
+        let inverse = is(i, "<msup") && is(i + 1, "<mi") && ["f", "g", "h", "F", "G", "H"].contains(&text(i + 1)) && text(i + 3) == "−" && text(i + 4) == "1" && is(i + 5, "</mrow") && is(i + 6, "</msup");
+        let matrix = is(i, "<msup") && is(i + 1, "<mrow") && is(i + 2, "<mo fence") && is(i + 3, "<mtable");
+        let after_a_name = i > 0 && (is(i - 1, "<mi") || is(i - 1, "</mfrac") || text(i - 1) == "\u{2061}");
+        let class = all[i] == "<mrow>" && text(i + 1) == "[" && (is(i + 2, "<mi") || is(i + 2, "<mn")) && text(i + 3) == "]" && is(i + 4, "</mrow") && !after_a_name;
+        if text(i) == "Pr" && text(i + 1) == "\u{2061}" && is(i + 2, "<mrow") {
+            given = i + 2..end_of(&all, i + 2);
+        }
+        if inverse {
+            out += &all[i].replacen("<msup", r#"<msup intent="inverse:postfix($a)""#, 1);
+            i += 1;
+            out += &all[i].replacen("<mi", r#"<mi arg="a""#, 1);
+        } else if matrix && !["T", "t", "⊤"].contains(&text(end_of(&all, i + 1) + 1)) {
+            group_ends.push(end_of(&all, i + 1));
+            // 2M^n: with the group, MathCAT no longer puts the "times" there itself
+            if i > 0 && (is(i - 1, "<mi") || is(i - 1, "<mn") || is(i - 1, "</m") && !is(i - 1, "</mo")) {
+                out += "<mo intent=\"times\">\u{2062}</mo>";
+            }
+            out += all[i];
+            out += "<mrow><mo>\u{2063}</mo>";
+        } else if class {
+            out += r#"<mrow data-intent-property=":literal:">"#;
+        } else if text(i) == "∃" && text(i + 1) == "!" {
+            out += &format!(r#"<mrow intent="there-exists-exactly-one">{}{}</mrow><mo>&#x2063;</mo>"#, all[i], all[i + 1]);
+            i += 1;
+        } else if text(i) == "|" && given.contains(&i) {
+            out += r#"<mo intent="given" lspace="0.22em" rspace="0.22em" stretchy="false">|</mo>"#;
+        } else {
+            out += all[i];
+        }
+        if group_ends.contains(&i) {
+            out += "</mrow>";
+        }
+        i += 1;
+    }
+    out
+}
+
+/// Temml takes the comma of (1,2) into a number, as in 1,000: one number "1,2", and MathCAT said
+/// "12". Here they are two numbers with a comma between them, as (1, 2) with a space always was.
+/// A number whose digits stand in threes stays one, but not when it is all that a bracket holds:
+/// [1,100] is an interval, and {100,200,300} a set. After a name, as in C(1,250), it is a number.
+fn numbers_apart(mathml: &str) -> String {
+    let all = pieces(mathml);
+    // the nearest leaf on each side, over the tags of groups
+    let shown = |i: &usize| !leaf_text(all[*i]).trim_matches(['\u{2061}', '\u{2062}']).is_empty();
+    let before = |i: usize| (0..i).rev().find(shown);
+    let after = |i: usize| (i + 1..all.len()).find(shown);
+    let fence = |i: Option<usize>, form: &str| i.is_some_and(|i| all[i].contains(r#"fence="true""#) && all[i].contains(form));
+    let fills_a_bracket = |i: usize| {
+        let sign = before(i).filter(|&k| ["−", "-"].contains(&leaf_text(all[k])));
+        let open = before(sign.unwrap_or(i));
+        let named = || open.and_then(before).is_some_and(|k| all[k].starts_with("<mi"));
+        fence(open, r#"form="prefix""#) && fence(after(i), r#"form="postfix""#) && !(leaf_text(all[open.unwrap()]) == "(" && named())
+    };
+    let mut out = String::with_capacity(mathml.len() + 80);
+    for (i, piece) in all.iter().enumerate() {
+        let text = leaf_text(piece);
+        if !piece.starts_with("<mn") || !text.contains(',') || in_thousands(text) && (text.contains(",000") || !fills_a_bracket(i)) {
+            out.push_str(piece);
+            continue;
+        }
+        let list = text.split(',').map(|n| format!("<mn>{n}</mn>")).collect::<Vec<_>>().join(r#"<mo separator="true">,</mo>"#);
+        // (in a row it is part of the row; x_{1,2} and <semantics> hold one thing in its place)
+        out.push_str(&if row_around(&all, i) { list } else { format!("<mrow>{list}</mrow>") });
+    }
+    out
+}
+/// Is the element around this piece an <mrow>?
+fn row_around(all: &[&str], i: usize) -> bool {
+    let mut depth = 0;
+    for p in all[..i].iter().rev() {
+        if p.starts_with("</") {
+            depth += 1;
+        } else if !p.contains("</") && !p.ends_with("/>") {
+            if depth == 0 {
+                return p.starts_with("<mrow");
+            }
+            depth -= 1;
+        }
+    }
+    false
+}
+/// 1,000 or 12,500,000.5: one to three digits, and then three after every comma.
+fn in_thousands(number: &str) -> bool {
+    let whole = number.split('.').next().unwrap_or("");
+    let mut groups = whole.split(',');
+    let first = groups.next().unwrap_or("");
+    let digits = |g: &str| g.chars().all(|c| c.is_ascii_digit());
+    (1..=3).contains(&first.len()) && digits(first) && !first.starts_with('0') && groups.all(|g| g.len() == 3 && digits(g)) && !number[whole.len()..].contains(',')
 }
 
 /// MathML cut into its leaves (<mi>x</mi>, <mo ...>|</mo>) and its other tags.
@@ -423,5 +527,112 @@ mod signs_tests {
             let got = got.unwrap_or_default().replace([',', ';'], "");
             assert_eq!(got.split_whitespace().collect::<Vec<_>>().join(" "), *words, "{latex}");
         }
+    }
+}
+
+#[cfg(test)]
+mod number_tests {
+    use super::*;
+
+    /// The numbers and commas as MathCAT is given them, a space between two pieces.
+    fn numbers(latex: &str) -> String {
+        let m = latex_to_speech_mathml(latex, false).unwrap();
+        pieces(m.split("<annotation").next().unwrap()).iter().map(|p| leaf_text(p)).filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" ")
+    }
+
+    #[test]
+    fn a_comma_between_numbers_is_not_part_of_a_number() {
+        let cases = [
+            (r"(1,2)", "( 1 , 2 )"), // was "open paren 12 close paren"
+            (r"(-1,1]", "( − 1 , 1 ]"),
+            (r"[0,10]", "[ 0 , 10 ]"),
+            (r"\{1,2,3\}", "{ 1 , 2 , 3 }"),
+            (r"f(1,2)", "f ( 1 , 2 )"),
+            (r"1.5,2.5", "1.5 , 2.5"),
+            (r"1,2,\ldots,9", "1 , 2 , … , 9"),
+            (r"x_{1,2}", "x 1 , 2"),
+            // as many digits as in a thousand, but alone in a bracket: an interval, a pair, a set
+            (r"[0,100]", "[ 0 , 100 ]"),
+            (r"x \in (1,100)", "x ∈ ( 1 , 100 )"),
+            (r"\{100,200,300\}", "{ 100 , 200 , 300 }"),
+        ];
+        let wrong: Vec<_> = cases.iter().filter(|(l, want)| numbers(l) != *want).map(|(l, want)| format!("{l}: wanted {want}, got {}", numbers(l))).collect();
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
+
+    #[test]
+    fn a_thousand_is_one_number() {
+        for (latex, want) in [
+            (r"1,000", "1,000"),
+            (r"x = 12,500,000", "x = 12,500,000"),
+            (r"1,234.5", "1,234.5"),
+            (r"C(1,250) = 3", "C ( 1,250 ) = 3"),
+            (r"(1,000)", "( 1,000 )"),
+            (r"(1,250 + x)", "( 1,250 + x )"),
+        ] {
+            assert_eq!(numbers(latex), want, "{latex}");
+        }
+    }
+
+    /// x_{1,2} has its two numbers in the place for one thing: they need a group.
+    #[test]
+    fn a_place_for_one_thing_still_holds_one() {
+        let m = latex_to_speech_mathml(r"x_{1,2}", false).unwrap();
+        assert!(m.contains("<msub><mi>x</mi><mrow><mn>1</mn>") && m.contains("<mn>2</mn></mrow></msub>"), "{m}");
+        let m = latex_to_speech_mathml(r"1,2", false).unwrap();
+        assert!(m.contains("<semantics><mrow><mn>1</mn>"), "{m}");
+        // Word is given the numbers apart too: NVDA reads them there
+        assert!(latex_to_word_mathml(r"(1,2)", false).unwrap().contains("<mn>1</mn>"));
+        // what is drawn stays as it was
+        assert!(latex_to_mathml(r"(1,2)", false).unwrap().contains("<mn>1,2</mn>"));
+    }
+}
+
+#[cfg(test)]
+mod word_tests {
+    use super::*;
+
+    /// MathCAT's own words. Only with NVDA on this computer and MATH_NOTEBOOK_TEST_MATHCAT=1.
+    #[test]
+    fn inverse_classes_probability_and_powers_of_a_matrix() {
+        if std::env::var("MATH_NOTEBOOK_TEST_MATHCAT").as_deref() != Ok("1") {
+            return;
+        }
+        let cases = [
+            // was "the negative 1 power of f of x"
+            (r"f^{-1}(x)", "f inverse of x"),
+            (r"g^{-1}(x) = 2x", "g inverse of x is equal to 2 x"),
+            (r"f^{-1}(B)", "f inverse of cap b"),
+            (r"f \circ f^{-1}", "f composed with f inverse"),
+            (r"(f^{-1})'(x)", "open paren f inverse close paren prime times x"),
+            (r"x^{-1}", "x to the negative 1 power"),
+            (r"\sin^{-1}(x)", "inverse sine of x"),
+            // the brackets of a class were lost: "x sub cap r"
+            (r"[x]_{R}", "open bracket x close bracket sub cap r"),
+            (r"[a] = [b]", "open bracket a close bracket is equal to open bracket b close bracket"),
+            (r"[2] + [3] = [5]", "open bracket 2 close bracket plus open bracket 3 close bracket is equal to open bracket 5 close bracket"),
+            // (after d over dx the brackets only group, as before)
+            (r"\frac{d}{dx}[y] = 2x", "d over d x times y is equal to 2 x"),
+            (r"E[X] = 3", "cap e of cap x is equal to 3"),
+            (r"[0, 1]", "the interval from 0 to 1 including 0 and 1"),
+            // was "cap a divides cap b"
+            (r"\Pr(A \mid B)", "Pr of open paren cap a given cap b close paren"),
+            (r"\Pr(A | B) = 0.5", "Pr of open paren cap a given cap b close paren is equal to 0.5"),
+            (r"\gcd(a, b) \mid c", "gcd of open paren a comma b close paren divides c"),
+            // was "there exists factorial x"
+            (r"\exists! x \in A, P(x)", "there exists exactly one x is a member of cap a comma cap p of x"),
+            // was "TEMP NAME of the 2 by 2 matrix"
+            (r"\begin{bmatrix} 1 & 2 \\ 3 & 4 \end{bmatrix}^{2}", "the 2 by 2 matrix row 1 1 2 row 2 3 4 squared"),
+            (r"\begin{pmatrix} 1 & 2 \\ 3 & 4 \end{pmatrix}^{-1}", "the 2 by 2 matrix row 1 1 2 row 2 3 4 to the negative 1 power"),
+            (r"2\begin{pmatrix} 1 & 0 \\ 0 & 1 \end{pmatrix}^n", "2 times the 2 by 2 identity matrix to the n-th power"),
+            (r"\begin{pmatrix} 1 & 2 \\ 3 & 4 \end{pmatrix}^T", "the 2 by 2 matrix row 1 1 2 row 2 3 4 transpose"),
+        ];
+        let mathml: Vec<String> = cases.iter().map(|(latex, _)| latex_to_speech_mathml(latex, false).unwrap()).collect();
+        let said = crate::speech::speak(&mathml).unwrap();
+        let wrong: Vec<String> = cases.iter().zip(said).filter_map(|((latex, words), got)| {
+            let got = got.unwrap_or_default().replace([',', ';'], "").split_whitespace().collect::<Vec<_>>().join(" ");
+            (got != *words).then(|| format!("{latex}\n  wanted {words}\n  got    {got}"))
+        }).collect();
+        assert!(wrong.is_empty(), "{} of {} wrong:\n{}", wrong.len(), cases.len(), wrong.join("\n"));
     }
 }

@@ -75,7 +75,7 @@ impl NotebookApp {
         self.nb.doc.equation_near(self.caret())
     }
 
-    fn latex_at(&self, i: usize) -> &str {
+    pub(super) fn latex_at(&self, i: usize) -> &str {
         match &self.nb.doc.atoms[i].kind {
             AtomKind::Equation { latex, .. } => latex,
             _ => "",
@@ -92,10 +92,12 @@ impl NotebookApp {
     }
 
     /// The equation box: on the equation being edited, or for a new one that starts as a copy.
-    pub(super) fn open_equation_dialog(&mut self, editing: Option<usize>, copied: Option<String>) {
+    /// `below`: it goes on a line of its own under this one, which is made when the box is done
+    /// (Escape leaves the document as it was).
+    pub(super) fn open_equation_dialog(&mut self, editing: Option<usize>, copied: Option<String>, below: Option<usize>) {
         let latex = editing.map(|i| self.latex_at(i).to_string()).or(copied).unwrap_or_default();
         let (text, as_latex) = Self::editable(&latex);
-        self.dialog = Some(Dialog::Equation { text, editing, error: String::new(), first: true });
+        self.dialog = Some(Dialog::Equation { text, editing, below, error: String::new(), first: true });
         self.say(match (editing.is_some(), as_latex) {
             (true, true) => "Edit equation, as LaTeX: plain text would lose part of it. Press Enter when done.",
             (true, false) => "Edit equation. Type it as plain text or LaTeX, then press Enter.",
@@ -143,7 +145,8 @@ impl NotebookApp {
         let angles: Vec<String> = crate::equation::GREEK.iter().map(|g| format!("d{g}")).collect();
         let names = crate::equation::FUNCTIONS.iter().chain(crate::equation::GREEK).chain(NAMES).chain(&["dx", "dy", "dz", "dt", "du", "dr", "ds", "pi", "e"]).copied();
         let names: Vec<&str> = names.chain(angles.iter().map(String::as_str)).collect();
-        let known = |w: &str| crate::signs::is_word(w) || names.contains(&w.to_lowercase().as_str()) || Self::all_names(&w.to_lowercase(), &names);
+        let together: Vec<&str> = names.iter().copied().filter(|n| !crate::equation::GREEK_ALONE.contains(n)).collect();
+        let known = |w: &str| crate::signs::is_word(w) || names.contains(&w.to_lowercase().as_str()) || Self::all_names(&w.to_lowercase(), &together);
         let chars: Vec<char> = text.chars().collect();
         let mut i = 0;
         while i < chars.len() {
@@ -219,9 +222,22 @@ impl NotebookApp {
         self.say(if as_latex { "LaTeX." } else { "Plain text." });
     }
 
-    pub(super) fn finish_equation(&mut self, text: &str, editing: Option<usize>) -> Result<(), String> {
+    pub(super) fn finish_equation(&mut self, text: &str, editing: Option<usize>, below: Option<usize>) -> Result<(), String> {
         let latex = self.latex_of_box(text, editing)?;
-        self.put_equation(&latex, editing)
+        match below {
+            Some(line) if !latex.is_empty() => {
+                self.begin_step();
+                let (_, le) = self.nb.doc.line_range(line);
+                self.nb.doc.insert(le, "\n");
+                if self.nb.doc.blocks[line].row.is_some() {
+                    self.nb.doc.blocks[line + 1] = Block::paragraph();
+                }
+                self.cursor = (le + 1, le + 1);
+                self.place_equation(&latex, None, false);
+                Ok(())
+            }
+            _ => self.put_equation(&latex, editing),
+        }
     }
 
     /// This LaTeX as an equation: in place of one, or of what is selected.
@@ -229,12 +245,17 @@ impl NotebookApp {
         if latex.is_empty() {
             return Err("The equation is empty.".into());
         }
-        let unchanged = editing.filter(|i| self.latex_at(*i) == latex);
-        if unchanged.is_none() {
+        let unchanged = editing.is_some_and(|i| self.latex_at(i) == latex);
+        if !unchanged {
             self.begin_step();
         }
+        self.place_equation(latex, editing, unchanged);
+        Ok(())
+    }
+
+    fn place_equation(&mut self, latex: &str, editing: Option<usize>, unchanged: bool) {
         let (_, end) = match editing {
-            Some(i) if unchanged.is_some() => (0, self.nb.doc.atoms[i].end()),
+            Some(i) if unchanged => (0, self.nb.doc.atoms[i].end()),
             Some(i) => self.nb.doc.set_equation(i, latex),
             None => {
                 let (a, b) = self.selection();
@@ -257,7 +278,6 @@ impl NotebookApp {
         if !(self.uia_active() && self.dialog.is_some()) {
             self.say(words);
         }
-        Ok(())
     }
 
     /// Equations on a line: (latex) in order.

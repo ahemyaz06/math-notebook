@@ -10,12 +10,12 @@ pub enum Cmd {
     ImportPdf, ImportTex, ImportAny, GraphFromClipboard, SearchPdfs,
     Undo, Redo, Cut, Copy, Paste, PastePlain, SelectAll, Find, FindNext, FindPrevious, Replace,
     NextHeading, PreviousHeading, HeadingList, NextNote, PreviousNote,
-    InsertEquation, InsertGraph, DrawGraph, InsertDiagram, InsertTable, TableAddRow, TableAddColumn, TableDeleteRow,
+    InsertEquation, InsertGraph, DrawGraph, InsertDiagram, InsertMatrix, InsertTable, TableAddRow, TableAddColumn, TableDeleteRow,
     TableDeleteColumn, TableDelete, PageBreak,
     Bold, Italic, Underline, Heading1, Heading2, Heading3, NormalText, BulletList, NumberedList,
     EditEquation, ToEquation, ToPlainText, ToLatexText, ConvertMath, CopyEquationDown, CheckLine,
     Interval, ReadLine,
-    ExploreGraph, EditGraph, CopyGraphLatex, GraphWords, GraphWordsAll, GraphLineNumbers, GraphMenu,
+    ExploreGraph, EditGraph, GraphWords, GraphWordsAll, GraphLineNumbers, GraphMenu,
     GraphPlay, GraphNextPoint, GraphPreviousPoint, GraphNextFunction, GraphReadPoint, GraphDescribe,
     GraphSlope, GraphLimits, GraphBend, GraphSlopeSound, GraphScale, GraphDifference, GraphTangent,
     GraphNormal, GraphSecant, GraphWriteLine, GraphStep, GraphClose,
@@ -85,6 +85,7 @@ pub fn menus() -> Vec<(&'static str, Vec<Entry>)> {
         ]),
         ("&Insert", vec![
             Item("&Equation…", "Alt+=", Cmd::InsertEquation),
+            Item("&Matrix", "Ctrl+Alt+M", Cmd::InsertMatrix),
             Item("&Graph from equations…", "", Cmd::InsertGraph),
             Item("Graph to &draw on", "Ctrl+Shift+G", Cmd::DrawGraph),
             Item("Graph from &picture on the clipboard", "Ctrl+Alt+V", Cmd::GraphFromClipboard),
@@ -160,7 +161,7 @@ pub fn menus() -> Vec<(&'static str, Vec<Entry>)> {
             Item("&User guide", "", Cmd::UserGuide),
             Item("Sound &guide and lessons", "", Cmd::SoundGuide),
             Sep,
-            Item("Check for &updates", "", Cmd::CheckUpdates),
+            Item("&Check for updates", "", Cmd::CheckUpdates),
             Item("&About Math Notebook", "", Cmd::About),
         ]),
     ]
@@ -307,9 +308,9 @@ mod tests {
         }
         assert!(bad.is_empty(), "{bad:?}");
         // 50 menu keys, plus Cut, Copy, Paste and Select all (Ctrl+X, C, V, A), and the graph
-        // from a picture (Ctrl+Alt+V) and Search all PDFs (Ctrl+Shift+F)
+        // from a picture (Ctrl+Alt+V), Search all PDFs (Ctrl+Shift+F) and a matrix (Ctrl+Alt+M)
         let keyed = listed().iter().filter(|(_, k)| !k.is_empty()).count();
-        assert_eq!(keyed, 56);
+        assert_eq!(keyed, 57);
         let s = shortcuts();
         assert!(s.iter().any(|(k, c)| *c == Cmd::InsertEquation && k.alt && k.key == egui::Key::Equals));
         assert!(s.iter().any(|(k, c)| *c == Cmd::SaveAs && k.ctrl && k.shift && k.key == egui::Key::S));

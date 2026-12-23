@@ -315,3 +315,23 @@ fn delta_x_is_one_piece() {
         assert_eq!(plain_to_latex(&latex_to_plain(latex)).unwrap(), latex);
     }
 }
+
+/// The same capital or Greek letter above and below, both times with brackets: a function.
+#[test]
+fn the_same_function_above_and_below() {
+    typing(&[
+        ("E(X)/E(Y)", r"\frac{E(X)}{E(Y)}"),
+        ("2E(X)/E(Y)", r"\frac{2E(X)}{E(Y)}"),
+        ("E[X]/E[Y]", r"\frac{E[X]}{E[Y]}"),
+        ("phi(n)/phi(m)", r"\frac{\phi(n)}{\phi(m)}"),
+        ("C(n, k)/C(m, k)", r"\frac{C(n, k)}{C(m, k)}"),
+        ("T_1(a)/T_2(b)", r"\frac{T_{1}(a)}{T_{2}(b)}"),
+        // only the letter: as before
+        ("1/x(x + 1)", r"\frac{1}{x}(x + 1)"),
+        ("a(b + c)/a(d + e)", r"\frac{a(b + c)}{a}(d + e)"),
+        ("pi(b + c)/pi(d + e)", r"\frac{\pi(b + c)}{\pi}(d + e)"),
+        ("A/E(Y + 1)", r"\frac{A}{E}(Y + 1)"),
+        ("(E(X)/E)(Y)", r"\left( \frac{E(X)}{E} \right)(Y)"),
+    ]);
+    assert_eq!(latex_to_plain(r"\frac{E(X)}{E}(Y + 1)"), "((E(X))/E)(Y + 1)");
+}

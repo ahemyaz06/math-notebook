@@ -2,11 +2,13 @@
 //! - `equation`: equations as people type them (x^2 + 1) to LaTeX and back, and their intervals;
 //! - `graph`: functions from equations, their values, their points of interest and their description;
 //! - `draw`: graphs drawn as shapes, `sampled`: graphs known only as points, `walk`: going along one;
+//! - `grid`: a matrix written cell by cell;
 //! - `linecheck`: whether a line of working follows from the line above it (F9);
 //! - `signs`: the words and signs of discrete maths (p and q, A union B) and their LaTeX.
 pub mod draw;
 pub mod equation;
 pub mod graph;
+pub mod grid;
 pub mod linecheck;
 pub mod sampled;
 pub mod signs;

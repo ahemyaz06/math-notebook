@@ -8,9 +8,9 @@ pub(super) fn graph_prefix(line: &str) -> String {
 }
 
 impl NotebookApp {
-    /// A graph is open in place of the document, of either kind.
+    /// A graph of either kind, or a matrix, is open in place of the document.
     pub(super) fn inside_graph(&self) -> bool {
-        self.graph.is_some() || self.diagram.is_some()
+        self.graph.is_some() || self.diagram.is_some() || self.matrix.is_some()
     }
 
     pub(super) fn graph_line_at(&self, line: usize) -> Option<String> {
@@ -66,6 +66,7 @@ impl NotebookApp {
         let id = self.nb.new_graph_id();
         self.nb.set_graph(&id, &rec);
         self.begin_step();
+        let line = self.nb.doc.end_of_table(line);
         let (_, le) = self.nb.doc.line_range(line);
         self.nb.doc.insert(le, "\n");
         let text = crate::doc::graph_line_text("Graph", &rec.summary);
@@ -79,9 +80,10 @@ impl NotebookApp {
     }
 
     /// The empty line a new graph goes in: this one when it is blank (not the first, or nothing
-    /// could be typed above the graph), otherwise a new one after it.
+    /// could be typed above the graph), otherwise a new one after it, or after its table.
     pub(super) fn line_for_graph(&mut self, line: usize) -> usize {
-        if line > 0 && self.is_blank_line(line) {
+        let line = self.nb.doc.end_of_table(line);
+        if line > 0 && self.is_blank_line(line) && self.nb.doc.blocks[line].row.is_none() {
             let (ls, le) = self.nb.doc.line_range(line);
             self.nb.doc.delete(ls, le);
             return line;

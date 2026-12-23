@@ -265,6 +265,9 @@ fn a_sentence_about_sets_or_logic_stays_a_sentence() {
         "p or q but not both",
         "Integers",
         "Union",
+        "children and parents",
+        "p and children",
+        "chips or fish",
     ] {
         let start = format!("<p>{line}</p>");
         let (mut app, ctx) = setup(&start);
@@ -359,4 +362,40 @@ fn a_slope_over_an_angle_is_typed_on_a_line() {
         }
     }
     all_right(wrong);
+}
+
+/// Ctrl+T on a matrix gave "0 1 ; 1 0", which is no matrix any more.
+#[test]
+fn a_matrix_as_text_keeps_its_shape() {
+    let mut wrong = Vec::new();
+    for (latex, text, says) in [
+        (r"\begin{bmatrix} 0 & 1 \\ 1 & 0 \end{bmatrix}", "[[0, 1], [1, 0]]", "Plain text."),
+        (r"A^{2} = \begin{pmatrix} 1 & 2 \\ 3 & 4 \end{pmatrix}^{2}", "A^2 = ([[1, 2], [3, 4]])^2", "Plain text."),
+        (r"\begin{array}{c|c} p & q \\ \hline T & T \end{array}", r"\begin{array}{c|c} p & q \\ \hline T & T \end{array}", "LaTeX, because plain text cannot hold this table."),
+        // the rest as before, also when something small is lost
+        (r"x^{2}", "x^2", "Plain text."),
+        (r"y = \hat{x}", "y = hat x", "Plain text."),
+    ] {
+        let (mut app, ctx) = setup(&equation(latex));
+        app.run(Cmd::ToPlainText, &ctx);
+        frames(&mut app, &ctx, 1, vec![]);
+        if app.nb.doc.text.trim() != text || app.status() != says {
+            wrong.push(format!("{latex}: {:?}, said {}", app.nb.doc.text, app.status()));
+        }
+    }
+    all_right(wrong);
+}
+
+/// A line of typed rows becomes a matrix, and a slip in it is named.
+#[test]
+fn typed_rows_become_a_matrix() {
+    for (line, latex, says) in [
+        ("A = [[1, 2], [3, 4]]", r"A = \begin{bmatrix} 1 & 2 \\ 3 & 4 \end{bmatrix}", "Equation."),
+        ("[[1, 2], [3]]", "", "Still plain text: Row 1 of the matrix has 2 columns and row 2 has 1. Every row needs as many."),
+    ] {
+        let (mut app, ctx) = setup(&format!("<p>{line}</p>"));
+        app.run(Cmd::ToEquation, &ctx);
+        frames(&mut app, &ctx, 1, vec![]);
+        assert_eq!((equations(&app).join(" "), app.status().to_string()), (latex.to_string(), says.to_string()), "{line}");
+    }
 }

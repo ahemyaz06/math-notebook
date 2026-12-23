@@ -32,8 +32,8 @@ impl NotebookApp {
                 self.say(format!("Column added to the right; you are in column {}.", col + 2));
             }
             Cmd::TableDeleteRow if doc.table_lines(line).len() > 1 => {
+                let left = doc.table_lines(line).len() - 1;
                 let to = doc.delete_row(line);
-                let left = doc.table_lines(to.min(doc.blocks.len() - 1)).len();
                 let to = if doc.blocks[to].row.is_some() { to } else { to.saturating_sub(1) };
                 let b = doc.cell_bounds(to);
                 let (s, _) = b[col.min(b.len() - 1)];

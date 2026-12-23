@@ -71,9 +71,11 @@ The keys are Word's, so most of what you know from Word works here.
 - Bold, italic, underline: Ctrl+B, Ctrl+I, Ctrl+U. The status line says "Bold on" or "off".
 - Headings: Ctrl+Alt+1, 2 and 3 for levels 1 to 3. Ctrl+Alt+0 goes back to normal text.
 - Lists: Ctrl+Shift+L for bullets, Ctrl+Shift+7 for numbers. Tab and Shift+Tab move an item in
-  and out a level. Enter on an empty item ends the list.
+  and out a level. Enter on an empty item ends the list. With several lines selected, headings and
+  lists change all of them.
 - Tables: Insert > Table asks for columns, rows and a header row. Tab and Shift+Tab move between
-  cells, and Tab in the last cell adds a row. Format > Table adds and deletes rows and columns.
+  cells, Tab in the last cell adds a row, and Enter adds a row below. Format > Table adds and deletes
+  rows and columns; Delete and Backspace only change the words in the cells.
 - Page break: Ctrl+Enter.
 - Find and replace: Ctrl+F finds (Enter goes to the match), F3 and Shift+F3 find again, Ctrl+H
   replaces one or all. Tools > Word count counts words.
@@ -144,7 +146,8 @@ For discrete mathematics, type the word and it becomes the sign. NVDA then says 
   "And" goes before "or", and "implies" and "iff" come last, so p or q implies r means
   (p or q) implies r. Brackets work as usual: not (p and q).
 - For all and there exists: forall x in integers, x^2 >= 0. Also exists x, and not exists x.
-  "For all x" and "there exists x" with a space work too.
+  "For all x" and "there exists x" with a space work too. exists! x means that there is exactly
+  one.
 - Sets: x in A, x not in A, A union B, A intersect B, A setminus B (what is in A but not in B),
   A times B, emptyset. A subseteq B: every member of A is in B. A subset B: the same, and most
   books mean that A and B are not equal. overline(A) or bar(A) draws a line over A, for its
@@ -156,14 +159,19 @@ For discrete mathematics, type the word and it becomes the sign. NVDA then says 
   Bars around a number or a function are its absolute value, as in calculus.
 - Whole numbers: 3 divides 12, 5 not divides 12, 17 mod 5, 17 equiv 5 (mod 12), gcd(12, 18),
   lcm(4, 6), and n choose k or binom(n, k).
-- Others: f circ g (f composed with g), deg(v), a sim b, G cong H.
+- Probability: Pr(A), and Pr(A | B), the probability of A given B.
+- Others: f circ g (f composed with g), deg(v), a sim b, G cong H, chi(G), psi(n).
+- A matrix, numbers in rows and columns, is typed row by row. Each row has its own square brackets,
+  and there is one more pair around all of them: [[1, 2], [3, 4]] has 1 and 2 in its first row, and
+  3 and 4 in its second. ([[1, 2], [3, 4]]) draws round brackets around it, and |[[1, 2], [3, 4]]|
+  is its determinant. Every row needs as many numbers as the first.
 
 Things to know:
 
 - Between two comparisons, such as x = 2 or x = 3, "or" and "and" stay words, as calculus books
   print them. In logic and with sets they are the signs.
 - A line with ordinary words, such as "A is a subset of B", stays text.
-- F9 and graphs do not work with these signs: F9 says "Could not check", and Ctrl+G says which sign
+- F9 and graphs do not work with these signs or with a matrix: F9 says "Could not check", and Ctrl+G says which sign
   cannot be graphed.
 
 ### Reading and changing an equation
@@ -570,6 +578,45 @@ move a point or change a number.
   does, so it is as clear to hear as the function. Tab then says "on its own scale", its notes are
   not higher or lower than the other functions' in the same way, and N plays its lowest and highest
   note. The same holds for a difference made with minus.
+
+## Matrices
+
+A matrix is a block of numbers in rows and columns. Rows go across, columns go down, and "2 by 3"
+means 2 rows and 3 columns. The number in row 1, column 2 is called the entry 1, 2.
+
+Ctrl+Alt+M, or Insert > Matrix, opens an empty one with 5 rows and 5 columns. You begin at row 1,
+column 1:
+
+- Type a number, such as 24, and press Right for the next column. Enter is only for the next row: it
+  goes to its first column. What you type on a full cell takes the place of what was there.
+- The arrows go from cell to cell and say what is in each. Home and End go to the first and last
+  column. Space says the row and the column again.
+- Tab goes to the number of rows, Tab again to the number of columns, and once more back to the
+  cells. Up and Down change the number by one, up to 20. When you take a row away that had numbers,
+  you hear so, and Up brings it back with them.
+- You do not have to set the size first. Empty rows and columns at the end are left out, unless you
+  chose the number yourself.
+- A cell can hold a fraction, a power or a letter too: 1/2, x^2, a. Only j and k are commands: press
+  F2 first to type them. F2 is for spaces too, and ends when you leave the cell.
+- Ctrl+Enter puts the matrix in the document, as an equation. When a cell between the numbers is
+  empty, or cannot be read, you are told and taken to it; nothing is filled in for you.
+- Escape goes back without it. When you have typed something, it asks you to press Escape again.
+
+To hear a line of numbers:
+
+- J reads the row you are in, and Ctrl+J the column.
+- Shift+J reads the diagonal through your cell, down to the right, with the row and column of each
+  number. Shift+J again reads the one down to the left.
+- K multiplies the numbers of the line you read last: "Main diagonal: 1 times 4 is 4".
+
+For example, a 2 by 2 matrix has a number called its determinant: the product of the main diagonal
+minus the product of the other one. In the matrix with 1, 2 in the first row and 3, 4 in the second,
+Shift+J and K at row 1, column 1 give 4. Go to row 1, column 2: Shift+J twice and K give 6. 4 minus
+6 is minus 2.
+
+Ctrl+E on a matrix in the document opens it in this way again, with A = or a power beside it left as
+it is. Ctrl+E once more opens all of it as text, where you can write something beside it. An equation
+with two matrices in it opens as text at once.
 
 ## Graphs of vertices and edges
 

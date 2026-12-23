@@ -13,8 +13,10 @@ pub const FUNCTIONS: &[&str] = &[
 const DIFFERENTIALS: &[&str] = &["dx", "dy", "dz", "dt", "du", "dr", "ds", "dA", "dV"];
 pub const GREEK: &[&str] = &[
     "alpha", "beta", "gamma", "delta", "Delta", "epsilon", "theta", "Theta", "lambda", "mu", "pi", "Pi",
-    "rho", "sigma", "Sigma", "tau", "phi", "omega", "Omega",
+    "rho", "sigma", "Sigma", "tau", "phi", "chi", "psi", "omega", "Omega",
 ];
+/// Greek letters read only when they stand alone: "children" and "chip" are words.
+pub const GREEK_ALONE: &[&str] = &["chi", "psi"];
 
 fn alias(name: &str) -> &str {
     match name {
@@ -74,7 +76,7 @@ fn pasted(ch: char) -> Option<&'static str> {
         '·' => "*", '×' => "*", '−' => "-", '÷' => "/", '²' => "^2", '³' => "^3", 'α' => "alpha", 'β' => "beta",
         'γ' => "gamma", 'δ' => "delta", 'Δ' => "Delta", 'ε' => "epsilon", 'θ' => "theta", 'Θ' => "Theta",
         'λ' => "lambda", 'μ' => "mu", 'Π' => "Pi", 'ρ' => "rho", 'σ' => "sigma", 'Σ' => "Sigma", 'τ' => "tau",
-        'φ' => "phi", 'ω' => "omega", 'Ω' => "Omega",
+        'φ' => "phi", 'χ' => "chi", 'ψ' => "psi", 'ω' => "omega", 'Ω' => "Omega",
         _ => return None,
     })
 }
@@ -144,6 +146,7 @@ pub fn first_sign(n: &Node) -> Option<String> {
         Node::Sym(l) if l.starts_with("\\pmod{") => Some("mod"),
         // 30^circ, 156^circ F
         Node::Sym(l) if l == "\\circ" => Some("degrees"),
+        Node::Sym(l) if MATRICES.iter().any(|m| l.starts_with(&format!("\\begin{{{m}}}"))) => Some("matrix"),
         Node::Sym(l) => signs::by_latex(l).filter(|s| s.kind == Kind::Alone).map(|s| s.words[0]).or_else(|| {
             signs::BUILDERS.iter().find(|(_, latex)| l.strip_prefix(latex).is_some_and(|rest| rest.starts_with('{'))).map(|(word, _)| *word)
         }),
@@ -167,6 +170,16 @@ fn err<T>(m: impl Into<String>) -> R<T> {
 }
 fn b(n: Node) -> Box<Node> {
     Box::new(n)
+}
+
+/// The matrices typed text can write: [[1, 2], [3, 4]], the same in round brackets, and in bars.
+const MATRICES: [&str; 3] = ["bmatrix", "pmatrix", "vmatrix"];
+
+/// A matrix in square brackets with other signs around it: ([[1, 2]]) is one in round brackets.
+fn matrix_in(inner: &Node, kind: &str) -> Option<Node> {
+    let Node::Sym(l) = inner else { return None };
+    let cells = l.strip_prefix("\\begin{bmatrix}")?.strip_suffix("\\end{bmatrix}")?;
+    Some(Node::Sym(format!("\\begin{{{kind}}}{cells}\\end{{{kind}}}")))
 }
 
 fn is_relation(t: Option<&str>) -> bool {
@@ -201,12 +214,16 @@ fn tokenize(text: &str) -> R<Vec<String>> {
 }
 
 fn split_word(word: &str) -> Vec<String> {
+    if GREEK_ALONE.contains(&word) {
+        return vec![word.into()];
+    }
     let mut known: Vec<&str> = FUNCTIONS
         .iter()
         .chain(GREEK)
         .chain(SYMBOL_WORDS)
         .chain(LARGE_WORDS)
         .copied()
+        .filter(|w| !GREEK_ALONE.contains(w))
         .chain(["sqrt", "abs", "cbrt", "root", "text", "floor", "ceil", "cases"])
         .collect();
     known.sort_by_key(|k| std::cmp::Reverse(k.len()));
@@ -214,7 +231,7 @@ fn split_word(word: &str) -> Vec<String> {
     let mut rest = word;
     while !rest.is_empty() {
         // dtheta is d theta, not dt and four letters more
-        if rest.strip_prefix('d').is_some_and(|r| GREEK.iter().any(|g| r.starts_with(g))) {
+        if rest.strip_prefix('d').is_some_and(|r| GREEK.iter().any(|g| r.starts_with(g) && (r == *g || !GREEK_ALONE.contains(g)))) {
             out.push("d".into());
             rest = &rest[1..];
         } else if let Some(hit) = known.iter().find(|k| rest.starts_with(**k)) {
@@ -608,7 +625,7 @@ impl Parser {
                 left = Node::Mul { explicit: true, left: b(left), right: b(r) };
             } else if self.eat("/") {
                 let mut r = self.unary()?;
-                if self.peek() == Some("(") && is_called(&r, self.in_brackets()) {
+                if self.peek() == Some("(") && is_called(&r, self.in_brackets()) || matches!(self.peek(), Some("(" | "[")) && same_function(&left, &r) {
                     r = Node::Mul { explicit: false, left: b(r), right: b(self.unary()?) };
                 }
                 left = Node::Frac { num: b(left), den: b(r) };
@@ -830,7 +847,61 @@ impl Parser {
             ));
         }
         self.expect(&close.to_string())?;
+        if open == '('
+            && let Some(matrix) = matrix_in(&inner, "pmatrix")
+        {
+            return Ok(matrix);
+        }
         Ok(Node::Paren { open, close, inner: b(inner) })
+    }
+    /// After a [, are the next brackets the rows of a matrix: [1, 2], [3, 4]] and nothing between
+    /// them? One number alone, [[x]], is x in two brackets. Only looked at, not read: reading it
+    /// both ways would double the work with every bracket inside another.
+    fn at_rows(&self) -> bool {
+        let (mut i, mut rows, mut comma) = (self.i, 0, false);
+        while self.tokens.get(i).is_some_and(|t| t == "[") {
+            let mut open = 0;
+            let end = (i..self.tokens.len()).find(|k| {
+                let t = self.tokens[*k].as_str();
+                open += ["(", "[", "{"].contains(&t) as i32 - [")", "]", "}"].contains(&t) as i32;
+                comma |= t == "," && open == 1;
+                open == 0
+            });
+            let Some(end) = end else { return false };
+            rows += 1;
+            match self.tokens.get(end + 1).map(|t| t.as_str()) {
+                Some("]") => return self.tokens[end] == "]" && (rows > 1 || comma),
+                Some(",") => i = end + 2,
+                _ => return false,
+            }
+        }
+        false
+    }
+    /// A matrix after its first [: a row in brackets, a comma, and the next row.
+    fn matrix(&mut self) -> R<Node> {
+        let mut rows: Vec<Vec<String>> = Vec::new();
+        loop {
+            self.expect("[")?;
+            let cells = match self.group_inner("]")? {
+                Node::List(cells) => cells,
+                one => vec![one],
+            };
+            if !cells.iter().all(|c| bars_stand(c, true)) {
+                return err(LONE_BAR);
+            }
+            rows.push(cells.iter().map(to_latex).collect());
+            if !self.eat(",") {
+                break;
+            }
+        }
+        self.expect("]")?;
+        let columns = rows[0].len();
+        if let Some(k) = rows.iter().position(|r| r.len() != columns) {
+            let s = if columns == 1 { "" } else { "s" };
+            return err(format!("Row 1 of the matrix has {columns} column{s} and row {} has {}. Every row needs as many.", k + 1, rows[k].len()));
+        }
+        let rows: Vec<String> = rows.iter().map(|r| r.join(" & ")).collect();
+        Ok(Node::Sym(format!("\\begin{{bmatrix}} {} \\end{{bmatrix}}", rows.join(" \\\\ "))))
     }
     /// Everything up to the closing bracket, with its commas.
     fn relation_list(&mut self) -> R<Node> {
@@ -952,6 +1023,7 @@ impl Parser {
             return Ok(Node::Sym("\\underline{\\qquad}".into()));
         }
         match t.as_str() {
+            "[" if self.at_rows() => return self.matrix(),
             "(" => return self.group('(', ')'),
             "[" => return self.group('[', ']'),
             "{" => return self.group('{', '}'),
@@ -960,7 +1032,7 @@ impl Parser {
                 let inner = self.sum(false)?;
                 self.expect("|")?;
                 self.abs_open -= 1;
-                return Ok(Node::Abs(b(inner)));
+                return Ok(matrix_in(&inner, "vmatrix").unwrap_or_else(|| Node::Abs(b(inner))));
             }
             "sqrt" | "abs" | "cbrt" => {
                 let arg = if self.peek() == Some("(") {
@@ -1313,7 +1385,7 @@ pub fn to_latex(n: &Node) -> String {
         Node::Fn { name, power, arg, base } => {
             const PLAIN: &[&str] = &[
                 "arcsin", "arccos", "arctan", "sinh", "cosh", "tanh", "sin", "cos", "tan", "sec", "csc", "cot", "ln",
-                "log", "exp", "max", "min", "gcd", "deg",
+                "log", "exp", "max", "min", "gcd", "deg", "det", "Pr",
             ];
             let mut s = if PLAIN.contains(&name.as_str()) { format!("\\{name}") } else { format!("\\operatorname{{{name}}}") };
             if let Some(x) = base {
@@ -1393,10 +1465,13 @@ fn bars_stand(n: &Node, statement: bool) -> bool {
             Node::Join { sign, left, right } if sign == "\\mid" => bars_stand(left, false) && bars_stand(right, true),
             inner => bars_stand(inner, true),
         },
-        // P(A | B), Pr(X = 2 | Y = 3): what is said of events, which have capital letters
+        // (Pr is a name of its own)
+        Node::Fn { name, arg, .. } if name == "Pr" && let Node::Paren { open: '(', inner, .. } = &**arg && let Node::Join { sign, left: event, right: given } = &**inner && sign == "\\mid" => {
+            is_event(event) && is_event(given) && bars_stand(event, false) && bars_stand(given, false)
+        }
+        // P(A | B), P(X = 2 | Y = 3): what is said of events, which have capital letters
         Node::Mul { left, right, .. } if let Node::Paren { open: '(', inner, .. } = &**right && let Node::Join { sign, left: event, right: given } = &**inner && sign == "\\mid" => {
-            let capital = |n: &Node| to_latex(n).trim_start_matches(['\\', '(', '{']).trim_start_matches("overline{").starts_with(|c: char| c.is_ascii_uppercase());
-            capital(leftmost(left)) && capital(event) && capital(given) && bars_stand(event, false) && bars_stand(given, false)
+            is_event(leftmost(left)) && is_event(event) && is_event(given) && bars_stand(event, false) && bars_stand(given, false)
         }
         // the sum over every d that divides n
         Node::Large { latex, sub, sup, body } if latex == "\\sum" || latex == "\\prod" => {
@@ -1405,7 +1480,11 @@ fn bars_stand(n: &Node, statement: bool) -> bool {
         n => n.parts().into_iter().all(|p| bars_stand(p, false)),
     }
 }
-/// The first piece of a product: P of P r (A | B).
+/// Written with a capital letter: A, \overline{A}, X = 2.
+fn is_event(n: &Node) -> bool {
+    to_latex(n).trim_start_matches(['\\', '(', '{']).trim_start_matches("overline{").starts_with(|c: char| c.is_ascii_uppercase())
+}
+/// The first piece of a product: P of P(A | B).
 fn leftmost(mut n: &Node) -> &Node {
     while let Node::Mul { left, .. } = n {
         n = left;
@@ -1590,16 +1669,34 @@ fn has_letter(n: &Node, test: &dyn Fn(&str) -> bool) -> bool {
     }
 }
 
-/// After a division sign, are the brackets that follow this letter part of it? f(x)/g(x) is f of x
-/// over g of x; but 1/x(x + 1) is 1/x times x + 1, as 1/2x is half of x, and in the difference
-/// quotient 1/h(f(x + h) - f(x)) h is a number.
-fn is_called(letter: &Node, inside: &[String]) -> bool {
+/// The letter of f, f', f_1 or f^2, without the \ of a Greek one.
+fn name_of(letter: &Node) -> Option<&str> {
     let mut head = letter;
     while let Node::Prime(a) | Node::Sub { base: a, .. } | Node::Pow { base: a, .. } = head {
         head = a;
     }
-    let (Node::Var(name) | Node::Sym(name)) = head else { return false };
-    let name = name.trim_start_matches('\\');
+    let (Node::Var(name) | Node::Sym(name)) = head else { return None };
+    Some(name.trim_start_matches('\\'))
+}
+
+/// E(X)/E(Y): a capital or Greek letter that has brackets above the line is a function, and has
+/// its brackets below it too. (With a small letter, a(b + c)/a, it can as well be a number.)
+fn same_function(above: &Node, letter: &Node) -> bool {
+    let Node::Mul { explicit: false, left, right } = above else { return false };
+    let mut before = &**left;
+    while let Node::Mul { right, .. } | Node::Neg(right) = before {
+        before = right;
+    }
+    let brackets = if let Node::Pow { base, .. } = &**right { base } else { right };
+    let capital = |n: &str| n.len() == 1 && n.starts_with(|c: char| c.is_ascii_uppercase()) || GREEK.contains(&n) && n != "pi";
+    matches!(&**brackets, Node::Paren { open: '(' | '[', .. }) && !matches!(letter, Node::Pow { .. }) && name_of(letter).is_some_and(|n| capital(n) && name_of(before) == Some(n))
+}
+
+/// After a division sign, are the brackets that follow this letter part of it? f(x)/g(x) is f of x
+/// over g of x; but 1/x(x + 1) is 1/x times x + 1, as 1/2x is half of x, and in the difference
+/// quotient 1/h(f(x + h) - f(x)) h is a number.
+fn is_called(letter: &Node, inside: &[String]) -> bool {
+    let Some(name) = name_of(letter) else { return false };
     if ["f", "g"].contains(&name) {
         return true;
     }
@@ -1670,9 +1767,74 @@ fn sign_at(src: &[char], name: &str, i: usize) -> R<Option<(&'static signs::Sign
             let (arg, a) = read_arg(src, i)?;
             (format!("\\not{}", arg.trim()), a)
         }
+        // \exists! is one sign: there is exactly one
+        "exists" if src.get(i) == Some(&'!') => ("\\exists!".into(), i + 1),
         _ => (format!("\\{name}"), i),
     };
     Ok(signs::by_latex(&latex).map(|s| (s, end)))
+}
+
+/// The cells of a matrix in LaTeX, row by row, from after its \begin{...}, and where its \end{...}
+/// ends. None when a cell is empty or the rows are not equally long: that cannot be typed.
+fn matrix_cells(src: &[char], from: usize) -> Option<(Vec<Vec<String>>, usize)> {
+    let mut rows = vec![vec![String::new()]];
+    let (mut braces, mut inside) = (0, 0);
+    let mut i = from;
+    while i < src.len() {
+        let is = |word: &str| src[i..].iter().take(word.len()).copied().eq(word.chars());
+        let mut taken = 1;
+        if is("\\end") {
+            if inside == 0 {
+                let end = read_arg(src, i + 4).ok()?.1;
+                if rows.len() > 1 && rows.last()?.iter().all(|c| c.trim().is_empty()) {
+                    rows.pop(); // (a \\ after the last row)
+                }
+                let even = rows.iter().all(|r| r.len() == rows[0].len() && r.iter().all(|c| !c.trim().is_empty()));
+                return even.then_some((rows, end));
+            }
+            inside -= 1;
+        } else if is("\\begin") {
+            inside += 1;
+        } else if braces == 0 && inside == 0 && is("\\\\") {
+            rows.push(vec![String::new()]);
+            i += 2;
+            continue;
+        } else if braces == 0 && inside == 0 && src[i] == '&' {
+            rows.last_mut()?.push(String::new());
+            i += 1;
+            continue;
+        } else if src[i] == '\\' {
+            taken = 2; // (\{ and \& are signs)
+        }
+        braces += (src[i] == '{') as i32 - (src[i] == '}') as i32;
+        rows.last_mut()?.last_mut()?.extend(&src[i..(i + taken).min(src.len())]);
+        i += taken;
+    }
+    None
+}
+
+/// The matrix in an equation, cell by cell, and what stands before and after it.
+pub struct MatrixInLatex {
+    pub kind: String,
+    pub rows: Vec<Vec<String>>,
+    pub before: String,
+    pub after: String,
+}
+
+/// The one matrix in this LaTeX: none when there are more, or another table beside or inside it.
+pub fn matrix_in_latex(latex: &str) -> Option<MatrixInLatex> {
+    let mut begins = latex.match_indices("\\begin");
+    let (at, _) = begins.next()?;
+    if begins.next().is_some() {
+        return None;
+    }
+    let src: Vec<char> = latex[at..].chars().collect();
+    let (kind, from) = read_arg(&src, 6).ok()?;
+    if !MATRICES.contains(&kind.as_str()) {
+        return None;
+    }
+    let (rows, end) = matrix_cells(&src, from)?;
+    Some(MatrixInLatex { kind, rows, before: latex[..at].into(), after: src[end..].iter().collect() })
 }
 
 /// LaTeX -> what you would type. `\frac{1}{x^{2}}` -> `1/x^2`.
@@ -1794,6 +1956,7 @@ pub fn latex_to_plain_checked(latex: &str) -> R<String> {
                     None
                 };
                 let rest = slice(&src, bb, src.len());
+                let same = || same_function(&parse_plain(&top).ok()?, &parse_plain(&bottom).ok()?).then_some(());
                 let called = || {
                     let brackets = read_brackets(&rest)?;
                     let inside = Parser::new(&latex_to_plain_checked(&brackets).ok()?).ok()?.tokens;
@@ -1801,6 +1964,7 @@ pub fn latex_to_plain_checked(latex: &str) -> R<String> {
                 };
                 let beside = out.trim_end().ends_with('/')
                     || called() == Some(true)
+                    || rest.trim_start().trim_start_matches("\\left").starts_with(['(', '[']) && same().is_some()
                     || crate::re(r"^\s*(?:/|\^|!|'|\\div([^A-Za-z]|$))").is_match(&rest)
                     || after_function(&out)
                     || after_slope_sign(&out);
@@ -1875,6 +2039,20 @@ pub fn latex_to_plain_checked(latex: &str) -> R<String> {
             } else if n == "begin" || n == "end" {
                 let (env, a) = read_arg(&src, i)?;
                 i = a;
+                if n == "begin"
+                    && (MATRICES.contains(&env.as_str()) || env == "matrix")
+                    && let Some((rows, end)) = matrix_cells(&src, a)
+                {
+                    let row = |r: &Vec<String>| Ok(format!("[{}]", r.iter().map(|c| latex_to_plain_checked(c)).collect::<R<Vec<_>>>()?.join(", ")));
+                    let typed = format!("[{}]", rows.iter().map(row).collect::<R<Vec<_>>>()?.join(", "));
+                    out += &match env.as_str() {
+                        "pmatrix" => format!("({typed})"),
+                        "vmatrix" => format!("|{typed}|"),
+                        _ => typed,
+                    };
+                    i = end;
+                    continue;
+                }
                 if n == "begin" && (env.contains("array") || env.contains("tabular")) && src.get(i) == Some(&'{') {
                     i = read_group(&src, i)?.1;
                 }

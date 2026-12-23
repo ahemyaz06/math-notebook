@@ -108,8 +108,6 @@ impl NotebookApp {
             self.write_graph_line(line);
             self.nb.doc.revision += 1;
         } else {
-            // (in a table: after its last row, or the graph would cut the table in two)
-            let line = self.nb.doc.table_lines(line).last().copied().unwrap_or(line);
             let line = self.line_for_graph(line);
             let words = rec["summary"].as_str().unwrap_or("");
             self.fill_graph_line(line, &id, &crate::doc::line_of_graph(&rec, "Graph", words));
