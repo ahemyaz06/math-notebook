@@ -45,7 +45,7 @@ impl NotebookApp {
         self.copied = (html, self.nb.graphs.iter().filter(|(id, _)| ids.contains(&id.as_str())).cloned().collect());
         if cut {
             self.begin_step();
-            self.nb.doc.delete(a, b);
+            self.nb.doc.erase(a, b);
             let at = self.nb.doc.cursor_fix.take().unwrap_or(a);
             self.set_cursor = Some((at, at));
         }
@@ -77,7 +77,7 @@ impl NotebookApp {
         }
         self.begin_step();
         if a != b {
-            self.nb.doc.delete(a, b);
+            self.nb.doc.erase(a, b);
         }
         let at = self.nb.doc.cursor_fix.take().unwrap_or(a);
         let in_a_cell = self.nb.doc.blocks[self.nb.doc.line_of(at)].row.is_some();
@@ -147,7 +147,7 @@ impl NotebookApp {
         }
     }
 
-    /// Ctrl+V of a picture, Edit > Graph from picture: the picture reader reads it on a thread of
+    /// Ctrl+V of a picture, Insert > Graph from picture: the picture reader reads it on a thread of
     /// its own, at most `limit`; `poll_paste` puts it in when it is read. The window goes on.
     pub fn paste_picture(&mut self, bytes: Vec<u8>, limit: Duration) {
         if self.pasting.is_some() {
@@ -217,6 +217,7 @@ impl NotebookApp {
         let first = if self.nb.doc.line_text(line).trim().is_empty() && self.nb.doc.blocks[line].tag == "p" {
             line
         } else {
+            let line = self.nb.doc.end_of_table(line);
             let (_, le) = self.nb.doc.line_range(line);
             self.nb.doc.insert(le, "\n");
             line + 1

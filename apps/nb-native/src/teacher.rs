@@ -23,8 +23,8 @@ pub fn hide_lines(doc: &mut Document, a: usize, b: usize) -> String {
         }
     }
     doc.revision += 1;
-    let what = if a == b { "This line".to_string() } else { format!("{} lines", b - a + 1) };
-    if all { format!("{what} shown to students again.") } else { format!("{what} hidden from students: it is left out of the student copy.") }
+    let (what, left_out) = if a == b { ("This line".to_string(), "it is") } else { (format!("{} lines", b - a + 1), "they are") };
+    if all { format!("{what} shown to students again.") } else { format!("{what} hidden from students: {left_out} left out of the student copy.") }
 }
 
 /// Ctrl+F9: the selected words hidden (students see a blank), or shown again when the caret is
@@ -41,6 +41,9 @@ pub fn hide_words(doc: &mut Document, a: usize, b: usize) -> String {
     }
     if doc.line_of(a) != doc.line_of(b.saturating_sub(1).max(a)) {
         return "Select words within one line; to hide whole lines, use Hide this line from students.".into();
+    }
+    if doc.text.chars().skip(a).take(b - a).any(|c| c == '\t') {
+        return "Select words within one cell; to hide the whole row, use Hide this line from students.".into();
     }
     // a selection that cuts an equation takes all of it
     let (mut a, mut b) = (a, b);
@@ -71,8 +74,9 @@ pub fn hide_words(doc: &mut Document, a: usize, b: usize) -> String {
     format!("Hidden from students: {}. In the student copy they see a blank, {BLANK}.", words.trim())
 }
 
-/// An answer box after line `line`; returns the new line's number.
+/// An answer box after line `line` (in a table, after the table); returns the new line's number.
 pub fn answer_box(doc: &mut Document, line: usize) -> usize {
+    let line = doc.end_of_table(line);
     let (_, le) = doc.line_range(line);
     doc.insert(le, "\n");
     doc.blocks[line + 1] = Block { tag: "p".into(), attrs: vec![("class".into(), "answer".into()), ("data-placeholder".into(), "Your answer".into())], lists: vec![], row: None };

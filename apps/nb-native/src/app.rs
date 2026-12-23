@@ -317,6 +317,21 @@ impl NotebookApp {
         self.burst_open = false;
     }
 
+    /// The same for a command that may find nothing to change: then there is no step to undo.
+    fn step<T>(&mut self, change: impl FnOnce(&mut Document) -> T) -> T {
+        let before = self.snapshot();
+        let out = change(&mut self.nb.doc);
+        let (was, is) = (&before.doc, &mut self.nb.doc);
+        if was.text == is.text && was.blocks == is.blocks && was.marks == is.marks && was.atoms == is.atoms {
+            is.revision = was.revision;
+        } else {
+            let changed = std::mem::replace(&mut self.nb.doc, before.doc);
+            self.begin_step();
+            self.nb.doc = changed;
+        }
+        out
+    }
+
     fn restore(&mut self, s: Snapshot) {
         let rev = self.nb.doc.revision + 1;
         self.nb.doc = s.doc;

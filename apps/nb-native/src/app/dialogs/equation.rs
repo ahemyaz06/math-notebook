@@ -3,7 +3,7 @@ use super::*;
 
 impl NotebookApp {
     pub(super) fn equation_box(&mut self, d: &mut Dialog, turn: &mut Turn) {
-        let Dialog::Equation { text, editing, error, first } = d else { return };
+        let Dialog::Equation { text, editing, below, error, first } = d else { return };
         let ctx = turn.ctx;
         let title = if editing.is_some() { "Edit equation" } else { "Insert equation" };
         let mut done = false;
@@ -41,7 +41,7 @@ impl NotebookApp {
         });
         if done {
             let (t, e) = (text.clone(), *editing);
-            match self.finish_equation(&t, e) {
+            match self.finish_equation(&t, e, *below) {
                 Ok(()) => {
                     turn.keep = false;
                     self.focus_doc = true;

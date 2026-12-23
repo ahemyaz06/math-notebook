@@ -2,8 +2,27 @@
 use super::*;
 
 impl NotebookApp {
-    fn not_yet(&mut self, what: &str) {
-        self.say(format!("{what} is not in this version yet."));
+    /// The first and the last selected line. Shift+Down selects a line and its end: the line after
+    /// it, where the selection then stops, is not one of them (as in Word).
+    fn selected_lines(&self) -> (usize, usize) {
+        let (a, b) = self.selection();
+        let (first, last) = (self.nb.doc.line_of(a), self.nb.doc.line_of(b));
+        (first, if last > first && self.nb.doc.line_range(last).0 == b { last - 1 } else { last })
+    }
+
+    /// A heading or a list for every selected line; what the lines are now.
+    fn change_lines(&mut self, none: &str, change: impl Fn(&mut Document, usize)) {
+        let (first, last) = self.selected_lines();
+        let before = self.nb.doc.blocks.clone();
+        self.step(|doc| (first..=last).for_each(|l| change(doc, l)));
+        let changed: Vec<usize> = (first..=last).filter(|&l| self.nb.doc.blocks[l] != before[l]).collect();
+        let kind = self.nb.doc.blocks[changed.first().copied().unwrap_or(first)].kind_words();
+        self.say(match changed.len() {
+            0 | 1 if kind.is_empty() => none.to_string(),
+            0 | 1 => kind,
+            n if kind.is_empty() => format!("{n} lines: {}", none.to_lowercase()),
+            n => format!("{n} lines: {kind}"),
+        });
     }
 
     pub fn run(&mut self, cmd: Cmd, ctx: &egui::Context) {
@@ -16,6 +35,7 @@ impl NotebookApp {
                 | Cmd::ToEquation | Cmd::ToPlainText | Cmd::ToLatexText | Cmd::ConvertMath | Cmd::CopyEquationDown
                 | Cmd::InsertEquation | Cmd::InsertGraph | Cmd::Cut | Cmd::Paste | Cmd::PastePlain | Cmd::Replace | Cmd::ClearNote
         );
+        let brings_in = matches!(cmd, Cmd::ImportPdf | Cmd::ImportTex | Cmd::ImportAny | Cmd::GraphFromClipboard | Cmd::SearchPdfs);
         // In graph mode the document is not on the screen: what changes it or moves in it would
         // do so unheard (Ctrl+I would turn italic on there), so it is refused. While drawing,
         // Undo and Redo are the drawing's, from the menu as by Ctrl+Z and Ctrl+Y.
@@ -29,16 +49,16 @@ impl NotebookApp {
                 Cmd::Undo | Cmd::Redo | Cmd::Copy | Cmd::SelectAll | Cmd::Find | Cmd::FindNext | Cmd::FindPrevious
                     | Cmd::NextHeading | Cmd::PreviousHeading | Cmd::HeadingList | Cmd::NextNote | Cmd::PreviousNote
                     | Cmd::Spelling | Cmd::NextMisspelling | Cmd::CheckLine | Cmd::ExploreGraph
-                    | Cmd::HideLine | Cmd::HideWords | Cmd::AnswerBox | Cmd::StudentPreview
+                    | Cmd::HideLine | Cmd::HideWords | Cmd::AnswerBox | Cmd::StudentPreview | Cmd::StudentGraph
+                    | Cmd::DrawGraph | Cmd::GraphWords | Cmd::GraphWordsAll | Cmd::Interval
             );
-            if changes_document || in_document {
+            if changes_document || in_document || brings_in {
                 self.say("That is for the document. Press Escape to go back to it first.");
                 return;
             }
         }
         // The student preview cannot be edited (it says so): its commands that would change it
         // are refused here, as typing is (formatting, equations and tables changed it before).
-        let brings_in = matches!(cmd, Cmd::ImportPdf | Cmd::ImportTex | Cmd::ImportAny | Cmd::GraphFromClipboard | Cmd::SearchPdfs);
         if self.nb.doc.read_only && (changes_document || brings_in) {
             self.say(crate::doc::READ_ONLY);
             return;
@@ -132,9 +152,9 @@ impl NotebookApp {
                     self.dialog = Some(Dialog::Headings { selected: 0, first: true });
                 }
             }
-            Cmd::InsertEquation => self.open_equation_dialog(None, None),
+            Cmd::InsertEquation => self.open_equation_dialog(None, None, None),
             Cmd::EditEquation => match self.equation_at_caret() {
-                Some(i) => self.open_equation_dialog(Some(i), None),
+                Some(i) => self.open_equation_dialog(Some(i), None, None),
                 None => self.say("No equation here. Press Alt+equals to insert one."),
             },
             Cmd::ToEquation => {
@@ -146,7 +166,7 @@ impl NotebookApp {
                 // 1. the cursor is on an equation: that equation becomes plain text;
                 // 2. the cursor is in the text an equation was just turned into (Ctrl+T, Ctrl+L or
                 //    this key): that piece becomes an equation again, LaTeX or plain;
-                // 3. else the selection, or the whole line.
+                // 3. else the selection, or the whole line (in a table, the cell).
                 // Rule 2 matters inside a sentence: read as a whole line, the sentence's own words
                 // and colon would not parse as maths, and the equation could not come back.
                 let (a, b) = self.selection();
@@ -168,8 +188,23 @@ impl NotebookApp {
                     }
                     return;
                 }
+                if self.nb.doc.line_of(a) != self.nb.doc.line_of(b) {
+                    self.say("Select inside one line.");
+                    return;
+                }
                 let whole_line = a == b;
-                let (a, b) = if whole_line { self.nb.doc.line_range(line) } else { (a, b) };
+                let (a, b) = match self.nb.doc.cell_at(a) {
+                    Some((row, col)) => {
+                        let cell = self.nb.doc.cell_bounds(row)[col];
+                        if b > cell.1 {
+                            self.say("Select inside one cell of the table.");
+                            return;
+                        }
+                        if whole_line { cell } else { (a, b) }
+                    }
+                    None if whole_line => self.nb.doc.line_range(line),
+                    None => (a, b),
+                };
                 let text: String = self.nb.doc.text.chars().skip(a).take(b - a).collect();
                 if text.trim().is_empty() {
                     self.say("Nothing to convert on this line.");
@@ -199,8 +234,15 @@ impl NotebookApp {
             }
             Cmd::ToPlainText | Cmd::ToLatexText => match self.equation_at_caret() {
                 Some(i) => {
-                    self.unwrap_equation(i, cmd == Cmd::ToLatexText);
-                    self.say(if cmd == Cmd::ToLatexText { "LaTeX." } else { "Plain text." });
+                    // rows and columns that cannot be typed would run together into one line
+                    let latex = self.latex_at(i);
+                    let table = cmd == Cmd::ToPlainText && latex.contains("\\begin{") && crate::equation::typed_form(latex).is_none();
+                    self.unwrap_equation(i, table || cmd == Cmd::ToLatexText);
+                    self.say(match cmd {
+                        _ if table => "LaTeX, because plain text cannot hold this table.",
+                        Cmd::ToLatexText => "LaTeX.",
+                        _ => "Plain text.",
+                    });
                 }
                 None => self.say("No equation here."),
             },
@@ -214,16 +256,15 @@ impl NotebookApp {
                     return;
                 };
                 let AtomKind::Equation { latex, .. } = a.kind else { return };
-                self.begin_step();
-                let (ls, le) = self.nb.doc.line_range(line);
-                if self.is_blank_line(line) {
-                    // onto this line when it is empty, as the guide says (it made another line)
+                // onto this line when it is empty, as the guide says
+                let below = if self.is_blank_line(line) {
+                    let (ls, _) = self.nb.doc.line_range(line);
                     self.cursor = (ls, ls);
+                    None
                 } else {
-                    self.nb.doc.insert(le, "\n");
-                    self.cursor = (le + 1, le + 1);
-                }
-                self.open_equation_dialog(None, Some(latex));
+                    Some(self.nb.doc.end_of_table(line))
+                };
+                self.open_equation_dialog(None, Some(latex), below);
             }
             Cmd::ReadLine => {
                 let out = self.line_spoken(line);
@@ -236,7 +277,7 @@ impl NotebookApp {
                     _ => "u",
                 };
                 let (a, b) = self.selection();
-                let was = self.nb.doc.has_mark(if a == b { a } else { a + 1 }, tag);
+                let was = self.nb.doc.styled(a, b, tag);
                 self.begin_step();
                 self.nb.doc.toggle_mark(a, b, tag);
                 let name = match cmd {
@@ -253,19 +294,24 @@ impl NotebookApp {
                     Cmd::Heading3 => "h3",
                     _ => "p",
                 };
-                self.begin_step();
-                self.nb.doc.set_line_tag(line, tag);
-                let k = self.nb.doc.blocks[line].kind_words();
-                self.say(if k.is_empty() { "Normal text".to_string() } else { k });
+                self.change_lines("Normal text", |doc, l| doc.set_line_tag(l, tag));
             }
             Cmd::BulletList | Cmd::NumberedList => {
-                self.begin_step();
-                self.nb.doc.toggle_list(line, cmd == Cmd::NumberedList);
-                let k = self.nb.doc.blocks[line].kind_words();
-                self.say(if k.is_empty() { "Not a list item.".to_string() } else { k });
+                // (some of the lines in such a list already: the others join it)
+                let ordered = cmd == Cmd::NumberedList;
+                let in_list = |b: &Block| b.lists.last().is_some_and(|l| l.ordered == ordered);
+                let (first, last) = self.selected_lines();
+                let could_be = |b: &&Block| b.row.is_none() && b.tag != "hr";
+                let all = self.nb.doc.blocks[first..=last].iter().filter(could_be).all(in_list);
+                self.change_lines("Not a list item.", |doc, l| {
+                    if in_list(&doc.blocks[l]) == all {
+                        doc.toggle_list(l, ordered);
+                    }
+                });
             }
             Cmd::PageBreak => {
                 self.begin_step();
+                let line = self.nb.doc.end_of_table(line);
                 let (_, le) = self.nb.doc.line_range(line);
                 self.nb.doc.insert(le, "\n");
                 let start = le + 1;
@@ -324,7 +370,7 @@ impl NotebookApp {
             }
             Cmd::WordCount => {
                 let n = self.nb.doc.word_count();
-                self.say(format!("{n} words."));
+                self.say(if n == 1 { "1 word.".to_string() } else { format!("{n} words.") });
             }
             Cmd::TeacherMode => {
                 if self.preview.is_some() {
@@ -347,16 +393,14 @@ impl NotebookApp {
                 self.say("Turn on Teacher mode first: Tools, Teacher, Teacher mode.");
             }
             Cmd::HideLine => {
-                let (a, b) = self.selection();
-                let (la, lb) = (self.nb.doc.line_of(a), self.nb.doc.line_of(b));
+                let (la, lb) = self.selected_lines();
                 self.begin_step();
                 let words = crate::teacher::hide_lines(&mut self.nb.doc, la, lb);
                 self.say(words);
             }
             Cmd::HideWords => {
                 let (a, b) = self.selection();
-                self.begin_step();
-                let words = crate::teacher::hide_words(&mut self.nb.doc, a, b);
+                let words = self.step(|doc| crate::teacher::hide_words(doc, a, b));
                 self.say(words);
             }
             Cmd::AnswerBox => {
@@ -391,16 +435,6 @@ impl NotebookApp {
                     }
                 }
             }
-            Cmd::ExportStudentDocx => {
-                let copy = crate::teacher::student_copy(self.preview.as_ref().unwrap_or(&self.nb));
-                if let Some(p) = rfd::FileDialog::new().add_filter("Word document", &["docx"]).set_file_name(format!("{}.docx", copy.name)).ask_save() {
-                    let (bytes, _) = crate::docx::make_docx(&self.doc_to_export(&copy), &copy.graphs, &copy.name);
-                    match std::fs::write(&p, bytes) {
-                        Ok(()) => self.say(format!("Saved the student copy as {}.", p.file_name().unwrap_or_default().to_string_lossy())),
-                        Err(e) => self.say(format!("Could not save: {e}")),
-                    }
-                }
-            }
             Cmd::Keys => self.dialog = Some(Dialog::Keys { selected: 0, first: true }),
             Cmd::Settings => self.dialog = Some(Dialog::Settings { first: true }),
             Cmd::About => {
@@ -426,7 +460,8 @@ impl NotebookApp {
                 }
             }
             Cmd::ExportHtml => self.export_html(),
-            Cmd::ExportDocx => self.export_docx(),
+            Cmd::ExportDocx => self.export_docx(false),
+            Cmd::ExportStudentDocx => self.export_docx(true),
             Cmd::ExportPdf => self.export_pdf(false),
             Cmd::Recover => self.show_recovery(false),
             Cmd::Print => self.print(),
@@ -457,7 +492,6 @@ impl NotebookApp {
                 self.say(words);
             }
             Cmd::Interval => self.open_interval(),
-            Cmd::CopyGraphLatex => self.not_yet("Copying a graph as LaTeX"),
             Cmd::GraphWords | Cmd::GraphWordsAll => self.toggle_graph_words(cmd == Cmd::GraphWordsAll),
             Cmd::GraphLineNumbers => self.toggle_line_numbers(),
             Cmd::GraphMenu | Cmd::GraphDifference | Cmd::GraphTangent | Cmd::GraphNormal | Cmd::GraphSecant | Cmd::GraphWriteLine => {

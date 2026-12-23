@@ -23,7 +23,7 @@ mod student_graph;
 mod table;
 
 pub(super) enum Dialog {
-    Equation { text: String, editing: Option<usize>, error: String, first: bool },
+    Equation { text: String, editing: Option<usize>, below: Option<usize>, error: String, first: bool },
     /// A pasted picture that ran out of time: read it again, longer, or put it in as it is.
     PasteTimedOut { bytes: Vec<u8>, numbers: serde_json::Value, first: bool },
     /// Pictures of a PDF that ran out of time (nb-core's picture time limit): (page, line, picture).

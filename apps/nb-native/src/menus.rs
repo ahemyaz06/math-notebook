@@ -15,7 +15,7 @@ pub enum Cmd {
     Bold, Italic, Underline, Heading1, Heading2, Heading3, NormalText, BulletList, NumberedList,
     EditEquation, ToEquation, ToPlainText, ToLatexText, ConvertMath, CopyEquationDown, CheckLine,
     Interval, ReadLine,
-    ExploreGraph, EditGraph, CopyGraphLatex, GraphWords, GraphWordsAll, GraphLineNumbers, GraphMenu,
+    ExploreGraph, EditGraph, GraphWords, GraphWordsAll, GraphLineNumbers, GraphMenu,
     GraphPlay, GraphNextPoint, GraphPreviousPoint, GraphNextFunction, GraphReadPoint, GraphDescribe,
     GraphSlope, GraphLimits, GraphBend, GraphSlopeSound, GraphScale, GraphDifference, GraphTangent,
     GraphNormal, GraphSecant, GraphWriteLine, GraphStep, GraphClose,
@@ -159,7 +159,7 @@ pub fn menus() -> Vec<(&'static str, Vec<Entry>)> {
             Item("&User guide", "", Cmd::UserGuide),
             Item("Sound &guide and lessons", "", Cmd::SoundGuide),
             Sep,
-            Item("Check for &updates", "", Cmd::CheckUpdates),
+            Item("&Check for updates", "", Cmd::CheckUpdates),
             Item("&About Math Notebook", "", Cmd::About),
         ]),
     ]

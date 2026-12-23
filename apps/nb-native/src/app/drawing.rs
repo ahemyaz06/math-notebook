@@ -148,9 +148,8 @@ impl NotebookApp {
     pub(super) fn toolbar(&mut self, ui: &mut egui::Ui) -> Vec<Cmd> {
         use egui::accesskit::{Role, Toggled};
         let (a, b) = self.selection();
-        let at = if a == b { a } else { a + 1 };
         let marks = [("strong", "Bold", "Ctrl+B", Cmd::Bold), ("em", "Italic", "Ctrl+I", Cmd::Italic), ("u", "Underline", "Ctrl+U", Cmd::Underline)];
-        let pressed: Vec<bool> = marks.iter().map(|m| self.nb.doc.has_mark(at, m.0)).collect();
+        let pressed: Vec<bool> = marks.iter().map(|m| self.nb.doc.styled(a, b, m.0)).collect();
         let styles = ["Normal text", "Heading 1", "Heading 2", "Heading 3"];
         let style_cmds = [Cmd::NormalText, Cmd::Heading1, Cmd::Heading2, Cmd::Heading3];
         let style = match self.nb.doc.blocks.get(self.caret_line()).and_then(|bl| bl.heading_level()) {
@@ -385,6 +384,8 @@ impl NotebookApp {
         }
         if let Some(fix) = self.nb.doc.cursor_fix.take() {
             self.set_cursor = Some((fix, fix));
+        } else if self.nb.doc.refused.is_some() && self.nb.doc.revision == rev_before {
+            self.set_cursor = Some(before_word_step); // nothing was changed: the cursor stays
         }
         if let Some(msg) = self.nb.doc.refused.take() {
             self.say(msg);

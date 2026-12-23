@@ -71,9 +71,11 @@ The keys are Word's, so most of what you know from Word works here.
 - Bold, italic, underline: Ctrl+B, Ctrl+I, Ctrl+U. The status line says "Bold on" or "off".
 - Headings: Ctrl+Alt+1, 2 and 3 for levels 1 to 3. Ctrl+Alt+0 goes back to normal text.
 - Lists: Ctrl+Shift+L for bullets, Ctrl+Shift+7 for numbers. Tab and Shift+Tab move an item in
-  and out a level. Enter on an empty item ends the list.
+  and out a level. Enter on an empty item ends the list. With several lines selected, headings and
+  lists change all of them.
 - Tables: Insert > Table asks for columns, rows and a header row. Tab and Shift+Tab move between
-  cells, and Tab in the last cell adds a row. Format > Table adds and deletes rows and columns.
+  cells, Tab in the last cell adds a row, and Enter adds a row below. Format > Table adds and deletes
+  rows and columns; Delete and Backspace only change the words in the cells.
 - Page break: Ctrl+Enter.
 - Find and replace: Ctrl+F finds (Enter goes to the match), F3 and Shift+F3 find again, Ctrl+H
   replaces one or all. Tools > Word count counts words.
@@ -144,7 +146,8 @@ For discrete mathematics, type the word and it becomes the sign. NVDA then says 
   "And" goes before "or", and "implies" and "iff" come last, so p or q implies r means
   (p or q) implies r. Brackets work as usual: not (p and q).
 - For all and there exists: forall x in integers, x^2 >= 0. Also exists x, and not exists x.
-  "For all x" and "there exists x" with a space work too.
+  "For all x" and "there exists x" with a space work too. exists! x means that there is exactly
+  one.
 - Sets: x in A, x not in A, A union B, A intersect B, A setminus B (what is in A but not in B),
   A times B, emptyset. A subseteq B: every member of A is in B. A subset B: the same, and most
   books mean that A and B are not equal. overline(A) or bar(A) draws a line over A, for its
@@ -156,14 +159,19 @@ For discrete mathematics, type the word and it becomes the sign. NVDA then says 
   Bars around a number or a function are its absolute value, as in calculus.
 - Whole numbers: 3 divides 12, 5 not divides 12, 17 mod 5, 17 equiv 5 (mod 12), gcd(12, 18),
   lcm(4, 6), and n choose k or binom(n, k).
-- Others: f circ g (f composed with g), deg(v), a sim b, G cong H.
+- Probability: Pr(A), and Pr(A | B), the probability of A given B.
+- Others: f circ g (f composed with g), deg(v), a sim b, G cong H, chi(G), psi(n).
+- A matrix, numbers in rows and columns, is typed row by row. Each row has its own square brackets,
+  and there is one more pair around all of them: [[1, 2], [3, 4]] has 1 and 2 in its first row, and
+  3 and 4 in its second. ([[1, 2], [3, 4]]) draws round brackets around it, and |[[1, 2], [3, 4]]|
+  is its determinant. Every row needs as many numbers as the first.
 
 Things to know:
 
 - Between two comparisons, such as x = 2 or x = 3, "or" and "and" stay words, as calculus books
   print them. In logic and with sets they are the signs.
 - A line with ordinary words, such as "A is a subset of B", stays text.
-- F9 and graphs do not work with these signs: F9 says "Could not check", and Ctrl+G says which sign
+- F9 and graphs do not work with these signs or with a matrix: F9 says "Could not check", and Ctrl+G says which sign
   cannot be graphed.
 
 ### Reading and changing an equation

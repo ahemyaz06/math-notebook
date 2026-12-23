@@ -53,12 +53,14 @@ pub const SIGNS: &[Sign] = &[
     row(&["<->"], r"\leftrightarrow", &[r"\longleftrightarrow"], "↔⟷", Kind::Logic(0)),
     row(&["implies"], r"\implies", &[r"\Rightarrow", r"\Longrightarrow"], "⇒⟹", Kind::Logic(ARROW)),
     row(&["or", "lor"], r"\lor", &[r"\vee"], "∨", Kind::Logic(2)),
-    row(&["xor"], r"\oplus", &[r"\veebar"], "⊕⊻", Kind::Logic(3)),
+    row(&["xor", "oplus"], r"\oplus", &[r"\veebar"], "⊕⊻", Kind::Logic(3)),
     row(&["and", "land"], r"\land", &[r"\wedge"], "∧", Kind::Logic(AND)),
     row(&["not", "lnot", "neg"], r"\lnot", &[r"\neg"], "¬", Kind::Before),
     row(&["therefore"], r"\therefore", &[], "∴", Kind::Before),
     row(&["forall", "for all"], r"\forall", &[], "∀", Kind::Quantifier),
     row(&["exists", "there exists"], r"\exists", &[], "∃", Kind::Quantifier),
+    // there is one, and only one
+    row(&["exists!", "exists one"], r"\exists!", &[], "", Kind::Quantifier),
     // sets
     row(&["in"], r"\in", &[], "∈", Kind::Relation),
     row(&["notin", "not in"], r"\notin", &[r"\not\in"], "∉", Kind::Relation),
@@ -85,9 +87,12 @@ pub const SIGNS: &[Sign] = &[
     row(&["equiv"], r"\equiv", &[], "≡", Kind::Relation),
     row(&["not equiv"], r"\not\equiv", &[], "≢", Kind::Relation),
     row(&["divides"], r"\mid", &[], "∣", Kind::Relation),
-    row(&["not divides"], r"\nmid", &[], "∤", Kind::Relation),
+    row(&["not divides", "nmid"], r"\nmid", &[], "∤", Kind::Relation),
     row(&["gcd"], r"\gcd", &[], "", Kind::Name),
     row(&["lcm"], r"\operatorname{lcm}", &[], "", Kind::Name),
+    // the probability of something, the determinant of a matrix
+    row(&["Pr"], r"\Pr", &[], "", Kind::Name),
+    row(&["det"], r"\det", &[], "", Kind::Name),
     // points and links
     row(&["deg"], r"\deg", &[], "", Kind::Name),
     row(&["sim"], r"\sim", &[], "∼", Kind::Relation),

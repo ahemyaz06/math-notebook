@@ -61,26 +61,44 @@ impl NotebookApp {
         let id = self.nb.new_graph_id();
         self.nb.set_graph(&id, &rec);
         self.begin_step();
+        let line = self.nb.doc.end_of_table(line);
         let (_, le) = self.nb.doc.line_range(line);
         self.nb.doc.insert(le, "\n");
-        let new_line = line + 1;
         let text = crate::doc::graph_line_text("Graph", &rec.summary);
-        let mut block = Block::paragraph();
-        block.attrs = vec![("class".into(), "graph-line".into()), ("data-graph-id".into(), id.clone())];
-        self.nb.doc.blocks[new_line] = block;
-        let start = le + 1;
-        self.nb.doc.insert(start, &text);
-        let n = text.chars().count();
-        self.nb.doc.atoms.push(crate::doc::Atom { start, len: n, kind: AtomKind::Locked });
-        self.nb.doc.atoms.sort_by_key(|a| a.start);
-        self.nb.doc.unmark_graphs();
-        self.set_cursor = Some((start, start));
+        self.fill_graph_line(line + 1, &id, &text);
         if explore {
             self.explore(&id);
         } else {
             self.say(text);
         }
         Ok(())
+    }
+
+    /// The empty line a new graph goes in: this one when it is blank (not the first, or nothing
+    /// could be typed above the graph), otherwise a new one after it, or after its table.
+    pub(super) fn line_for_graph(&mut self, line: usize) -> usize {
+        let line = self.nb.doc.end_of_table(line);
+        if line > 0 && self.is_blank_line(line) && self.nb.doc.blocks[line].row.is_none() {
+            let (ls, le) = self.nb.doc.line_range(line);
+            self.nb.doc.delete(ls, le);
+            return line;
+        }
+        let (_, le) = self.nb.doc.line_range(line);
+        self.nb.doc.insert(le, "\n");
+        line + 1
+    }
+
+    /// The empty line `line` becomes the line of the graph `id`, with the caret at its start.
+    pub(super) fn fill_graph_line(&mut self, line: usize, id: &str, text: &str) {
+        let mut block = Block::paragraph();
+        block.attrs = vec![("class".into(), "graph-line".into()), ("data-graph-id".into(), id.into())];
+        self.nb.doc.blocks[line] = block;
+        let (start, _) = self.nb.doc.line_range(line);
+        self.nb.doc.insert(start, text);
+        self.nb.doc.atoms.push(crate::doc::Atom { start, len: text.chars().count(), kind: AtomKind::Locked });
+        self.nb.doc.atoms.sort_by_key(|a| a.start);
+        self.nb.doc.unmark_graphs();
+        self.set_cursor = Some((start, start));
     }
 
     pub(super) fn explore(&mut self, id: &str) {
@@ -354,26 +372,8 @@ impl NotebookApp {
         self.begin_step();
         let line = self.caret_line();
         let text = crate::doc::graph_line_text("Graph", &rec.summary);
-        // A blank line (not the first) becomes the graph line; otherwise it goes after this one.
-        let target = if line > 0 && self.is_blank_line(line) {
-            let (ls, le) = self.nb.doc.line_range(line);
-            self.nb.doc.delete(ls, le);
-            line
-        } else {
-            let (_, le) = self.nb.doc.line_range(line);
-            self.nb.doc.insert(le, "\n");
-            line + 1
-        };
-        let mut block = Block::paragraph();
-        block.attrs = vec![("class".into(), "graph-line".into()), ("data-graph-id".into(), id.clone())];
-        self.nb.doc.blocks[target] = block;
-        let (start, _) = self.nb.doc.line_range(target);
-        self.nb.doc.insert(start, &text);
-        let n = text.chars().count();
-        self.nb.doc.atoms.push(crate::doc::Atom { start, len: n, kind: AtomKind::Locked });
-        self.nb.doc.atoms.sort_by_key(|a| a.start);
-        self.nb.doc.unmark_graphs();
-        self.set_cursor = Some((start, start));
+        let target = self.line_for_graph(line);
+        self.fill_graph_line(target, &id, &text);
         self.explore(&id);
         self.graph_key(GKey::Draw);
     }

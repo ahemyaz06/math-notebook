@@ -27,7 +27,6 @@ pub struct Row {
     pub table_attrs: Attrs,
     /// "thead", "tbody", "tfoot", or "" when the rows sit straight in the table.
     pub section: String,
-    pub tr_attrs: Attrs,
     /// Tag ("td"/"th") and attributes of each cell; cells in the text are split by '\t'.
     pub cells: Vec<(String, Attrs)>,
 }
@@ -140,6 +139,8 @@ pub struct Document {
     pub cursor_fix: Option<usize>,
     /// Set when typing was refused (inside an equation): what to say.
     pub refused: Option<String>,
+    /// Bold, italic or underline turned off here, at its end: what is typed next has it no more.
+    off: Vec<(usize, String)>,
     /// Counts every change, so the window knows when to save a draft or an undo step.
     pub revision: u64,
     /// The student preview: the text cannot be changed.
@@ -428,10 +429,9 @@ impl Reader {
                 table_id,
                 table_attrs: t.attrs.clone(),
                 section,
-                tr_attrs: tr.attrs.clone(),
                 cells: cells.iter().map(|c| (c.tag.clone(), c.attrs.clone())).collect(),
             };
-            self.start_block(Block { tag: "tr".into(), attrs: vec![], lists: vec![], row: Some(row) });
+            self.start_block(Block { tag: "tr".into(), attrs: tr.attrs.clone(), lists: vec![], row: Some(row) });
             for (k, cell) in cells.iter().enumerate() {
                 if k > 0 {
                     self.doc.text.push('\t');
@@ -606,10 +606,11 @@ impl Document {
             if at < m.start || (at == m.start && m.end > m.start) {
                 m.start += n;
                 m.end += n;
-            } else if at <= m.end {
+            } else if at <= m.end && !(at == m.end && self.off.iter().any(|(p, tag)| *p == at && *tag == m.tag)) {
                 m.end += n;
             }
         }
+        self.off.clear();
         let newlines = s.chars().filter(|&c| c == '\n').count();
         if newlines > 0 {
             let base = self.blocks[line].clone();
@@ -646,6 +647,55 @@ impl Document {
         self.unmark_graphs();
         self.revision += 1;
         n
+    }
+
+    /// What Delete, Backspace, cutting and typing over a selection take out. A table keeps its
+    /// shape: in a row the words of the cells go and the cells stay, whole rows can go, and a row
+    /// is not joined to another line.
+    pub fn erase(&mut self, a: usize, b: usize) {
+        const CELLS: &str = "The cells of a table stay apart. Format, Table deletes a column.";
+        const ROWS: &str = "The rows of a table stay apart. Format, Table deletes a row.";
+        let b = b.min(self.char_count());
+        if a >= b || self.read_only {
+            return self.delete(a, b);
+        }
+        let (la, lb) = (self.line_of(a), self.line_of(b));
+        let row = |d: &Self, l: usize| d.blocks.get(l).is_some_and(|x| x.row.is_some());
+        if !row(self, la) && !row(self, lb) {
+            return self.delete(a, b);
+        }
+        if la == lb {
+            if self.text.chars().skip(a).take(b - a).all(|c| c == '\t') {
+                self.refused = Some(CELLS.into());
+            }
+            for (s, e) in self.cell_bounds(la).into_iter().rev() {
+                self.delete(s.max(a), e.min(b));
+            }
+            return;
+        }
+        let ((sa, ea), (sb, eb)) = (self.line_range(la), self.line_range(lb));
+        if a == sa && b == eb && row(self, lb) {
+            // whole rows: the lines too when the table goes on, or an empty line would cut it
+            let id = |d: &Self, l: usize| d.blocks.get(l).and_then(|x| x.row.as_ref()).map(|r| r.table_id);
+            let table = id(self, lb);
+            if id(self, lb + 1) == table {
+                self.delete(a, b + 1);
+            } else if la > 0 && id(self, la - 1) == table {
+                self.delete(a - 1, b);
+                self.cursor_fix = Some(a - 1);
+            } else {
+                self.delete(a, b);
+                self.blocks[la] = Block::paragraph();
+            }
+        } else if a == sa && (b == sb || b == eb) {
+            self.delete(a, b); // whole lines
+        } else if a == ea && b == sb && sb == eb && !row(self, lb) {
+            let kept = self.blocks[la].clone(); // the empty line after a table
+            self.delete(a, b);
+            self.blocks[la] = kept;
+        } else {
+            self.refused = Some(ROWS.into());
+        }
     }
 
     /// Delete chars a..b. A partly covered equation goes as a whole.
@@ -742,7 +792,15 @@ impl Document {
             self.refused = Some(READ_ONLY.into());
             return (a, a); // (nothing changed)
         }
-        self.delete(a, b);
+        // Bold words, or words hidden from students, are that as an equation too. Where only a
+        // part was hidden, the equation is hidden whole, or the answer would be in it.
+        let hidden = |m: &Mark| m.attrs.iter().any(|(k, _)| k == "data-teacher");
+        let over = |m: &Mark| a < b && m.start < m.end && if hidden(m) { m.start < b && a < m.end } else { m.start <= a && b <= m.end };
+        let kept: Vec<Mark> = self.marks.iter().filter(|m| over(m)).cloned().collect();
+        self.marks.retain(|m| !over(m));
+        let before = self.char_count();
+        self.erase(a, b);
+        let gone = before - self.char_count();
         let at = self.cursor_fix.take().unwrap_or(a);
         let at = self.beside_graph(at);
         let text = equation_text(latex);
@@ -762,6 +820,7 @@ impl Document {
                 m.end += n;
             }
         }
+        self.marks.extend(kept.into_iter().map(|m| Mark { start: m.start.min(at), end: (m.end.max(b) - gone + n).max(at + n), ..m }));
         let pos = self.atoms.iter().position(|x| x.start > at).unwrap_or(self.atoms.len());
         self.atoms.insert(pos, Atom { start: at, len: n, kind: AtomKind::Equation { latex: latex.into(), display, attrs: equation_attrs(latex, display) } });
         self.revision += 1;
@@ -835,9 +894,11 @@ impl Document {
 
     /// Bold, italic, underline: toggled over a range (a zero-length range types in that style).
     pub fn toggle_mark(&mut self, a: usize, b: usize, tag: &str) {
-        let covered = self.marks.iter().any(|m| m.tag == tag && m.start <= a && b <= m.end && (a < b || m.start < a));
-        if covered {
+        if self.styled(a, b, tag) {
             if a == b {
+                // turned on here and not typed in yet
+                self.marks.retain(|m| !(m.tag == tag && m.start == a && m.end == a));
+                self.off.push((a, tag.into()));
                 // the pending style ends here: split the mark at the caret
                 if let Some(i) = self.marks.iter().position(|m| m.tag == tag && m.start <= a && a <= m.end) {
                     let m = self.marks[i].clone();
@@ -845,7 +906,6 @@ impl Document {
                     if a < m.end {
                         self.marks.push(Mark { start: a, end: m.end, ..m });
                     }
-                    self.marks.retain(|m| !(m.tag == tag && m.start == a && m.end == a));
                 }
             } else {
                 let mut keep = Vec::new();
@@ -863,6 +923,8 @@ impl Document {
                 }
                 self.marks = keep;
             }
+        } else if a == b && self.marks.iter().any(|m| m.tag == tag && m.start < a && a <= m.end) {
+            self.off.retain(|(p, t)| !(*p == a && t == tag)); // turned off here, and on again
         } else {
             self.marks.push(Mark { start: a, end: b, tag: tag.into(), attrs: vec![] });
             self.unmark_graphs();
@@ -870,8 +932,13 @@ impl Document {
         self.revision += 1;
     }
 
-    pub fn has_mark(&self, pos: usize, tag: &str) -> bool {
-        self.marks.iter().any(|m| m.tag == tag && m.start < pos.max(1) && pos <= m.end && m.start < m.end)
+    /// Is all of a..b bold (italic, underlined)? With a == b: would what is typed there be?
+    pub fn styled(&self, a: usize, b: usize, tag: &str) -> bool {
+        if a < b {
+            return self.marks.iter().any(|m| m.tag == tag && m.start <= a && b <= m.end);
+        }
+        let off = self.off.iter().any(|(p, t)| *p == a && t == tag);
+        self.marks.iter().any(|m| m.tag == tag && (m.start == a && m.end == a || m.start < a && a <= m.end && !off))
     }
 
     /// Set the kind of a line (Ctrl+Alt+1: heading 1, Ctrl+Alt+0: normal text).
@@ -889,6 +956,10 @@ impl Document {
 
     /// Bulleted or numbered list on or off for a line.
     pub fn toggle_list(&mut self, line: usize, ordered: bool) {
+        // (a row would leave its table, and a page break would be gone from the file)
+        if self.blocks[line].row.is_some() || self.blocks[line].tag == "hr" {
+            return;
+        }
         let same = self.blocks[line].lists.last().is_some_and(|l| l.ordered == ordered);
         if same {
             let b = &mut self.blocks[line];
@@ -904,7 +975,6 @@ impl Document {
             let b = &mut self.blocks[line];
             b.lists = vec![level];
             b.tag = "li".into();
-            b.row = None;
         }
         self.revision += 1;
     }
@@ -1099,6 +1169,12 @@ impl Document {
         (0..self.blocks.len()).filter(|&l| self.blocks[l].row.as_ref().is_some_and(|r| r.table_id == id)).collect()
     }
 
+    /// The line that a new line goes after: this one, or in a table its last row (a line between
+    /// two rows would cut the table in two).
+    pub fn end_of_table(&self, line: usize) -> usize {
+        self.table_lines(line).last().copied().unwrap_or(line)
+    }
+
     fn new_table_id(&self) -> u32 {
         self.blocks.iter().filter_map(|b| b.row.as_ref().map(|r| r.table_id)).max().unwrap_or(0) + 1_000_000
     }
@@ -1116,7 +1192,7 @@ impl Document {
                 tag: "tr".into(),
                 attrs: vec![],
                 lists: vec![],
-                row: Some(Row { table_id: id, table_attrs: vec![], section: String::new(), tr_attrs: vec![], cells: vec![cell; cols] }),
+                row: Some(Row { table_id: id, table_attrs: vec![], section: String::new(), cells: vec![cell; cols] }),
             };
         }
         self.blocks[after + 1 + rows] = Block::paragraph();
@@ -1137,7 +1213,7 @@ impl Document {
             tag: "tr".into(),
             attrs: vec![],
             lists: vec![],
-            row: Some(Row { tr_attrs: vec![], cells: vec![("td".into(), vec![]); cols], section: row.section.clone(), ..row }),
+            row: Some(Row { cells: vec![("td".into(), vec![]); cols], section: row.section.clone(), ..row }),
         };
         line + 1
     }
@@ -1322,7 +1398,7 @@ impl Document {
                     }
                     *section = row.section.clone();
                 }
-                out.push_str(&open_tag("tr", &row.tr_attrs));
+                out.push_str(&open_tag("tr", &block.attrs));
                 let mut cs = s;
                 let mut k = 0;
                 loop {
@@ -1396,7 +1472,7 @@ impl eframe::egui::TextBuffer for Document {
         self.insert(char_index.0, text)
     }
     fn delete_char_range(&mut self, char_range: std::ops::Range<eframe::egui::text::CharIndex>) {
-        self.delete(char_range.start.0, char_range.end.0)
+        self.erase(char_range.start.0, char_range.end.0)
     }
     fn type_id(&self) -> std::any::TypeId {
         std::any::TypeId::of::<Document>()

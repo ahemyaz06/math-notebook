@@ -43,6 +43,10 @@ const BOTH_WAYS: &[(&str, &str)] = &[
     ("exists n in naturals, n > 5", r"\exists n \in \mathbb{N}, n > 5"),
     ("not forall x P(x) iff exists x not P(x)", r"\lnot \forall x P(x) \iff \exists x \lnot P(x)"),
     ("forall epsilon > 0 exists delta > 0", r"\forall \epsilon > 0 \exists \delta > 0"),
+    ("exists! x in A, P(x)", r"\exists! x \in A, P(x)"),
+    ("chi(G) <= 4", r"\chi(G) \le 4"),
+    ("psi(n) = 2n", r"\psi(n) = 2n"),
+    ("Pr(A | B) = 0.5", r"\Pr(A \mid B) = 0.5"),
     // sets
     ("x in A", r"x \in A"),
     ("x notin A", r"x \notin A"),
@@ -373,7 +377,7 @@ fn the_typed_form_is_given_only_when_nothing_is_lost() {
     }
     // something would be lost: a hat, words, an arrow over a letter, a matrix, a sign with no word
     for latex in [
-        r"\hat{x} = 2", r"x = \text{DNE}", r"\vec{v} + \vec{w}", r"\begin{pmatrix} 1 & 2 \\ 3 & 4 \end{pmatrix}", r"\mathbb{P}(A)",
+        r"\hat{x} = 2", r"x = \text{DNE}", r"\vec{v} + \vec{w}", r"\begin{Bmatrix} 1 & 2 \\ 3 & 4 \end{Bmatrix}", r"\mathbb{P}(A)",
         r"f(x) \text{ and } g(x)", r"\boxed{x = \frac{1}{2}}", r"5 \text{ cm}", r"\partial f", r"x \propto y", r"\frac{1}{", r"\mathbf{F} = m\mathbf{a}",
     ] {
         assert_eq!(typed_form(latex), None, "{latex} reads as {}", latex_to_plain(latex));
@@ -476,4 +480,13 @@ fn other_spellings_of_latex() {
     // LaTeX with typed words in it
     all_right([(r"\frac{1}{2} in rationals", r"\frac{1}{2} \in \mathbb{Q}"), (r"x \in A and y \in B", r"x \in A \land y \in B"), (r"\neg p or q", r"\lnot p \lor q")].map(|(mixed, latex)| (mixed.to_string(), Some(latex.to_string()), mixed_to_latex(mixed))));
     all_right([r"x \in A \land y \in B", r"V_{in} = 5", r"\mathbb{R} \setminus \{0\}", r"\sin(x)"].map(|whole| (whole.to_string(), None, mixed_to_latex(whole))));
+}
+
+#[test]
+fn oplus_nmid_and_exists_one_are_words_too() {
+    all_right([typing("p oplus q", r"p \oplus q"), typing("Pr(A | B) = Pr(A intersect B)/Pr(B)", r"\Pr(A \mid B) = \frac{\Pr(A \cap B)}{\Pr(B)}"), typing("5 nmid 12", r"5 \nmid 12"), typing("exists one x, P(x)", r"\exists! x, P(x)")]);
+    // a forgotten bar after Pr is still an error, and children are no letter chi
+    assert!(plain_to_latex("Pr(x | 2").is_err());
+    assert!(plain_to_latex("p and children").is_err());
+    all_right([typing("x chi", r"x\chi"), typing("2psi", r"2\psi")]);
 }
