@@ -153,9 +153,10 @@ impl NotebookApp {
                 }
             }
             Cmd::InsertEquation => self.open_equation_dialog(None, None, None),
-            Cmd::EditEquation => match self.equation_at_caret() {
-                Some(i) => self.open_equation_dialog(Some(i), None, None),
-                None => self.say("No equation here. Press Alt+equals to insert one."),
+            Cmd::EditEquation => match (self.equation_at_caret(), &self.equations_beside(line)[..]) {
+                (Some(i), _) | (None, &[i]) => self.open_equation_dialog(Some(i), None, None),
+                (None, [_, _, ..]) => self.say("This line has more than one equation. Move to the one you want to change, then press Control+E."),
+                (None, []) => self.say("No equation here. Press Alt+equals to insert one."),
             },
             Cmd::ToEquation => {
                 // Ctrl+Shift+E goes both ways, and says only what the line is now, in short words:

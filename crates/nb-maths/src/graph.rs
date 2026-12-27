@@ -11,7 +11,7 @@ pub struct Function {
     pub label: String,
     pub latex: String,
     body: Node,
-    var: String,
+    pub var: String,
     /// 0: the function, 1: its derivative, 2: its second derivative.
     pub order: u8,
     /// A straight line (tangent, normal, secant): y = m x + c.
@@ -458,6 +458,11 @@ fn factorial(v: f64) -> f64 {
 
 /// The value of a parsed expression with `var` = x.
 impl Function {
+    /// The letter of its height: A in A = 1200 - 4y^2, x in x = y^2 - 4; "y" when it has a name such as f(x).
+    pub fn up(&self) -> &str {
+        let name = self.label.split('=').next().unwrap_or("").trim();
+        if self.label.contains('=') && name.len() == 1 && name.chars().all(|c| c.is_ascii_alphabetic()) && name != self.across() { name } else { "y" }
+    }
     /// The letter it is written in across (t in h(t) = ln(t + t^3)); "x" if that is not one
     /// plain letter.
     pub fn across(&self) -> &str {
@@ -885,10 +890,48 @@ impl Function {
         if v.is_finite() { v } else { f64::NAN }
     }
 
+    /// The slope on one side of a point of the curve: infinite where the curve is vertical there, None
+    /// where it has no curve on that side or does not come to the point (a jump).
+    pub fn side_slope(&self, x: f64, dir: f64) -> Option<f64> {
+        let y = self.y(x);
+        let near = self.side_limit(x, dir)?;
+        if !y.is_finite() || (near - y).abs() > 1e-4 * (1.0 + y.abs()) {
+            return None;
+        }
+        // (inside a piece: its own formula, also at its end)
+        let f = match (&self.rows, self.order) {
+            (Some(rows), 0) => &row_at(rows, x + dir * 1e-7 * (1.0 + x.abs()))?.f,
+            _ => self,
+        };
+        let at = |h: f64| (f.y(x + dir * h * (1.0 + x.abs())) - near) / (dir * h * (1.0 + x.abs()));
+        let (far, close) = (at(1e-5), at(1e-7));
+        if !far.is_finite() {
+            return None;
+        }
+        // x^(1/3): a hundred times closer, 21 times as steep; without an end
+        if close.is_finite() && close.abs() > 50.0 && close.abs() > 2.0 * far.abs() {
+            return Some(f64::INFINITY * close.signum());
+        }
+        Some(far)
+    }
+
+    /// Does the curve jump at x: it comes from both sides, and not to its value there?
+    pub fn jumps(&self, x: f64) -> bool {
+        let y = self.y(x);
+        let off = |l: Option<f64>| l.is_some_and(|l| (l - y).abs() > 1e-4 * (1.0 + y.abs()));
+        y.is_finite() && (off(self.side_limit(x, -1.0)) || off(self.side_limit(x, 1.0)))
+    }
+
     /// The limit from one side (dir -1 from the left, +1 from the right): None when it runs off.
     pub fn side_limit(&self, x: f64, dir: f64) -> Option<f64> {
         if let (Some(s), 0) = (&self.sampled, self.order) {
             return s.side(x, dir).map(|y| s.told(y));
+        }
+        // A function in pieces: the piece on that side answers. (Very close to the end the next piece
+        // counted already: up to 2 a curve at 1 and 3 from there on had "infinity" on the left.)
+        if let (Some(rows), 0) = (&self.rows, self.order) {
+            let eps = 1e-7 * (1.0 + x.abs());
+            return if self.y(x + dir * 10.0 * eps).is_finite() { row_at(rows, x + dir * eps)?.f.side_limit(x, dir) } else { None };
         }
         let mut last = f64::NAN;
         let mut prev_gap = f64::INFINITY;
@@ -914,6 +957,16 @@ impl Function {
         // Steps that do not get smaller (ln x at 0 falls 2.3 for every tenth closer) never settle.
         if prev_gap.is_finite() && first_gap.is_finite() && prev_gap > 0.5 * first_gap && prev_gap > 1e-6 {
             return None;
+        }
+        // cbrt(x) is still 0.001 at 1e-9: when each step is the same part of the one before, the rest of
+        // the way is known (the sum of a geometric series).
+        let (v6, v7, v8) = (self.y(x + dir * 1e-6), self.y(x + dir * 1e-7), self.y(x + dir * 1e-8));
+        let (first, before, now) = (v7 - v6, v8 - v7, last - v8);
+        let part = now / before;
+        if now.abs() > 1e-6 * (1.0 + last.abs()) && (0.05..0.9).contains(&part) && (before / first - part).abs() < 0.1 {
+            last += now * part / (1.0 - part);
+        } else if now.abs() > 1e-3 * (1.0 + last.abs()) {
+            return None; // still moving, and not in steps that shrink: sin(1/x) at 0 swings for ever
         }
         // h = 1e-9 leaves an error of about 1e-9 times the slope: round it away.
         if last.abs() > 1e7 {
@@ -970,11 +1023,9 @@ pub fn format_number(v: f64) -> String {
         let s = format!("{r:e}");
         return s.replace("e", "e");
     }
-    let mut s = format!("{r:.12}");
-    if s.contains('.') {
-        s = s.trim_end_matches('0').trim_end_matches('.').to_string();
-    }
-    s
+    // six digits, as they are written: 20768.8 and not 20768.799999999999
+    let r: f64 = format!("{v:.5e}").parse().unwrap_or(r);
+    format!("{r}")
 }
 
 /// Two decimals, as descriptions are written; a small number that is not 0 keeps two digits.
@@ -1056,7 +1107,16 @@ pub fn landmarks(f: &Function, x0: f64, x1: f64) -> Vec<Landmark> {
         return piecewise_landmarks(f, x0, x1);
     }
     let xs: Vec<f64> = (0..=N).map(|i| x0 + (x1 - x0) * i as f64 / N as f64).collect();
-    let ys: Vec<f64> = xs.iter().map(|&x| f.y(x)).collect();
+    let mut ys: Vec<f64> = xs.iter().map(|&x| f.y(x)).collect();
+    // A sample on an asymptote: x - 1.1 is not quite 0 there, and 1/(x - 1.1) some huge number. It is no
+    // point of the curve (it was a sharp corner, a peak and a zero).
+    for i in 0..=N {
+        let beside = [i.wrapping_sub(1), i + 1].iter().filter_map(|&k| ys.get(k)).filter(|y| y.is_finite()).fold(0f64, |a, y| a.max(y.abs()));
+        if ys[i].is_finite() && ys[i].abs() > 1e5 * (1.0 + beside) && (runs_off(f, xs[i], -1.0) != 0 || runs_off(f, xs[i], 1.0) != 0) {
+            ys[i] = f64::NAN;
+        }
+    }
+    let ys = ys;
     let mut out = Vec::new();
     if !ys.iter().any(|y| y.is_finite()) {
         return out;
@@ -1184,6 +1244,19 @@ pub fn landmarks(f: &Function, x0: f64, x1: f64) -> Vec<Landmark> {
             mark(c, &mut out);
         }
     }
+    // Both sides run off the same way between two samples: 1/(3x - 1)^2 looks like a high peak there. Going
+    // up to the highest place shows it has none.
+    for i in 1..N {
+        let (a, m, b) = (ys[i - 1].abs(), ys[i].abs(), ys[i + 1].abs());
+        if !(a.is_finite() && b.is_finite() && m >= a && m >= b && m > a.min(b)) || m <= 1.0 {
+            continue;
+        }
+        let high = |x: f64| { let y = f.y(x).abs(); if y.is_nan() { f64::NEG_INFINITY } else { -y } };
+        let top = golden(high, xs[i - 1], xs[i + 1]);
+        if !f.y(top).is_finite() || f.y(top).abs() > 1e9 * m {
+            mark(nice_x_within(top, 1e-6, |r| !f.y(r).is_finite() || f.y(r).abs() > 1e6 * m), &mut out);
+        }
+    }
     let mut breaks: Vec<(f64, f64)> = Vec::new(); // where the curve stops, and the side it is on
     // Where the curve stops being defined it may run off too slowly for the tests above: ln x is
     // only minus 16 at 0.0000001.
@@ -1213,6 +1286,16 @@ pub fn landmarks(f: &Function, x0: f64, x1: f64) -> Vec<Landmark> {
     while k / 2.0 <= x1 {
         tries.push(k / 2.0);
         k += 1.0;
+    }
+    // (and at thirds, quarters, fifths, sixths and tenths, where the window is no larger than a graph of
+    // homework has)
+    if x1 - x0 <= 100.0 {
+        for part in [3.0, 4.0, 5.0, 6.0, 10.0] {
+            let more = ((x0 * part).ceil() as i64..=(x1 * part).floor() as i64).map(|k| k as f64 / part);
+            tries.extend(more.filter(|x| !f.y(*x).is_finite()));
+        }
+        tries.sort_by(f64::total_cmp);
+        tries.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
     }
     for &x in &tries {
         if f.y(x).is_finite() || near_asymptote(x, &out) {
@@ -1244,6 +1327,10 @@ pub fn landmarks(f: &Function, x0: f64, x1: f64) -> Vec<Landmark> {
                 continue;
             }
             if ya == 0.0 {
+                // (a stretch that lies on the axis is no row of crossings)
+                if yb == 0.0 && (i == 0 || ys[i - 1] == 0.0 || ys[i + 2..].first() == Some(&0.0)) || i > 1 && ys[i - 1] == 0.0 && ys[i - 2] == 0.0 {
+                    continue;
+                }
                 let before = if i > 0 { ys[i - 1] } else { f.y(xs[i] - step) };
                 let mut touches = before.is_finite() && before.signum() == yb.signum() && yb != 0.0;
                 // (in a wide window the curve can cross here and come back before the next sample)
@@ -1267,6 +1354,7 @@ pub fn landmarks(f: &Function, x0: f64, x1: f64) -> Vec<Landmark> {
         }
         if let Some(&yl) = ys.last()
             && yl == 0.0
+            && ys[N - 1] != 0.0
         {
             let before = ys[N - 1];
             zeros.push((xs[N], before.is_finite() && before.signum() == f.y(xs[N] + step).signum()));
@@ -1290,6 +1378,12 @@ pub fn landmarks(f: &Function, x0: f64, x1: f64) -> Vec<Landmark> {
         // its asymptote at 0.5
         for l in out.iter().filter(|l| l.kind == Kind::Asymptote) {
             breaks.extend([(l.x, -1.0), (l.x, 1.0)]);
+        }
+        // where the curve ends on the axis, as sqrt(4 - x^2) does at 2 (not x ln x at 0: no point there)
+        for &(c, _) in &breaks {
+            if f.y(c).abs() < 1e-9 && !zeros.iter().any(|z| (z.0 - c).abs() < step) {
+                zeros.push((c, false));
+            }
         }
         for (c, dir) in breaks {
             let mut a = c + dir * 1e-9 * (1.0 + c.abs());
@@ -1455,7 +1549,8 @@ pub fn landmarks(f: &Function, x0: f64, x1: f64) -> Vec<Landmark> {
                 }
             }
             let x = nice_x_within((a + b) / 2.0, 1e-6, |r| second(f, r).abs() < 1e-4 * (1.0 + tiny));
-            if near_asymptote(x, &out) {
+            // (the bend measured across a corner is that of the corner)
+            if near_asymptote(x, &out) || out.iter().any(|l| l.kind == Kind::Corner && (l.x - x).abs() < 2.5 * step) {
                 continue;
             }
             out.push(Landmark { kind: Kind::Inflection, x, y: tidy(f.y(x)), words: None });
@@ -2321,5 +2416,64 @@ mod tests {
         assert!(close(f.y(std::f64::consts::FRAC_PI_2), 1.0));
         assert!(f.y(0.0) == 0.0, "[ includes 0");
         assert!(f.y(2.0 * std::f64::consts::PI).is_nan(), ") leaves 2pi out");
+    }
+}
+
+#[cfg(test)]
+mod found_by_testers {
+    use super::*;
+
+    fn marks(latex: &str) -> Vec<(Kind, f64)> {
+        let f = Function::from_latex(latex).unwrap();
+        landmarks(&f, -5.0, 5.0).into_iter().filter(|l| l.kind != Kind::YAxis).map(|l| (l.kind, (l.x * 1e6).round() / 1e6)).collect()
+    }
+
+    /// 1/(x - a) had a "sharp corner" at a for most a with one decimal, when a sample fell on it.
+    #[test]
+    fn an_asymptote_on_a_sample_is_an_asymptote() {
+        for tenths in 1..50 {
+            for a in [tenths as f64 / 10.0, -tenths as f64 / 10.0] {
+                let sign = if a < 0.0 { "+" } else { "-" };
+                assert_eq!(marks(&format!("y = \\frac{{1}}{{x {sign} {}}}", a.abs())), [(Kind::Asymptote, a)], "1/(x - {a})");
+                assert_eq!(marks(&format!("y = \\frac{{1}}{{(x {sign} {})^2}}", a.abs())), [(Kind::Asymptote, a)], "1/(x - {a})^2");
+            }
+        }
+    }
+
+    /// Both sides of 1/(3x - 1)^2 go up, and no sample is at 1/3: it was not seen at all.
+    #[test]
+    fn an_asymptote_between_samples_is_found() {
+        assert_eq!(marks(r"y = \frac{1}{(3x-1)^2}"), [(Kind::Asymptote, 0.333333)]);
+        assert_eq!(marks(r"y = \frac{1}{(7x-2)^2}"), [(Kind::Asymptote, 0.285714)]);
+        // high and narrow, and still a peak: 1/(x^2 + 0.0001) is 10000 at 0
+        assert!(marks(r"y = \frac{1}{x^2 + 0.0001}").contains(&(Kind::Peak, 0.0)));
+    }
+
+    #[test]
+    fn holes_at_thirds_and_tenths() {
+        assert!(marks(r"y = \frac{x(3x-1)}{3x-1}").contains(&(Kind::Hole, 0.333333)));
+        assert!(marks(r"y = \frac{x^2-0.09}{x-0.3}").contains(&(Kind::Hole, 0.3)));
+    }
+
+    /// x + |x| is 0 for every x up to 0: no crossings there, one corner where it leaves the axis.
+    #[test]
+    fn a_stretch_on_the_axis_is_no_row_of_crossings() {
+        assert_eq!(marks("y = x + |x|"), [(Kind::Corner, 0.0)]);
+    }
+
+    /// The half circle meets the axis at both ends; the right one was missing.
+    #[test]
+    fn a_curve_that_ends_on_the_axis_meets_it_there() {
+        let on_axis = |latex: &str| marks(latex).into_iter().filter(|m| matches!(m.0, Kind::Crosses | Kind::Touches)).map(|m| m.1).collect::<Vec<_>>();
+        assert_eq!(on_axis(r"y = \sqrt{4 - x^2}"), [-2.0, 2.0]);
+        assert_eq!(on_axis(r"y = \sqrt{3 - x}"), [3.0]);
+        assert_eq!(on_axis(r"y = \sqrt{x - 1}"), [1.0]);
+        assert_eq!(on_axis(r"y = x\ln(x)"), [1.0], "0 is not on the curve");
+    }
+
+    #[test]
+    fn beside_a_corner_there_is_no_inflection() {
+        assert!(!marks("y = |x^2 - 4|").iter().any(|m| m.0 == Kind::Inflection), "{:?}", marks("y = |x^2 - 4|"));
+        assert!(marks("y = x^3").contains(&(Kind::Inflection, 0.0)));
     }
 }

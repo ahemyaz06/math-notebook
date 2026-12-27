@@ -186,7 +186,16 @@ fn is_relation(t: Option<&str>) -> bool {
     t.and_then(relation_latex).is_some()
 }
 
+/// lim x->2- f(x): a sign that stands directly behind the number, with a space or a bracket after it, is
+/// the side the letter comes from. Written 2^- here, as in a book. (lim x->2 - x and lim x->2 -x are the
+/// limit of -x. Without this the sign went to the function, or was lost.)
+fn sides_of_limits(text: &str) -> std::borrow::Cow<'_, str> {
+    let side = crate::re(r"(\blim[\s_({]*[A-Za-z]+\s*(?:->|→)\s*[-+]?(?:\d+(?:\.\d+)?|\.\d+)?(?:pi|π|[A-Za-z])?(?:/\d+)?)([-+])([\s)}]|$)");
+    side.replace_all(text, "${1}^${2}${3}")
+}
+
 fn tokenize(text: &str) -> R<Vec<String>> {
+    let text = &*sides_of_limits(text);
     let mut source = String::new();
     for ch in text.chars() {
         match pasted(ch) {
@@ -1191,6 +1200,12 @@ impl Parser {
             } else {
                 Node::Mul { explicit: true, left: b(target), right: b(right) }
             };
+        }
+        // (pi/2^-: the side of all of it)
+        if self.peek() == Some("^") && matches!(self.peek_at(1), Some("+") | Some("-")) {
+            self.next();
+            let s = self.next().unwrap();
+            target = Node::Pow { base: b(target), exp: b(Node::Sym(s)) };
         }
         Ok(if negative { Node::Neg(b(target)) } else { target })
     }
@@ -2234,6 +2249,27 @@ mod tests {
         for (plain, latex) in cases {
             assert_eq!(plain_to_latex(plain).unwrap(), latex, "typing {plain}");
         }
+    }
+
+    /// The sign was lost (x->0+) or went to the function (x->2- |x - 2|).
+    #[test]
+    fn a_limit_keeps_its_side() {
+        for (plain, latex) in [
+            ("lim x->2- |x-2|/(x-2)", "\\lim_{x \\to 2^{-}} \\frac{|x - 2|}{x - 2}"),
+            ("lim x->0+ 1/x", "\\lim_{x \\to 0^{+}} \\frac{1}{x}"),
+            ("lim_(x->0+) 1/x", "\\lim_{x \\to 0^{+}} \\frac{1}{x}"),
+            ("lim_(x -> -1-) 1/x", "\\lim_{x \\to -1^{-}} \\frac{1}{x}"),
+            ("lim x->a+ f(x)", "\\lim_{x \\to a^{+}} f(x)"),
+            ("lim x->0^+ 1/x", "\\lim_{x \\to 0^{+}} \\frac{1}{x}"),
+            // the limit of -x, as before
+            ("lim x->2 -x", "\\lim_{x \\to 2} -x"),
+            ("lim x->2 - x", "\\lim_{x \\to 2} -x"),
+            ("lim h->0 (x+h)", "\\lim_{h \\to 0} (x + h)"),
+        ] {
+            assert_eq!(plain_to_latex(plain).as_deref(), Ok(latex), "typing {plain}");
+        }
+        let half = plain_to_latex("lim x->pi/2- tan x").unwrap();
+        assert!(half.contains("\\pi") && half.contains("^{-}} \\tan"), "{half}");
     }
 
     #[test]

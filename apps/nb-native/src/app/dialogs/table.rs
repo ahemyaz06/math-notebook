@@ -55,6 +55,7 @@ impl NotebookApp {
             }
             if !error.is_empty() {
                 let e = error.clone();
+                *first = true; // (Enter took the keyboard out of the field)
                 self.say(e);
             }
         }

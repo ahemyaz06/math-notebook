@@ -147,6 +147,20 @@ pub struct Document {
     pub read_only: bool,
 }
 
+const PAGE_BREAK: &str = "A page break has a line to itself. Delete on its line takes it out.";
+
+/// Words that students do not see.
+pub fn hides(m: &Mark) -> bool {
+    m.tag == "span" && m.attrs.iter().any(|(k, _)| k == "data-teacher")
+}
+pub fn hidden_mark(start: usize, end: usize) -> Mark {
+    Mark { start, end, tag: "span".into(), attrs: vec![("data-teacher".into(), "only".into())] }
+}
+/// A line whose words are not in the student copy: hidden, or an answer box.
+fn secret(b: &Block) -> bool {
+    b.attr("data-teacher").is_some() || b.has_class("answer")
+}
+
 /// A graph's line: "Graph: Description: ...". `prefix` is "Graph", or "Graph, shape only" and such.
 pub fn graph_line_text(prefix: &str, words: &str) -> String {
     format!("{prefix}: {DESCRIBED}{words} {OPEN_GRAPH}")
@@ -522,6 +536,27 @@ impl Document {
         s < e && self.atoms.iter().any(|a| a.kind == AtomKind::Locked && a.start == s && a.end() == e)
     }
 
+    /// Is this line a graph's description or a page break? The file has no place for other words there.
+    fn to_itself(&self, line: usize) -> bool {
+        let (s, e) = self.line_range(line);
+        self.graph_fills_line(line) || s < e && self.atoms.iter().any(|a| a.kind == AtomKind::PageBreak && a.start == s && a.end() == e)
+    }
+
+    /// Words in place of a..b, with their bold and the like, and hidden from students where they were.
+    /// Returns where they end.
+    pub fn replace(&mut self, a: usize, b: usize, s: &str) -> usize {
+        for m in &mut self.marks {
+            if hides(m) && m.start < b && a < m.end {
+                (m.start, m.end) = (m.start.min(a), m.end.max(b)); // (a part of it was hidden: all of it)
+            }
+        }
+        let n = self.put(b, s);
+        if n > 0 || s.is_empty() {
+            self.delete(a, b);
+        }
+        a + n
+    }
+
     /// Bold and the like stop at a graph's line: the program writes its words, and a saved file does
     /// not keep formatting there.
     pub fn unmark_graphs(&mut self) {
@@ -554,7 +589,7 @@ impl Document {
     fn beside_graph(&mut self, at: usize) -> usize {
         let line = self.line_of(at);
         let (s, e) = self.line_range(line);
-        if !self.graph_fills_line(line) {
+        if !self.to_itself(line) {
             return at;
         }
         let at = if at == s { s } else { e }; // (never inside the description)
@@ -566,7 +601,7 @@ impl Document {
     /// its start goes on a new line above it, at its end on a new line below.
     pub fn insert(&mut self, at: usize, s: &str) -> usize {
         let line = self.line_of(at);
-        if !s.is_empty() && !self.read_only && self.graph_fills_line(line) {
+        if !s.is_empty() && !self.read_only && self.to_itself(line) {
             let (gs, ge) = self.line_range(line);
             if at == gs && !s.ends_with('\n') {
                 return self.put(at, &format!("{s}\n")) - 1;
@@ -586,8 +621,8 @@ impl Document {
             return 0;
         }
         if self.atoms.iter().any(|a| a.start < at && at < a.end()) {
-            let locked = self.atoms.iter().any(|a| a.start < at && at < a.end() && a.kind == AtomKind::Locked);
-            self.refused = Some(if locked { DESCRIPTION } else { "Inside an equation. Press Control+E to edit it." }.into());
+            let inside = |kind: AtomKind| self.atoms.iter().any(|a| a.start < at && at < a.end() && a.kind == kind);
+            self.refused = Some(if inside(AtomKind::Locked) { DESCRIPTION } else if inside(AtomKind::PageBreak) { PAGE_BREAK } else { "Inside an equation. Press Control+E to edit it." }.into());
             return 0;
         }
         let in_row = self.blocks[self.line_of(at)].row.is_some();
@@ -719,15 +754,16 @@ impl Document {
         let (la, lb) = (self.line_of(a), self.line_of(whole));
         if la != lb {
             let ((sa, ea), (sb, eb)) = (self.line_range(la), self.line_range(lb));
-            if self.graph_fills_line(lb) && whole == sb && sa < a {
+            if self.to_itself(lb) && whole == sb && sa < a {
                 whole -= 1;
-            } else if self.graph_fills_line(la) && a == ea && whole < eb {
+            } else if self.to_itself(la) && a == ea && whole < eb {
                 a += 1;
                 self.cursor_fix = Some(a);
             }
             if a >= whole {
                 self.cursor_fix = None;
-                self.refused = Some("A graph has a line to itself.".into());
+                let graph = [la, lb].iter().any(|&l| self.graph_fills_line(l));
+                self.refused = Some(if graph { "A graph has a line to itself." } else { PAGE_BREAK }.into());
                 return;
             }
         }
@@ -747,6 +783,9 @@ impl Document {
         let (a, b) = (a2, b2);
         let n = b - a;
         let line_a = self.line_of(a);
+        // the end of a hidden line (or of an answer box) that joins a visible one is still hidden
+        let line_b = self.line_of(b);
+        let hidden_end = if line_b > line_a && secret(&self.blocks[line_b]) { self.line_range(line_b).1 - b } else { 0 };
         let removed: String = self.text.chars().skip(a).take(n).collect();
         let newlines = removed.chars().filter(|&c| c == '\n').count();
         let (ba, bb) = (self.byte(a), self.byte(b));
@@ -758,8 +797,15 @@ impl Document {
             }
         }
         let map = |p: usize| if p <= a { p } else if p >= b { p - n } else { a };
+        let only_spaces = |from: usize, to: usize| to <= from || removed.chars().skip(from - a).take(to - from).all(|c| c == ' ');
         self.marks.retain_mut(|m| {
             let was_empty = m.start == m.end;
+            // hidden words that go, alone: what is typed in their place is hidden too
+            if hides(m) && a <= m.start && m.end <= b {
+                let alone = only_spaces(a, m.start) && only_spaces(m.end, b);
+                (m.start, m.end) = (a, a);
+                return alone;
+            }
             m.start = map(m.start);
             m.end = map(m.end);
             was_empty || m.start < m.end
@@ -771,10 +817,20 @@ impl Document {
                 // The line above was emptied away: the joined line keeps the lower line's kind.
                 self.blocks[line_a] = removed_blocks.last().unwrap().clone();
             }
+            if hidden_end > 0 && !secret(&self.blocks[line_a]) {
+                self.marks.push(hidden_mark(a, a + hidden_end));
+            }
             // Rows of one table stay rows; a row joined to text keeps its cells.
         }
         if self.blocks.is_empty() {
             self.blocks.push(Block::paragraph());
+        }
+        // so is the line of a page break that is gone
+        if self.blocks[line_a].tag == "hr" {
+            let (s, e) = self.line_range(line_a);
+            if s == e {
+                self.blocks[line_a] = Block::paragraph();
+            }
         }
         // a graph line whose description is gone is an ordinary empty line
         if graph_goes && self.blocks[line_a].attr("data-graph-id").is_some() {
@@ -1031,14 +1087,29 @@ impl Document {
         at = self.beside_graph(at);
         // a pasted graph has its line to itself as well
         let (s, e) = self.line_range(self.line_of(at));
-        if at < e && other.graph_fills_line(other.blocks.len() - 1) {
+        if at < e && other.to_itself(other.blocks.len() - 1) {
             self.put(at, "\n");
         }
-        if at > s && other.graph_fills_line(0) {
+        if at > s && other.to_itself(0) {
             at += self.put(at, "\n");
         }
         let line = self.line_of(at);
-        let (ls, _) = self.line_range(line);
+        let (ls, le) = self.line_range(line);
+        // What is hidden stays hidden: lines that go into a visible one, the end of a hidden line that
+        // comes after visible ones, and what is pasted over hidden words.
+        let k = other.blocks.len() - 1;
+        let whole_line = k == 0 && ls == le && self.blocks[line].row.is_none();
+        let mut hidden = Vec::new();
+        if secret(&other.blocks[0]) && !secret(&self.blocks[line]) && !whole_line && (k == 0 || at > ls) {
+            hidden.push(hidden_mark(at, at + other.line_range(0).1));
+        }
+        if k > 0 && le > at && secret(&self.blocks[line]) && !secret(&other.blocks[k]) {
+            hidden.push(hidden_mark(at + n, le + n));
+        }
+        if self.marks.iter().any(|m| hides(m) && m.end == at) {
+            hidden.push(hidden_mark(at, at + n));
+        }
+        hidden.retain(|m| m.start < m.end);
         let b = self.byte(at);
         self.text.insert_str(b, &other.text);
         for x in &mut self.atoms {
@@ -1062,6 +1133,7 @@ impl Document {
         for m in &other.marks {
             self.marks.push(Mark { start: m.start + at, end: m.end + at, ..m.clone() });
         }
+        self.marks.extend(hidden);
         self.atoms.sort_by_key(|x| x.start);
         // its lists and tables keep their own numbers, apart from ours
         let shift = self.blocks.iter().flat_map(|b| b.lists.iter().map(|l| l.id).chain(b.row.iter().map(|r| r.table_id))).max().unwrap_or(0) + 1;
@@ -1074,7 +1146,6 @@ impl Document {
             }
             b
         };
-        let k = other.blocks.len() - 1;
         if k > 0 {
             let here = self.blocks[line].clone();
             for j in 1..=k {
@@ -1085,7 +1156,7 @@ impl Document {
             } else {
                 self.blocks[line] = here;
             }
-        } else if other.graph_fills_line(0) {
+        } else if other.to_itself(0) || whole_line && secret(&other.blocks[0]) {
             self.blocks[line] = other.blocks[0].clone(); // (which graph it is)
         }
         self.revision += 1;
@@ -1095,8 +1166,14 @@ impl Document {
     /// The whole document in one line, as a table's cell needs it: a space where a line or a cell
     /// ended. Its equations stay equations; a graph is its words.
     pub fn make_one_line(&mut self) {
+        for line in 0..self.blocks.len() {
+            let (s, e) = self.line_range(line);
+            if secret(&self.blocks[line]) && s < e {
+                self.marks.push(hidden_mark(s, e));
+            }
+        }
         self.text = self.text.replace(['\n', '\t'], " ");
-        self.atoms.retain(|a| a.kind != AtomKind::Locked);
+        self.atoms.retain(|a| !matches!(a.kind, AtomKind::Locked | AtomKind::PageBreak));
         let end = self.atoms.iter().map(|a| a.end()).max().unwrap_or(0).max(char_len(self.text.trim_end()));
         self.text = self.text.chars().take(end).collect();
         self.marks.retain_mut(|m| {
@@ -1239,9 +1316,15 @@ impl Document {
         if line + 1 < self.blocks.len() {
             self.delete(s, e + 1);
             line
+        } else if line == 0 {
+            self.delete(s, e); // nothing else in the document: an empty line stays
+            self.blocks[0] = Block::paragraph();
+            0
         } else {
-            self.delete(s.saturating_sub(1), e);
-            line.saturating_sub(1)
+            let above = self.blocks[line - 1].clone();
+            self.delete(s - 1, e);
+            self.blocks[line - 1] = above;
+            line - 1
         }
     }
 
@@ -1290,7 +1373,7 @@ impl Document {
         };
         let empties_at = |p: usize, out: &mut String| {
             for m in &self.marks {
-                if m.start == m.end && m.start == p {
+                if m.start == m.end && m.start == p && !hides(m) {
                     out.push_str(&open_tag(&m.tag, &m.attrs));
                     out.push_str(&format!("</{}>", m.tag));
                 }
@@ -1532,6 +1615,50 @@ mod tests {
         assert_eq!(d.cursor_fix, Some(2));
         assert!(d.atoms.is_empty());
         assert_eq!(d.to_html(), "<p>a  b</p>");
+    }
+
+    /// Words on the line of a page break were lost in the saved file, and nothing said so.
+    #[test]
+    fn a_page_break_has_its_line_to_itself() {
+        const HTML: &str = r#"<p>a</p><hr class="page-break"><p>b</p>"#;
+        let new = || Document::from_html(HTML);
+        let (s, e) = new().line_range(1);
+        let mut d = new();
+        d.insert(s, "over");
+        d.insert(e + 5, "under");
+        assert_eq!(d.to_html(), r#"<p>a</p><p>over</p><hr class="page-break"><p>under</p><p>b</p>"#);
+        for (a, b) in [(e, e + 1), (s - 1, s)] {
+            let mut d = new();
+            d.erase(a, b); // Backspace after it, Delete before it
+            assert_eq!(d.to_html(), HTML);
+            assert_eq!(d.refused.take().unwrap(), "A page break has a line to itself. Delete on its line takes it out.");
+        }
+        let mut d = new();
+        d.insert_equation(e, e, "x", false);
+        assert_eq!(Document::from_html(&d.to_html()).equations().count(), 1);
+        let mut d = new();
+        d.splice(s, &Document::from_html("<p>pasted</p>"));
+        assert!(Document::from_html(&d.to_html()).text.contains("pasted"));
+        // Delete at its start, or its words typed over
+        let mut d = new();
+        d.erase(s, s + 1);
+        assert_eq!(d.to_html().replace("<br>", ""), "<p>a</p><p></p><p>b</p>");
+        d.insert(s, "words");
+        assert_eq!(d.to_html(), "<p>a</p><p>words</p><p>b</p>");
+        // an empty line beside it can go
+        let mut d = Document::from_html(r#"<p><br></p><hr class="page-break"><p>b</p>"#);
+        let s = d.line_range(1).0;
+        d.erase(s - 1, s);
+        assert_eq!(d.to_html(), r#"<hr class="page-break"><p>b</p>"#);
+    }
+
+    #[test]
+    fn a_table_alone_in_the_document_can_go() {
+        for html in ["<table><tbody><tr><td>1</td><td>2</td></tr><tr><td>3</td><td>4</td></tr></tbody></table>", "<p><br></p><table><tbody><tr><td>1</td></tr></tbody></table>"] {
+            let mut d = Document::from_html(html);
+            d.delete_table(d.blocks.len() - 1);
+            assert!(d.blocks.iter().all(|b| b.row.is_none()), "{}", d.to_html());
+        }
     }
 
     #[test]

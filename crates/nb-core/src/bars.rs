@@ -44,6 +44,10 @@ enum Shape {
     Bars(String),
     /// \left. ... \right|, with a name for what is before the bar.
     BeforeBar(String),
+    /// \left[ ... \right], with a name for what is in it.
+    Square(String),
+    /// The ] of [ ... ]_0^1 with its two limits named; its [ stands earlier in the row.
+    Limits(String),
     /// A bar with a power: the tag before it, and all that follows it.
     Power(String, String),
 }
@@ -121,6 +125,15 @@ fn element(tag: &str, items: Vec<Item>, end: &str, around: &[(&str, Vec<Item>)],
                 };
                 it.mathml = format!(r#"<{name} intent="evaluate({names})">{before}{at}{end}"#);
             }
+            // [x^3/3]_0^1 is the same as with a bar; its inside was not said at all. ([x]_R is a class.)
+            ("msubsup", _, Shape::Square(inside)) if items.len() == 3 => {
+                let [a, b] = [&items[1].mathml, &items[2].mathml];
+                it.mathml = format!(r#"<msubsup intent="evaluate($x,$a,$b)">{inside}<mrow arg="a">{a}</mrow><mrow arg="b">{b}</mrow>{end}"#);
+            }
+            ("msubsup", _, _) if items.len() == 3 && base.mathml.starts_with("<mo") && leaf_text(&base.mathml) == "]" => {
+                let [a, b] = [&items[1].mathml, &items[2].mathml];
+                it.shape = Shape::Limits(format!(r#"{tag}{}<mrow arg="a">{a}</mrow><mrow arg="b">{b}</mrow>{end}"#, base.mathml));
+            }
             ("msub" | "msup" | "msubsup" | "munder" | "munderover" | "mover", kind, _) => {
                 // lim with its x → 0 below it is a sign too
                 let word = leaf_text(&base.mathml).len() > 1 && base.letter.is_none() && base.mathml.starts_with("<mi");
@@ -139,7 +152,7 @@ fn element(tag: &str, items: Vec<Item>, end: &str, around: &[(&str, Vec<Item>)],
         return it;
     }
     let begins = |i: &Item| i.mathml.starts_with(r#"<mo fence="true" form="prefix""#);
-    let mut items = say_times(pair_bars(items, sets));
+    let mut items = between_limits(say_times(pair_bars(items, sets)));
     if !around.iter().any(|(_, row)| row.first().is_some_and(begins)) && !items.first().is_some_and(begins) {
         items = mark_pairs(items);
     }
@@ -160,6 +173,7 @@ fn element(tag: &str, items: Vec<Item>, end: &str, around: &[(&str, Vec<Item>)],
         ("|", "|") if is_set(&refs, sets) => it = in_bars([&first.mathml, &last.mathml], inside, sets),
         ("|", "|") => it.shape = Shape::Bars(text(inside)),
         ("", "|") => it.shape = Shape::BeforeBar(format!(r#"{tag}{}<mrow arg="x">{}</mrow>{}{end}"#, first.mathml, text(inside), last.mathml)),
+        ("[", "]") => it.shape = Shape::Square(format!(r#"{tag}{}<mrow arg="x">{}</mrow>{}{end}"#, first.mathml, text(inside), last.mathml)),
         ("{", "}") => it.set = true,
         ("(", ")") => {
             let things: Vec<&[Item]> = inside.split(|i| leaf_text(&i.mathml) == ",").collect();
@@ -218,6 +232,24 @@ fn say_times(items: Vec<Item>) -> Vec<Item> {
         out.push(item);
     }
     out
+}
+
+/// [ ... ]_0^1 written with plain brackets: from its [ on one group, "evaluated at".
+fn between_limits(mut items: Vec<Item>) -> Vec<Item> {
+    while let Some(end) = items.iter().position(|i| matches!(i.shape, Shape::Limits(_))) {
+        let Shape::Limits(close) = std::mem::take(&mut items[end].shape) else { break };
+        let bracket = |i: &Item, sign: &str| i.mathml.starts_with("<mo") && leaf_text(&i.mathml) == sign;
+        // (a [ inside that has its own ] is not the one)
+        let mut open = 0;
+        let start = (0..end).rev().find(|&k| {
+            open += bracket(&items[k], "]") as i32 - bracket(&items[k], "[") as i32;
+            open < 0
+        });
+        let Some(start) = start.filter(|&k| k + 1 < end) else { continue };
+        let mathml = format!(r#"<mrow intent="evaluate($x,$a,$b)">{}<mrow arg="x">{}</mrow>{close}</mrow>"#, items[start].mathml, text(&items[start + 1..end]));
+        items.splice(start..=end, [Item { mathml, ..Item::default() }]);
+    }
+    items
 }
 
 #[derive(Clone, Copy, PartialEq)]

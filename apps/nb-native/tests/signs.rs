@@ -399,3 +399,39 @@ fn typed_rows_become_a_matrix() {
         assert_eq!((equations(&app).join(" "), app.status().to_string()), (latex.to_string(), says.to_string()), "{line}");
     }
 }
+
+fn typed_in_the_box(texts: &[&str]) -> (NotebookApp, egui::Context) {
+    let (mut app, ctx) = setup("<p></p>");
+    app.run(Cmd::InsertEquation, &ctx);
+    frames(&mut app, &ctx, 2, vec![]);
+    for text in texts {
+        frames(&mut app, &ctx, 2, vec![egui::Event::Text(text.to_string())]);
+        frames(&mut app, &ctx, 1, vec![key(egui::Key::Enter)]);
+        let up = egui::Event::Key { key: egui::Key::Enter, physical_key: None, pressed: false, repeat: false, modifiers: Default::default() };
+        frames(&mut app, &ctx, 2, vec![up]);
+    }
+    (app, ctx)
+}
+
+/// After a mistake the keyboard was in no field, and what was typed next went nowhere.
+#[test]
+fn after_a_mistake_the_box_goes_on_listening() {
+    let (app, _) = typed_in_the_box(&["sqrt(", "x)"]);
+    assert_eq!(equations(&app), [r"\sqrt{x}"], "{}", app.status());
+}
+
+/// As the guide says: "This also works in the equation box".
+#[test]
+fn a_comment_in_the_box_stays_beside_the_equation() {
+    let (mut app, ctx) = typed_in_the_box(&["y = x^2 # the parabola"]);
+    assert_eq!(equations(&app), ["y = x^{2}"], "{}", app.status());
+    assert!(app.nb.doc.text.ends_with(" # the parabola"), "{:?}", app.nb.doc.text);
+    app.run(Cmd::Undo, &ctx);
+    assert!(app.nb.doc.text.is_empty() && equations(&app).is_empty(), "one step to undo");
+}
+
+#[test]
+fn a_backslash_between_sets_is_their_difference() {
+    let (app, _) = typed_in_the_box(&[r"A \ B"]);
+    assert_eq!(equations(&app), [r"A \setminus B"], "{}", app.status());
+}

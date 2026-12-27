@@ -351,14 +351,25 @@ impl GraphMode {
             if (k1 - k2).abs() > 1e-3 * (1.0 + k2.abs()) {
                 continue;
             }
+            // The curve has to stay beside the line, also between those three places: ln x and x + sin x
+            // come near none.
+            let beside = |v: f64| (at(v) - (m2 * dir * v + k2)).abs() <= 1e-3 * (1.0 + k2.abs() + m2.abs());
+            if ![1.0e5 + 1.3711, 1.0e5 + 2.9, 3.0e5 + 0.77, 1.0e6 + 4.4].into_iter().all(beside) {
+                continue;
+            }
             let round = |v: f64| {
                 let r = (v * 1e4).round() / 1e4;
                 if r == 0.0 { 0.0 } else { r }
             };
             slant.push((dir as i8, round(m2), round(k2)));
         }
-        if slant.len() == 2 && slant[0].1 == slant[1].1 && slant[0].2 == slant[1].2 {
-            slant = vec![(0, slant[0].1, slant[0].2)];
+        // (measured far out, so the two sides are a little apart: 3.0001 and 2.9999)
+        if let [(_, m, c), (_, m2, c2)] = slant[..]
+            && (m - m2).abs() <= 1e-3
+            && (c - c2).abs() <= 1e-3 * (1.0 + c.abs())
+        {
+            let middle = |a: f64, b: f64| ((a + b) / 2.0 * 1e3).round() / 1e3 + 0.0;
+            slant = vec![(0, middle(m, m2), middle(c, c2))];
         }
         (flat, slant)
     }

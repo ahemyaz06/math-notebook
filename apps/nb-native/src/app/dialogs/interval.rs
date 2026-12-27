@@ -37,6 +37,7 @@ impl NotebookApp {
                 Ok(()) => turn.keep = false,
                 Err(msg) => {
                     *error = msg.clone();
+                    *first = true; // (Enter took the keyboard out of the field)
                     self.say(msg);
                 }
             }

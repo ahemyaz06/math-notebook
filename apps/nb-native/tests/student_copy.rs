@@ -165,3 +165,107 @@ fn a_page_graph_keeps_the_lines_of_its_asymptotes_back() {
     let file = student_copy(&n).to_json();
     assert!(file.contains("2.25") && file.contains("1.25"), "{file}");
 }
+
+// ---------- what is hidden stays hidden when the teacher edits ----------
+
+const HIDDEN: &str = r#"<p>Question</p><p data-teacher="only">secret</p><p>a <span data-teacher="only">word</span> b</p>"#;
+
+fn students_see(n: &Notebook) -> String {
+    student_copy(n).doc.to_html()
+}
+fn typed_over(n: &mut Notebook, old: &str, new: &str) {
+    let a = n.doc.text.find(old).unwrap();
+    n.doc.erase(a, a + old.len());
+    n.doc.insert(a, new);
+}
+
+#[test]
+fn a_new_answer_typed_over_a_hidden_one_is_hidden() {
+    let mut n = nb(HIDDEN);
+    typed_over(&mut n, "word", "answer");
+    assert_eq!(students_see(&n), "<p>Question</p><p>a ______ b</p>");
+    assert!(n.doc.to_html().contains(r#"<span data-teacher="only">answer</span>"#));
+    // with the space after it, as Ctrl+Shift+Right selects a word
+    let mut n = nb(HIDDEN);
+    typed_over(&mut n, "word ", "answer ");
+    assert_eq!(students_see(&n), "<p>Question</p><p>a ______b</p>");
+    // the whole sentence replaced: that is a new sentence
+    let mut n = nb("<p>The <span data-teacher=\"only\">cat</span> sat.</p>");
+    typed_over(&mut n, "The cat sat.", "Hello");
+    assert_eq!(students_see(&n), "<p>Hello</p>");
+}
+
+#[test]
+fn a_hidden_line_joined_to_a_visible_one_stays_hidden() {
+    let mut n = nb(HIDDEN);
+    let a = n.doc.text.find("secret").unwrap();
+    n.doc.erase(a - 1, a); // Backspace at its start
+    assert_eq!(n.doc.text, "Questionsecret\na word b");
+    assert_eq!(students_see(&n), "<p>Question______</p><p>a ______ b</p>");
+    let mut n = nb(r#"<p>Q</p><p class="answer" data-placeholder="Your answer">42</p>"#);
+    n.doc.erase(1, 2);
+    assert_eq!(students_see(&n), "<p>Q______</p>");
+}
+
+#[test]
+fn cut_and_pasted_answers_stay_hidden() {
+    let through_the_clipboard = |n: &Notebook, a, b| Document::from_html(&nb_native::mathml::clean_paste(&n.doc.slice(a, b).to_html()));
+    // everything, into an empty document
+    let n = nb(HIDDEN);
+    let all = through_the_clipboard(&n, 0, n.doc.char_count());
+    let mut new = nb("<p></p>");
+    new.doc.splice(0, &all);
+    assert_eq!(students_see(&new), "<p>Question</p><p>a ______ b</p>");
+    // the hidden line's words into the middle, and to the end, of a visible line
+    let a = n.doc.text.find("secret").unwrap();
+    let words = through_the_clipboard(&n, a, a + 6);
+    for (at, seen) in [(3, "<p>one______ two</p>"), (7, "<p>one two______</p>")] {
+        let mut new = nb("<p>one two</p>");
+        new.doc.splice(at, &words);
+        assert_eq!(students_see(&new), seen);
+    }
+    // onto an empty line: a hidden line again
+    let mut new = nb("<p>one</p><p><br></p>");
+    let end = new.doc.char_count();
+    let end = new.doc.line_range(new.doc.line_of(end)).0;
+    new.doc.splice(end, &words);
+    assert!(!students_see(&new).contains("secret"));
+    // into a table's cell
+    let mut cell = through_the_clipboard(&n, 0, n.doc.char_count());
+    cell.make_one_line();
+    let mut new = nb("<p>x</p>");
+    new.doc.splice(1, &cell);
+    assert!(!students_see(&new).contains("secret") && !students_see(&new).contains("word"), "{}", students_see(&new));
+    // visible lines into the middle of a hidden one: its end is still hidden
+    let mut new = nb(r#"<p data-teacher="only">secret answer</p>"#);
+    new.doc.splice(6, &Document::from_html("<p>one</p><p>two</p>"));
+    assert!(!students_see(&new).contains("answer"), "{}", students_see(&new));
+    // an answer box is one again
+    let n = nb(r#"<p class="answer" data-placeholder="Your answer">42</p><p>x</p>"#);
+    assert_eq!(through_the_clipboard(&n, 0, 4).to_html(), n.doc.to_html());
+}
+
+#[test]
+fn a_replaced_word_stays_hidden_and_bold() {
+    let mut n = nb(r#"<p>a <span data-teacher="only">cat</span> <strong>cat</strong> b</p>"#);
+    n.doc.replace(6, 9, "dog");
+    n.doc.replace(2, 5, "dog");
+    assert_eq!(n.doc.to_html(), r#"<p>a <span data-teacher="only">dog</span> <strong>dog</strong> b</p>"#);
+}
+
+#[test]
+fn control_f9_is_about_the_words_that_are_selected() {
+    let mut n = nb("<p>alpha beta gamma</p>");
+    hide_words(&mut n.doc, 0, 6);
+    let said = hide_words(&mut n.doc, 6, 11); // the next word
+    assert!(said.starts_with("Hidden from students: beta."), "{said}");
+    assert_eq!(students_see(&n), "<p>______gamma</p>");
+    // hidden words selected, or the caret in them: shown again
+    assert!(hide_words(&mut n.doc, 7, 10).starts_with("These words are shown"));
+    assert!(hide_words(&mut n.doc, 2, 2).starts_with("These words are shown"));
+    assert_eq!(students_see(&n), "<p>alpha beta gamma</p>");
+    // a selection that is hidden in part: all of it
+    hide_words(&mut n.doc, 0, 5);
+    assert!(hide_words(&mut n.doc, 0, 10).starts_with("Hidden from students: alpha beta."));
+    assert_eq!(students_see(&n), "<p>______ gamma</p>");
+}

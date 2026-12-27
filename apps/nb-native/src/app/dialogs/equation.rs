@@ -48,6 +48,8 @@ impl NotebookApp {
                 }
                 Err(msg) => {
                     *error = msg.clone();
+                    // (Enter took the keyboard out of the field: what was typed next went nowhere)
+                    *first = true;
                     self.say(msg);
                 }
             }

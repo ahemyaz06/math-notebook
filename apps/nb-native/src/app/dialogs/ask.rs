@@ -42,6 +42,7 @@ impl NotebookApp {
                 }
                 Err(e) => {
                     *error = e.clone();
+                    *first = true; // (Enter took the keyboard out of the field)
                     self.say(e);
                 }
             }

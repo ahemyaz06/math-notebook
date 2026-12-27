@@ -75,6 +75,13 @@ impl NotebookApp {
         self.nb.doc.equation_near(self.caret())
     }
 
+    /// The equations of a line, for Ctrl+E on the words beside them. None while something is selected.
+    pub(super) fn equations_beside(&self, line: usize) -> Vec<usize> {
+        let (a, b) = self.selection();
+        let (start, end) = self.nb.doc.line_range(line);
+        self.nb.doc.equations().filter(|(_, x)| a == b && start <= x.start && x.end() <= end).map(|(i, _)| i).collect()
+    }
+
     pub(super) fn latex_at(&self, i: usize) -> &str {
         match &self.nb.doc.atoms[i].kind {
             AtomKind::Equation { latex, .. } => latex,
@@ -110,7 +117,7 @@ impl NotebookApp {
     pub(super) fn latex_of_box(&self, text: &str, editing: Option<usize>) -> Result<String, String> {
         match editing.map(|i| self.latex_at(i)) {
             Some(latex) if Self::editable(latex).0 == text => Ok(latex.to_string()),
-            _ => Self::to_latex(text),
+            _ => Self::to_latex(&Self::code_of(text)),
         }
     }
 
@@ -177,6 +184,11 @@ impl NotebookApp {
 
     /// Plain text (x^2 + 1), LaTeX (x^{2} + 1) or both together to LaTeX.
     pub(super) fn to_latex(text: &str) -> Result<String, String> {
+        // A \ B in typed maths is the difference of two sets; in LaTeX "\ " is only a space, and the
+        // sign was lost
+        if text.contains("\\ ") && !Self::looks_latex(&text.replace("\\ ", " ")) {
+            return Self::to_latex(&text.replace("\\ ", " setminus "));
+        }
         if Self::looks_latex(text) {
             // plain pieces in it are made LaTeX too, or sqrt would be the letters s q r t
             if let Some(whole) = crate::equation::mixed_to_latex(text) {
@@ -224,6 +236,21 @@ impl NotebookApp {
 
     pub(super) fn finish_equation(&mut self, text: &str, editing: Option<usize>, below: Option<usize>) -> Result<(), String> {
         let latex = self.latex_of_box(text, editing)?;
+        let changed = editing.is_none_or(|i| self.latex_at(i) != latex);
+        self.finish_with(&latex, editing, below)?;
+        // a comment (# or // to the end) stays words beside the equation, as it does on a line
+        let comment = text[Self::code_of(text).len()..].trim();
+        if let Some((end, _)) = self.set_cursor
+            && !comment.is_empty()
+            && changed
+        {
+            let written = self.nb.doc.insert(end, &format!(" {comment}"));
+            self.set_cursor = Some((end + written, end + written));
+        }
+        Ok(())
+    }
+
+    fn finish_with(&mut self, latex: &str, editing: Option<usize>, below: Option<usize>) -> Result<(), String> {
         match below {
             Some(line) if !latex.is_empty() => {
                 self.begin_step();
@@ -233,10 +260,10 @@ impl NotebookApp {
                     self.nb.doc.blocks[line + 1] = Block::paragraph();
                 }
                 self.cursor = (le + 1, le + 1);
-                self.place_equation(&latex, None, false);
+                self.place_equation(latex, None, false);
                 Ok(())
             }
-            _ => self.put_equation(&latex, editing),
+            _ => self.put_equation(latex, editing),
         }
     }
 

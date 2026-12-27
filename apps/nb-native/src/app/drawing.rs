@@ -379,7 +379,10 @@ impl NotebookApp {
             }
             self.burst_open = true;
             self.last_edit = Instant::now();
-        } else if self.burst_open && self.last_edit.elapsed() > Duration::from_millis(900) {
+        } else if self.burst_open
+            && (self.last_edit.elapsed() > Duration::from_millis(900) || out.cursor_range.is_some_and(|r| (r.primary.index.0, r.secondary.index.0) != self.cursor))
+        {
+            // (or the cursor moved, or words were selected: what is typed next is a step of its own)
             self.burst_open = false;
         }
         if let Some(fix) = self.nb.doc.cursor_fix.take() {

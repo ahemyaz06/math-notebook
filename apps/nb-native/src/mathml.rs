@@ -471,7 +471,8 @@ mod tests {
 // ---------- pasting HTML: only the elements and attributes the notebook knows are kept ----------
 
 const ALLOWED_TAGS: &[&str] = &["h1", "h2", "h3", "h4", "p", "div", "span", "strong", "em", "b", "i", "u", "br", "hr", "table", "tbody", "thead", "tr", "th", "td", "ul", "ol", "li"];
-const PASTE_ATTRS: &[&str] = &["scope", "start"];
+/// (data-teacher: hidden from students. Without it a line that was moved showed its answer.)
+const PASTE_ATTRS: &[&str] = &["scope", "start", "data-teacher"];
 /// On a graph's line: which graph it is, and how its line is shown.
 const GRAPH_ATTRS: &[&str] = &["data-graph-id", "data-short", "data-picture", "data-student-note"];
 
@@ -529,6 +530,10 @@ fn clean_nodes(nodes: &[HNode], out: &mut String) {
                 if tag == "p" && e.attr("data-graph-id").is_some() {
                     attrs.push(("class".into(), "graph-line".into()));
                     attrs.extend(e.attrs.iter().filter(|(k, _)| GRAPH_ATTRS.contains(&k.as_str())).cloned());
+                }
+                if tag == "p" && e.has_class("answer") {
+                    attrs.push(("class".into(), "answer".into()));
+                    attrs.extend(e.attrs.iter().filter(|(k, _)| k == "data-placeholder").cloned());
                 }
                 out.push_str(&crate::html::open_tag(tag, &attrs));
                 if tag == "br" {

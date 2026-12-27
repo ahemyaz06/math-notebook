@@ -2,7 +2,7 @@
 //! answer boxes, graphs for students, and the student copy, which is the teacher's document
 //! with the hidden parts taken out, so nothing hidden is in the student's file at all.
 
-use crate::doc::{AtomKind, Block, Document, Mark};
+use crate::doc::{AtomKind, Block, Document, Mark, hidden_mark, hides};
 use crate::equation::latex_to_plain;
 use crate::graph::{Function, GraphRecord, Kind, describe_hiding, hidden_kinds, landmarks, say};
 #[cfg(test)]
@@ -30,9 +30,10 @@ pub fn hide_lines(doc: &mut Document, a: usize, b: usize) -> String {
 /// Ctrl+F9: the selected words hidden (students see a blank), or shown again when the caret is
 /// in hidden words.
 pub fn hide_words(doc: &mut Document, a: usize, b: usize) -> String {
-    let caret = a;
-    if let Some(i) = doc.marks.iter().position(|m| m.tag == "span" && m.attrs.iter().any(|(k, _)| k == "data-teacher") && m.start <= caret && caret <= m.end && m.start < m.end) {
-        doc.marks.remove(i);
+    // (with a selection: the hidden words it lies in, and not the ones it begins beside)
+    let inside = |m: &Mark| hides(m) && m.start < m.end && m.start <= a && b <= m.end;
+    if doc.marks.iter().any(inside) {
+        doc.marks.retain(|m| !inside(m));
         doc.revision += 1;
         return "These words are shown to students again.".into();
     }
@@ -55,7 +56,9 @@ pub fn hide_words(doc: &mut Document, a: usize, b: usize) -> String {
             b = x.end();
         }
     }
-    doc.marks.push(Mark { start: a, end: b, tag: "span".into(), attrs: vec![("data-teacher".into(), "only".into())] });
+    // hidden in part before: one hidden part now
+    doc.marks.retain(|m| !(hides(m) && a <= m.start && m.end <= b));
+    doc.marks.push(hidden_mark(a, b));
     doc.revision += 1;
     let mut words = String::new();
     let chars: Vec<char> = doc.text.chars().collect();

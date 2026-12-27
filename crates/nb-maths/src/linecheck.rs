@@ -348,6 +348,40 @@ fn subscript(n: &Node) -> Option<String> {
         other => letter_name(other),
     }
 }
+fn inside_of(n: &Node) -> &Node {
+    unwrap(n)
+}
+/// [F]_a^b, which is F at b minus F at a.
+struct Between<'a> {
+    inner: &'a Node,
+    from: &'a Node,
+    to: &'a Node,
+}
+fn between(n: &Node) -> Option<Between<'_>> {
+    let (base, from, to) = match n {
+        Node::Pow { base, exp } => match &**base {
+            Node::Sub { base, sub } => (base, sub, exp),
+            _ => return None,
+        },
+        Node::Sub { base, sub } => match &**base {
+            Node::Pow { base, exp } => (base, sub, exp),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    let Node::Paren { open: '[', inner, .. } = &**base else { return None };
+    Some(Between { inner, from, to })
+}
+impl Between<'_> {
+    /// The letter the two numbers are put in for: the only one, or else x or t.
+    fn letter(&self) -> Option<String> {
+        let all = letters_of([self.inner], &Defs::new());
+        if all.len() == 1 {
+            return all.into_iter().next();
+        }
+        ["x", "t"].iter().find(|l| all.contains(**l)).map(|l| l.to_string())
+    }
+}
 fn a_term(n: &Node) -> String {
     format!("{} is a term of a sequence, which the check cannot work out.", crate::equation::latex_to_plain(&crate::equation::to_latex(n)))
 }
@@ -395,6 +429,10 @@ fn call(n: &Node) -> Option<Call<'_>> {
     let (before, head) = if let Node::Mul { left, right, .. } = &**left { (Some(&**left), &**right) } else { (None, &**left) };
     let (minus, head) = if let Node::Neg(a) = head { (true, &**a) } else { (false, head) };
     let (primes, head) = primed(head).unwrap_or((0, head));
+    // y'(3y^2 - 6x) is a product: the y' taken out. (y'(x) and y'(2) are y' at a place.)
+    if primes > 0 && matches!(head, Node::Var(y) if y == "y") && letter_name(inside_of(inner)).is_none() && number(inner).is_none() && !matches!(**inner, Node::List(_)) {
+        return None;
+    }
     Some(Call { before, minus, letter: letter_name(head)?, primes, inside: inner, power })
 }
 
@@ -601,6 +639,17 @@ fn called(c: &Call, d: &Def, slopes: u8, p: &str, s: &Scope, f: &mut Flags) -> R
 }
 
 fn value(n: &Node, s: &Scope, f: &mut Flags) -> R<f64> {
+    if let Some(b) = between(n) {
+        let (from, to) = (value(b.from, s, f)?, value(b.to, s, f)?);
+        if !from.is_finite() || !to.is_finite() {
+            return no("Brackets with a limit at infinity are not checked.");
+        }
+        let Some(letter) = b.letter() else {
+            // (a number in the brackets is the same at both ends)
+            return if letters_of([b.inner], &Defs::new()).is_empty() { Ok(0.0) } else { no("It is not clear which letter the limits after the brackets are for.") };
+        };
+        return Ok(value(b.inner, &s.with(&letter, to), f)? - value(b.inner, &s.with(&letter, from), f)?);
+    }
     Ok(match n {
         Node::Num(v) => v.parse().unwrap_or(f64::NAN),
         Node::Var(v) if s.vars.contains_key(v) => s.vars[v],
@@ -1317,6 +1366,17 @@ fn letters(n: &Node, defs: &Defs, out: &mut BTreeSet<String>) {
                 }
             }
         }
+        return;
+    }
+    if let Some(b) = between(n) {
+        let mut inner = BTreeSet::new();
+        letters(b.inner, defs, &mut inner);
+        if let Some(l) = b.letter() {
+            inner.remove(&l);
+        }
+        out.extend(inner);
+        letters(b.from, defs, out);
+        letters(b.to, defs, out);
         return;
     }
     if let Some(c) = call(n)
@@ -2374,6 +2434,27 @@ fn compare_solutions(above: &Line, current: &Line, earlier: &[&Line], range: Opt
     const DONE_TO_BOTH: &str = "Same as the line above: the same was done to both sides.";
     let nodes = [above.pieces(), current.pieces()].concat();
     let mut done_to_both = false;
+    // dV/dt = 3s^2 ds/dt, where s and ds/dt are known: nothing in it is still to be found, so the two
+    // right sides are numbers to compare. (60 and 61 are "the same times something" as well.)
+    if let ([left, there], [same_left, here]) = (&above.values[..], &current.values[..])
+        && left == same_left
+        && above.kind == LineKind::Values
+        && current.kind == LineKind::Values
+    {
+        let all = scopes(&variables, range, defs);
+        let fixed = |n: &Node| {
+            let mut found = all.iter().map(|s| value(n, s, &mut Flags::default()).ok().filter(|v| v.is_finite()));
+            let first = found.next()??;
+            found.all(|v| v.is_some_and(|v| (v - first).abs() < 1e-9 * (1.0 + first.abs()))).then_some(first)
+        };
+        if let (Some(_), Some(there), Some(here)) = (fixed(left), fixed(there), fixed(here)) {
+            return if same_side(there, here, true) {
+                v("same", "Same as the line above.")
+            } else {
+                v("different", format!("Not the same as the line above, which gives {} where this line gives {}.", spoken_number(there), spoken_number(here)))
+            };
+        }
+    }
     if above.kind == LineKind::Values && current.kind == LineKind::Values {
         let (mut ratio, mut steady, mut broken) = (None::<f64>, 0, false);
         for s in scopes(&variables, range, defs) {
@@ -2843,6 +2924,11 @@ fn lost_and_gained(out: &Compared, above: &str, here: &str) -> String {
 /// The line check. current and previous are equations of the document (previous may be None);
 /// context: the equation lines further up, top first, for the functions they name.
 pub fn check_line(current: &Source, previous: Option<&Source>, context: &[Source]) -> Verdict {
+    // (it was read as D times N times E)
+    let bare = current.plain.replace("\\text", "").replace(['=', ' ', '{', '}', '"'], "");
+    if bare == "DNE" {
+        return Verdict { verdict: "alone", message: "DNE says that it does not exist. The check does not compare that with the line above.".into() };
+    }
     let read = |reading: Reading| {
         LEFT.set(MOST_VALUES);
         READING.set(reading);
@@ -3386,6 +3472,13 @@ fn not_equal(line: &Line, own: &Compared, range: Option<&Range>, w: &Working) ->
         && own.i == 0
     {
         let word = nth_derivative(d.order);
+        // V = s^3, dV/dt = 3s^2 ds/dt, s = 2: V is a number now and its derivative 0. The formula says more.
+        let scope = Scope::new(HashMap::new(), &w.defs, "x");
+        let formula = w.lines.iter().rev().skip(1).flatten().filter(|l| l.values.len() > 1 && l.values[0] == line.values[0]);
+        let given = formula.filter_map(|l| value(l.values.last()?, &scope, &mut Flags::default()).ok()).find(|g| g.is_finite());
+        if let Some(given) = given.filter(|g| !same_side(*g, own.b, true)) {
+            return v("different", format!("Not what the line above for the {word} of {} gives: {} there, and {b} here.", d.letter, spoken_number(given)));
+        }
         return v("different", format!("Not the {word} of {} written above. {} the {word} is {a} and this line gives {b}.", d.letter, at_words(&own.at)));
     }
     let (first, second) = (part_name(own.i, count), part_name(own.i + 1, count));
@@ -3549,6 +3642,7 @@ fn against_the_line_above(line: &Line, above: &Line, w: &Working, range: Option<
     };
     let here: Fx = Box::new(|s: &Scope, f: &mut Flags| value(to, s, f));
     let (out, variables);
+    let mut of_slopes = false;
     if order > 0 {
         let n = name.unwrap();
         let mut letters = letters_of([from], defs_above);
@@ -3562,6 +3656,7 @@ fn against_the_line_above(line: &Line, above: &Line, w: &Working, range: Option<
         variables = letters;
     } else {
         let (fa, fb, letters, slopes) = comparer(from, to, defs)?;
+        of_slopes = slopes;
         let fa: Fx = if slopes { fa } else { Box::new(move |s: &Scope, f: &mut Flags| value(from, &Scope { defs: defs_above, ..s.clone() }, f)) };
         out = compare(&fa, &fb, &letters, range, defs)?;
         variables = letters;
@@ -3619,6 +3714,20 @@ fn against_the_line_above(line: &Line, above: &Line, w: &Working, range: Option<
         && let Some(u) = letters_there.symmetric_difference(&letters_here).find(|l| over.contains(*l) && named(defs, l).is_none())
     {
         return no(format!("It goes from one letter to another, and no line says what {u} is."));
+    }
+    // (x + 3)^2 + C and x^2 + 6x + C, under an integral: the 9 is a part of C
+    if line.continues
+        && over.len() == 1
+        && letters_there.contains("C")
+        && letters_here.contains("C")
+        && let Some(x) = over.iter().next()
+        && compare(&slopes_of_above(x.clone(), 1), &(Box::new(|s: &Scope, f: &mut Flags| slope_at(to, x, s, 1, f)) as Fx), &variables, range, defs).is_ok_and(|c| c.result == "same")
+    {
+        return v("same", format!("Equal to the line above, but for a number, which is a part of C.{tail}"));
+    }
+    if of_slopes {
+        let at = at_words(&out.at.iter().filter(|(l, _)| l != "C").cloned().collect::<Vec<_>>());
+        return v("different", format!("{}. {at} the slope of the line above is {there} and the slope of this line is {is_here}.", if line.continues { "Not equal to the line above" } else { "Not the same as the line above" }));
     }
     v(
         "different",

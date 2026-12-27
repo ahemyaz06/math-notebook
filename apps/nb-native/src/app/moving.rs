@@ -53,14 +53,18 @@ impl NotebookApp {
         }
         self.begin_step();
         let mut count = 0;
-        let q: Vec<char> = query.chars().collect();
+        // (small and capital letters are the same, as in Find; a capital at the start stays one)
+        let small = |c: char| c.to_lowercase().next().unwrap_or(c);
+        let q: Vec<char> = query.chars().map(small).collect();
+        let first_is_small = query.chars().next().is_some_and(char::is_lowercase);
+        let capital: String = with.chars().take(1).flat_map(char::to_uppercase).chain(with.chars().skip(1)).collect();
         let mut i = 0;
         while i + q.len() <= self.nb.doc.char_count() {
             let here: Vec<char> = self.nb.doc.text.chars().skip(i).take(q.len()).collect();
-            if here == q && self.nb.doc.atom_at(i).is_none() {
-                self.nb.doc.delete(i, i + q.len());
-                let n = self.nb.doc.insert(i, with);
-                i += n.max(1);
+            // (never a part of an equation)
+            let free = !self.nb.doc.atoms.iter().any(|x| x.start < i + q.len() && i < x.end());
+            if free && here.iter().map(|&c| small(c)).eq(q.iter().copied()) {
+                i = self.nb.doc.replace(i, i + q.len(), if first_is_small && here[0].is_uppercase() { &capital } else { with });
                 count += 1;
             } else {
                 i += 1;

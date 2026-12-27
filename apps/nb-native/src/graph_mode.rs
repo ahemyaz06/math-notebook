@@ -244,6 +244,20 @@ pub fn slope_words(m: f64) -> String {
     format!("slope {}, {}{how}", graph::format_number(r).replace('-', "minus "), if r > 0.0 { "rising" } else { "falling" })
 }
 
+/// A line's words or LaTeX in the letters of its graph: "y = minus 8x plus 1204" becomes "A = minus 8y plus
+/// 1204". Letters inside words stay.
+fn in_letters(line: &str, across: &str, up: &str) -> String {
+    let c: Vec<char> = line.chars().collect();
+    let alone = |i: usize| !(i > 0 && c[i - 1].is_alphabetic()) && !c.get(i + 1).is_some_and(|n| n.is_alphabetic());
+    (0..c.len())
+        .map(|i| match c[i] {
+            'x' if alone(i) => across.to_string(),
+            'y' if alone(i) => up.to_string(),
+            other => other.to_string(),
+        })
+        .collect()
+}
+
 pub struct GraphMode {
     pub graph_id: String,
     /// The graph as the notebook keeps it; drawing changes it.
@@ -409,7 +423,7 @@ impl GraphMode {
         }
         let f = self.base.get(e.of)?;
         if Self::fixed_line(e.kind) {
-            return Some((e.a, e.b, format!("{} of {}, {}", e.kind, Self::short_name(f), line_words(e.a, e.b))));
+            return Some((e.a, e.b, format!("{} of {}, {}", e.kind, Self::short_name(f), in_letters(&line_words(e.a, e.b), f.across(), f.up()))));
         }
         let ya = f.y(e.a);
         if !ya.is_finite() {
@@ -432,7 +446,7 @@ impl GraphMode {
         };
         let m = tidy(m);
         let c = tidy(ya - m * e.a);
-        let label = format!("{} line to {} {}, {}", e.kind, Self::short_name(f), Self::line_at(e), line_words(m, c));
+        let label = format!("{} line to {} {}, {}", e.kind, Self::short_name(f), Self::line_at(e).replace("x = ", &format!("{} = ", f.across())), in_letters(&line_words(m, c), f.across(), f.up()));
         Some((m, c, label))
     }
 
@@ -442,7 +456,9 @@ impl GraphMode {
         let mut keys: Vec<String> = (0..self.base.len()).map(|i| format!("f{i}")).collect();
         for e in &self.lines {
             if let Some((m, c, label)) = self.line_spec(e) {
-                fs.push(Function::straight(&label, m, c));
+                let mut line = Function::straight(&label, m, c);
+                line.var = self.base[e.of].var.clone();
+                fs.push(line);
                 keys.push(format!("line:{}", e.id));
             }
         }
@@ -507,11 +523,26 @@ impl GraphMode {
         let a = self.here();
         let f = self.f().clone();
         if !f.y(a).is_finite() {
-            return format!("No point on {} at x = {}, so no {what} line.", Self::short_name(&f), Self::exact(a));
+            return format!("No point on {} at {} = {}, so no {what} line.", Self::short_name(&f), f.across(), Self::exact(a));
         }
-        let h = 1e-5 * (1.0 + a.abs());
-        let (l, r) = ((f.y(a) - f.y(a - h)) / h, (f.y(a + h) - f.y(a)) / h);
-        if l.is_finite() && r.is_finite() && (l - r).abs() > 1e-2 * (1.0 + l.abs()) {
+        if f.jumps(a) {
+            return format!("The curve jumps here, so there is no {what} line.");
+        }
+        let (l, r) = (f.side_slope(a, -1.0), f.side_slope(a, 1.0));
+        if l.is_some() != r.is_some() {
+            return format!("The curve {} here, so there is no single {what} line.", if l.is_some() { "ends" } else { "begins" });
+        }
+        let (l, r) = (l.unwrap_or(f64::NAN), r.unwrap_or(f64::NAN));
+        // (the same way on both sides: vertical)
+        if l.is_infinite() && l == r {
+            let line = format!("The tangent here is vertical: the line {} = {}.", f.across(), Self::exact(a));
+            return if normal {
+                format!("{line} The normal line is flat: {} = {}.", f.up(), say(f.y(a)))
+            } else {
+                format!("{line} A vertical line is not a function of {}, so it cannot be added.", f.across())
+            };
+        }
+        if l.is_infinite() || r.is_infinite() || l.is_finite() && r.is_finite() && (l - r).abs() > 1e-2 * (1.0 + l.abs()) {
             return if normal {
                 "There is no single tangent line here (a corner, a cusp or an end of the curve), so there is no normal line either.".into()
             } else {
@@ -521,13 +552,15 @@ impl GraphMode {
         let slope = f.slope(a);
         if !slope.is_finite() || slope.abs() > 1e8 {
             return format!(
-                "The tangent here is vertical: the line x = {}. A vertical line is not a function of x, so it cannot be added.",
+                "The tangent here is vertical: the line {0} = {1}. A vertical line is not a function of {0}, so it cannot be added.",
+                f.across(),
                 Self::exact(a)
             );
         }
         if normal && slope.abs() < 1e-9 {
             return format!(
-                "The tangent here is flat, so the normal line is vertical: the line x = {}. A vertical line is not a function of x, so it cannot be added.",
+                "The tangent here is flat, so the normal line is vertical: the line {0} = {1}. A vertical line is not a function of {0}, so it cannot be added.",
+                f.across(),
                 Self::exact(a)
             );
         }
@@ -536,16 +569,20 @@ impl GraphMode {
         }
         match self.add_line(what, a, a) {
             Some((m, c, ya, _)) if !normal => format!(
-                "Tangent line at x = {}, where y is {}: {}. It touches the curve here with the same slope. Tab goes to it.",
+                "Tangent line at {} = {}, where {} is {}: {}. It touches the curve here with the same slope. Tab goes to it.",
+                f.across(),
                 Self::exact(a),
+                f.up(),
                 say(ya),
-                line_words(m, c)
+                in_letters(&line_words(m, c), f.across(), f.up())
             ),
             Some((m, c, ya, _)) => format!(
-                "Normal line at x = {}, where y is {}: {}. It crosses the curve here at a right angle to the tangent, so its slope is minus 1 over {}. Tab goes to it.",
+                "Normal line at {} = {}, where {} is {}: {}. It crosses the curve here at a right angle to the tangent, so its slope is minus 1 over {}. Tab goes to it.",
+                f.across(),
                 Self::exact(a),
+                f.up(),
                 say(ya),
-                line_words(m, c),
+                in_letters(&line_words(m, c), f.across(), f.up()),
                 graph::format_number(((slope * 1e4).round() / 1e4) + 0.0).replace('-', "minus ")
             ),
             None => "The line could not be added here.".into(),
@@ -563,7 +600,7 @@ impl GraphMode {
         }
         let f = self.f().clone();
         if !f.y(b).is_finite() {
-            return Err(format!("{} has no point at x = {}.", Self::short_name(&f), Self::exact(b)));
+            return Err(format!("{} has no point at {} = {}.", Self::short_name(&f), f.across(), Self::exact(b)));
         }
         if let Some(had) = self.existing_line("secant", a, b) {
             return Ok(had);
@@ -575,7 +612,7 @@ impl GraphMode {
             say(ya),
             Self::exact(b),
             say(yb),
-            line_words(m, c),
+            in_letters(&line_words(m, c), f.across(), f.up()),
             graph::format_number((m * 1e4).round() / 1e4 + 0.0).replace('-', "minus ")
         ))
     }
@@ -614,13 +651,15 @@ impl GraphMode {
         let Some((m, c, _)) = self.line_spec(&pick) else { return vec![Out::Say("That line is not on the graph any more.".into())] };
         let (latex, plain) = line_equation(m, c);
         let name = self.base.get(pick.of).map(Self::short_name).unwrap_or_default();
+        let (across, up) = self.base.get(pick.of).map_or(("x", "y"), |f| (f.across(), f.up()));
+        let (latex, plain) = (in_letters(&latex, across, up), in_letters(&plain, across, up));
         let kind = format!("{}{}", pick.kind[..1].to_uppercase(), &pick.kind[1..]);
         let words = if pick.kind == "horizontal line" {
             "Horizontal line: ".to_string()
         } else if Self::fixed_line(pick.kind) {
             format!("{kind} of {name}: ")
         } else {
-            format!("{kind} line to {name} {}: ", Self::line_at(&pick))
+            format!("{kind} line to {name} {}: ", Self::line_at(&pick).replace("x = ", &format!("{across} = ")))
         };
         vec![
             Out::Write { words: words.clone(), latex },
@@ -883,9 +922,14 @@ impl GraphMode {
     fn across_words(&self, x: f64) -> String {
         self.place(x, 0.0).split(", ").next().unwrap_or("").to_string()
     }
+    /// The letter of the height here; a line has the one of its graph.
+    fn up(&self) -> &str {
+        let of = self.keys[self.index].strip_prefix("line:").and_then(|id| self.lines.iter().find(|l| l.id.to_string() == id)).map(|l| l.of);
+        of.and_then(|i| self.base.get(i)).unwrap_or(self.f()).up()
+    }
     /// A point on the curve: "x 2, y 1.5", or for a shape graph where it is.
     fn at_words(&self, x: f64, y: f64) -> String {
-        if self.shape.is_some() { self.place(x, y) } else { format!("{} {}, y {}", self.f().across(), Self::exact(x), self.height(y)) }
+        if self.shape.is_some() { self.place(x, y) } else { format!("{} {}, {} {}", self.f().across(), Self::exact(x), self.up(), self.height(y)) }
     }
     /// A point of interest of a shape graph: what it is and where, never its stand-in numbers.
     fn shape_landmark(&self, l: &Landmark) -> String {
@@ -937,23 +981,25 @@ impl GraphMode {
                 .map(|f| f.label.clone())
                 .collect();
             let tail = if on.is_empty() { String::new() } else { format!(", on {}", on.join(" and ")) };
-            return format!("x {}, y {}{tail}", Self::exact(self.free.0), Self::exact(self.free.1));
+            // (a drawing with nothing in it yet has no curve, and no letters of one)
+            let (across, up) = if self.functions.is_empty() { ("x", "y") } else { (self.f().across(), self.up()) };
+            return format!("{across} {}, {up} {}{tail}", Self::exact(self.free.0), Self::exact(self.free.1));
         }
         let y = self.f().y(self.x);
         if y.is_finite() {
-            return format!("{} {}, y {}", self.f().across(), Self::exact(self.x), self.height(y));
+            return format!("{} {}, {} {}", self.f().across(), Self::exact(self.x), self.up(), self.height(y));
         }
         if let (Some(l), Some(r)) = (self.f().side_limit(self.x, -1.0), self.f().side_limit(self.x, 1.0))
             && (l - r).abs() < 1e-5 * (1.0 + l.abs())
         {
-            return format!("{} {}: a hole; the curve approaches y {}", self.f().across(), Self::exact(self.x), self.height(l));
+            return format!("{} {}: a hole; the curve approaches {} {}", self.f().across(), Self::exact(self.x), self.up(), self.height(l));
         }
         // the end of a piece at an open dot
         if self.f().sampled.is_some()
             && let (Some(y), None) | (None, Some(y)) = (self.f().side_limit(self.x, -1.0), self.f().side_limit(self.x, 1.0))
             && self.beyond_words(self.x).is_none()
         {
-            return format!("{} {}: no point here; the curve comes to y {}", self.f().across(), Self::exact(self.x), self.height(y));
+            return format!("{} {}: no point here; the curve comes to {} {}", self.f().across(), Self::exact(self.x), self.up(), self.height(y));
         }
         // just past an arrow or at the picture's edge (Home and End go to the edge)
         if let Some(words) = self.beyond_words(self.x) {
@@ -1121,8 +1167,13 @@ impl GraphMode {
         }
         let names: Vec<String> = landed.iter().map(|l| self.words_for(l)).collect();
         // More than two near one step (y = sin(20x): six or more each step) would be a long list
-        // at every step: a count instead, and period and comma go to each one.
-        let names = if names.len() > 2 { vec![format!("{} points of interest near here; period and comma go to each", names.len())] } else { names };
+        // at every step: a count instead, and period and comma go to each one. Counted by place:
+        // y = 2|x|^2 has a valley, touches one axis and crosses the other, all at 0, 0, and no
+        // key goes from one of these to the next.
+        let mut places: Vec<f64> = landed.iter().map(|l| l.x).collect();
+        places.sort_by(f64::total_cmp);
+        places.dedup_by(|a, b| (*a - *b).abs() <= 1e-9);
+        let names = if places.len() > 2 { vec![format!("{} points of interest near here; period and comma go to each", places.len())] } else { names };
         Some(if names.is_empty() { self.where_words() } else { format!("{}. {}", self.where_words(), names.join("; ")) })
     }
 
@@ -1199,7 +1250,16 @@ impl GraphMode {
         words
     }
 
+    /// "At y = 1" for a function of y.
+    fn in_its_letter(&self, words: String) -> String {
+        let a = self.f().across();
+        if a == "x" { words } else { words.replacen("At x = ", &format!("At {a} = "), 1).replacen(" from x = ", &format!(" from {a} = "), 1) }
+    }
+
     fn slope_words(&self) -> String {
+        self.in_its_letter(self.slope_words_x())
+    }
+    fn slope_words_x(&self) -> String {
         let x = if self.tracing { self.x } else { self.free.0 };
         let f = self.f();
         if self.shape.is_some() {
@@ -1239,21 +1299,26 @@ impl GraphMode {
                 (None, None) => format!("{at}: no slope, a single point."),
             };
         }
-        let h = 1e-5 * (1.0 + x.abs());
-        let left = (f.y(x) - f.y(x - h)) / h;
-        let right = (f.y(x + h) - f.y(x)) / h;
-        if left.is_finite() && right.is_finite() && (left - right).abs() > 1e-2 * (1.0 + left.abs()) {
-            return format!(
-                "At x = {}: no single slope, a corner. From the left, {}; from the right, {}.",
-                Self::exact(x),
-                slope_words(left),
-                slope_words(right)
-            );
+        let at = format!("At x = {}", Self::exact(x));
+        if f.jumps(x) {
+            return format!("{at}: no slope, the curve jumps here.");
+        }
+        match (f.side_slope(x, -1.0), f.side_slope(x, 1.0)) {
+            (Some(l), Some(r)) if l != r && (l.is_infinite() || r.is_infinite() || (l - r).abs() > 1e-2 * (1.0 + l.abs())) => {
+                return format!("{at}: no single slope, a corner. From the left, {}; from the right, {}.", slope_words(l), slope_words(r));
+            }
+            (Some(l), Some(_)) if l.is_infinite() => return format!("{at}: {}.", slope_words(l)),
+            (Some(m), None) => return format!("{at} the curve ends. Coming from the left: {}.", slope_words(m)),
+            (None, Some(m)) => return format!("{at} the curve begins. Going to the right: {}.", slope_words(m)),
+            _ => {}
         }
         format!("At x = {}: {}.", Self::exact(x), slope_words(f.slope(x)))
     }
 
     fn limit_words(&self) -> String {
+        self.in_its_letter(self.limit_words_x())
+    }
+    fn limit_words_x(&self) -> String {
         if self.shape.is_some() {
             return SHAPE_ONLY.into();
         }
@@ -1269,13 +1334,17 @@ impl GraphMode {
                     let way = s.runs_off.iter().find(|r| (r.0 - x).abs() < 1e-9 && r.1 == dir).map(|r| r.2);
                     return way.map_or("no curve", |w| if w > 0.0 { "goes up to infinity" } else { "goes down to minus infinity" }).into();
                 }
-                let v = f.y(x + dir * 1e-7);
-                if v.is_finite() && v > 0.0 {
+                // On the way in: always higher is up to infinity (e^(1/x) is soon too large for the
+                // computer, which is no missing curve), up and down without end is sin(1/x).
+                let on_the_way: Vec<f64> = (2..=9).map(|k| f.y(x + dir * 10f64.powi(-k))).collect();
+                if on_the_way.iter().skip(4).any(|v| v.is_nan()) {
+                    "no curve".into()
+                } else if on_the_way[2..].windows(2).all(|w| w[1] >= w[0]) {
                     "goes up to infinity".into()
-                } else if v.is_finite() {
+                } else if on_the_way[2..].windows(2).all(|w| w[1] <= w[0]) {
                     "goes down to minus infinity".into()
                 } else {
-                    "no curve".into()
+                    "it does not settle on a number".into()
                 }
             }
         };
@@ -1296,6 +1365,9 @@ impl GraphMode {
     }
 
     fn bend_words(&self) -> String {
+        self.in_its_letter(self.bend_words_x())
+    }
+    fn bend_words_x(&self) -> String {
         let x = if self.tracing { self.x } else { self.free.0 };
         let f = self.f();
         if !f.y(x).is_finite() {
@@ -1322,6 +1394,19 @@ impl GraphMode {
                 "Here the curve bends downward (concave down).".to_string()
             };
             return here;
+        }
+        // measured across a corner or a jump, the bend is a huge number that means nothing
+        if f.sampled.is_none() {
+            let (l, r) = (f.side_slope(x, -1.0), f.side_slope(x, 1.0));
+            let why = match (l, r) {
+                _ if f.jumps(x) => "jumps here",
+                (Some(l), Some(r)) if l.is_infinite() && l == r => "is vertical here",
+                (Some(l), Some(r)) if l != r && (l.is_infinite() || r.is_infinite() || (l - r).abs() > 1e-2 * (1.0 + l.abs())) => "has a corner here",
+                _ => "",
+            };
+            if !why.is_empty() {
+                return format!("At x = {} there is no second derivative: the curve {why}.", Self::exact(x));
+            }
         }
         let d2 = f.derivative(2);
         let base = Function::from_latex(&f.latex).ok();
@@ -1546,6 +1631,11 @@ impl GraphMode {
             }
             GKey::K | GKey::J => {
                 self.playing = None;
+                // (after the arrows: on from where you are, as S, L and period do)
+                if !self.tracing {
+                    self.x = self.free.0;
+                    self.prev_y = None;
+                }
                 self.tracing = true;
                 let d = if k == GKey::K { self.step } else { -self.step };
                 // (from a point between the steps, such as a curve's end, to the next step along)
@@ -1728,6 +1818,129 @@ mod tests {
             .join(" | ")
     }
 
+    /// Three things at one place are one place: period cannot go to each, so they are named.
+    #[test]
+    fn three_things_at_one_place_are_named() {
+        unsafe { std::env::set_var("MATH_NOTEBOOK_TEST", "1") };
+        let mut e = Engine::new();
+        let rec = graph::make_graph(&["y = 2|x|^{2}".into()], 0).unwrap();
+        let (mut g, _) = GraphMode::open("g", &rec, 0.5, &mut e).unwrap();
+        g.key(GKey::K, &mut e);
+        assert_eq!(said(g.key(GKey::J, &mut e)), "x 0, y 0. touches the x-axis at x = 0; valley at 0, 0; crosses the y-axis at y = 0");
+        // many places near one step are still counted
+        let rec = graph::make_graph(&["y = sin(20x)".into()], 0).unwrap();
+        let (mut g, _) = GraphMode::open("g", &rec, 0.5, &mut e).unwrap();
+        let words = said(g.key(GKey::K, &mut e));
+        assert!(words.contains("points of interest near here; period and comma go to each"), "{words}");
+    }
+
+    fn at(latex: &str, x: f64) -> (GraphMode, Engine) {
+        unsafe { std::env::set_var("MATH_NOTEBOOK_TEST", "1") };
+        let mut e = Engine::new();
+        let rec = graph::make_graph(&[latex.into()], 0).unwrap();
+        let (mut g, _) = GraphMode::open("g", &rec, 0.5, &mut e).unwrap();
+        (g.tracing, g.x) = (true, x);
+        (g, e)
+    }
+
+    /// 1 up to 2 and 3 from there on: "from the left goes up to infinity", and a slope of 66666.
+    #[test]
+    fn at_a_jump_each_side_is_its_own_piece() {
+        let (mut g, mut e) = at(r"f(x) = \begin{cases} 1 & x < 2 \\ 3 & x \ge 2 \end{cases}", 2.0);
+        assert_eq!(said(g.key(GKey::L, &mut e)), "At x = 2: from the left 1, from the right 3; the value is 3. No limit: the two sides do not meet.");
+        assert_eq!(said(g.key(GKey::S, &mut e)), "At x = 2: no slope, the curve jumps here.");
+        assert!(said(g.key(GKey::Tangent, &mut e)).starts_with("The curve jumps here"));
+        assert!(said(g.key(GKey::B, &mut e)).starts_with("At x = 2 there is no second derivative"));
+        // pieces that meet: |x| written in two
+        let (mut g, mut e) = at(r"f(x) = \begin{cases} -x & x < 0 \\ x & x \ge 0 \end{cases}", 0.0);
+        assert!(said(g.key(GKey::L, &mut e)).ends_with("The limit is 0."));
+        assert!(said(g.key(GKey::S, &mut e)).starts_with("At x = 0: no single slope, a corner. From the left, slope minus 1, falling; from the right, slope 1, rising"));
+    }
+
+    /// The limit of cbrt(x) at 0 was "from the left minus 0.001, from the right 0.001. No limit".
+    #[test]
+    fn a_vertical_tangent_is_vertical() {
+        let (mut g, mut e) = at(r"y = \sqrt[3]{x}", 0.0);
+        assert_eq!(said(g.key(GKey::L, &mut e)), "At x = 0: from the left 0, from the right 0; the value is 0. The limit is 0.");
+        assert_eq!(said(g.key(GKey::S, &mut e)), "At x = 0: vertical, going straight up.");
+        assert!(said(g.key(GKey::Tangent, &mut e)).starts_with("The tangent here is vertical: the line x = 0."));
+        // sqrt(x) begins at 0 and rises: it was "going straight down"
+        let (mut g, mut e) = at(r"y = \sqrt{x}", 0.0);
+        assert_eq!(said(g.key(GKey::S, &mut e)), "At x = 0 the curve begins. Going to the right: vertical, going straight up.");
+        // steep is not vertical: the slope of 500x is 500; of x^3 at 1, 3
+        let (mut g, mut e) = at("y = x^{3}", 1.0);
+        assert_eq!(said(g.key(GKey::S, &mut e)), "At x = 1: slope 3, rising.");
+        assert!(said(g.key(GKey::Tangent, &mut e)).contains("y = 3x minus 2"));
+        let (mut g, mut e) = at("y = 500x^{2}", 1.0);
+        assert_eq!(said(g.key(GKey::S, &mut e)), "At x = 1: slope 1000, rising steeply.");
+    }
+
+    #[test]
+    fn where_a_side_goes_is_said() {
+        for (latex, x, left, right) in [
+            ("y = e^{1/x}", 0.0, "0", "goes up to infinity"),
+            (r"y = \sin(1/x)", 0.0, "it does not settle on a number", "it does not settle on a number"),
+            (r"y = \ln(x)", 0.0, "no curve", "goes down to minus infinity"),
+            (r"y = \frac{1}{x}", 0.0, "goes down to minus infinity", "goes up to infinity"),
+            (r"y = \frac{1}{(x-1)^2}", 1.0, "goes up to infinity", "goes up to infinity"),
+            (r"y = \tan(x)", std::f64::consts::FRAC_PI_2, "goes up to infinity", "goes down to minus infinity"),
+        ] {
+            let (mut g, mut e) = at(latex, x);
+            let words = said(g.key(GKey::L, &mut e));
+            assert!(words.contains(&format!("from the left {left}, from the right {right};")), "{latex}: {words}");
+        }
+    }
+
+    #[test]
+    fn a_corner_has_no_second_derivative() {
+        let (mut g, mut e) = at("y = |x|", 0.0);
+        assert!(said(g.key(GKey::B, &mut e)).starts_with("At x = 0 there is no second derivative: the curve has a corner here."));
+        assert!(said(g.key(GKey::S, &mut e)).contains("a corner"));
+        let (mut g, mut e) = at("y = x^{2}", 0.0);
+        assert!(said(g.key(GKey::B, &mut e)).contains("the second derivative is 2."));
+    }
+
+    /// A = 1200 - 4y^2 at y = 1: A is 1196 and the slope -8, so the line is A = -8y + 1204.
+    #[test]
+    fn lines_have_the_letters_of_their_graph() {
+        let (mut g, mut e) = at("A = 1200 - 4y^{2}", 1.0);
+        assert_eq!(said(g.key(GKey::V, &mut e)), "y 1, A 1196", "{:?}", g.f().label);
+        let words = said(g.key(GKey::Tangent, &mut e));
+        assert!(words.starts_with("Tangent line at y = 1, where A is 1196: A = minus 8y plus 1204."), "{words}");
+        assert!(said(g.key(GKey::S, &mut e)).starts_with("At y = 1: slope minus 8"));
+        assert!(said(g.key(GKey::L, &mut e)).starts_with("At y = 1: "));
+        let out = g.key(GKey::WriteLine, &mut e);
+        let Some(Out::Write { latex, words }) = out.iter().find(|o| matches!(o, Out::Write { .. })) else { panic!("nothing written") };
+        assert_eq!(latex, "A = -8y + 1204");
+        assert!(words.contains("at y = 1"), "{words}");
+        // and an ordinary graph as before
+        let (mut g, mut e) = at("y = x^{2}", 1.0);
+        assert!(said(g.key(GKey::Tangent, &mut e)).starts_with("Tangent line at x = 1, where y is 1: y = 2x minus 1."));
+    }
+
+    /// After the arrows, K goes on from where you are and not from where you left the curve.
+    #[test]
+    fn k_goes_on_from_the_free_place() {
+        let (mut g, mut e) = at("y = x^{2}", 0.0);
+        for _ in 0..4 {
+            g.key(GKey::Right, &mut e);
+        }
+        assert!(said(g.key(GKey::K, &mut e)).starts_with("x 2.5, y 6.25"));
+    }
+
+    /// ln x, cos x and x + sin x come near no line; x + 1/x comes near y = x.
+    #[test]
+    fn slant_asymptotes_are_not_invented() {
+        for latex in [r"y = \ln(x)", r"y = \cos(x)", r"y = x + \sin(x)", r"y = 2x + \cos(x)"] {
+            let (g, _) = at(latex, 1.0);
+            assert!(!g.asymptote_words().contains("slant:"), "{latex}: {}", g.asymptote_words());
+        }
+        let (g, _) = at(r"y = x + \frac{1}{x}", 1.0);
+        assert!(g.asymptote_words().contains("slant: y = x, on both sides"), "{}", g.asymptote_words());
+        let (g, _) = at(r"y = \frac{2x^2 + 3x + 100}{x}", 1.0);
+        assert!(g.asymptote_words().contains("slant: y = 2x plus 3, on both sides"), "{}", g.asymptote_words());
+    }
+
     #[test]
     fn exploring_a_parabola_by_keys() {
         unsafe { std::env::set_var("MATH_NOTEBOOK_TEST", "1") };
@@ -1889,7 +2102,7 @@ mod tests {
         let (mut g, _) = GraphMode::open("g", &rec, 0.5, &mut e).unwrap();
         g.x = 0.5;
         assert_eq!(said(g.key(GKey::J, &mut e)), "x 0.3, y 0. The curve ends here.");
-        assert_eq!(said(g.key(GKey::K, &mut e)), "x 0.5, y 0.45"); // sqrt(0.2) = 0.447, two decimals
+        assert_eq!(said(g.key(GKey::K, &mut e)), "x 0.5, y 0.45. crosses the x-axis at x = 0.3"); // sqrt(0.2) = 0.447, two decimals
         // ln(x) runs down to minus infinity at 0: that is not an end, stepping goes on
         let rec = graph::make_graph(&["y = \\ln(x)".into()], 0).unwrap();
         let (mut g, _) = GraphMode::open("g", &rec, 0.5, &mut e).unwrap();

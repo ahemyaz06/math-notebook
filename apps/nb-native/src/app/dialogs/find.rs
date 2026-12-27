@@ -20,7 +20,10 @@ impl NotebookApp {
             }
             if let Some(rep) = replace {
                 let l2 = ui.label("Replace with:");
-                ui.add(egui::TextEdit::singleline(rep).desired_width(400.0)).labelled_by(l2.id);
+                let r = ui.add(egui::TextEdit::singleline(rep).desired_width(400.0)).labelled_by(l2.id);
+                if r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
+                    go = Some(true);
+                }
             }
             ui.horizontal(|ui| {
                 if ui.button("Find next").clicked() {

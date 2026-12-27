@@ -153,8 +153,7 @@ impl NotebookApp {
                             a -= 1;
                         }
                     }
-                    doc.delete(a, m.end);
-                    a + doc.insert(a, word)
+                    doc.replace(a, m.end, word)
                 };
                 if kind == "changeAll" {
                     self.spell_cursor = m.start;

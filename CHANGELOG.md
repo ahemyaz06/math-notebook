@@ -2,9 +2,9 @@
 
 Earlier versions are also described on the [releases page](https://github.com/ahemyaz06/math-notebook/releases).
 
-## 0.9.5 (beta), not released yet
+## 0.9.5 (beta)
 
-Until it is on the releases page, the newest version to download is 0.9.3. There is no 0.9.4.
+There is no 0.9.4.
 
 ### Student preview: check notebooks that you opened from it
 
@@ -22,6 +22,16 @@ Until it is on the releases page, the newest version to download is 0.9.3. There
 - Hidden words that you turned from text into an equation (Ctrl+Shift+E), or from an equation into text
   and back, were no longer hidden. Now they stay hidden.
 - Selecting one line with Shift+Down and hiding it hid the line after it as well.
+- Hidden lines, hidden words and answer boxes were shown to students after you cut or copied them and
+  pasted them, joined them to the line above with Backspace, typed a new answer over them, or changed
+  them with Replace all or the spelling box. Now they stay hidden. In a copy made with 0.9.0 to 0.9.3,
+  look for answers that you moved or changed after you hid them.
+- Ctrl+F9 on the word after a hidden word hides it. Before, it showed the hidden one again.
+
+### Page breaks: words that were lost
+
+- Words typed or pasted on the line of a page break were gone after saving and opening, without a
+  word. Now a page break has its line to itself, and they go above or below it.
 
 ### Signs for logic, sets and whole numbers
 
@@ -57,6 +67,11 @@ Until it is on the releases page, the newest version to download is 0.9.3. There
   - f(x) = x^3 + C under f'(x) = 3x^2;
   - r = sqrt(A/pi) under A = pi r^2, which it now calls "Right for positive numbers, not for all";
   - dy/dx = 3t/2 under x = t^2 and y = t^3.
+  - y'(3y^2 - 6x) = 6y - 3x^2, with the y' taken out on the left;
+  - x^2 + 6x + C under (x + 3)^2 + C in an integral, where the 9 is a part of C.
+- [x^3/3]_0^2 is worked out. Before, it could not be checked.
+- A rate of change is checked with the numbers written above it: with V = s^3, s = 2 and ds/dt = 5,
+  dV/dt = 60 is right. Before, 61 was called right as well.
 - When a line can be read in two ways, or has a function in it that no line above gives, it says so.
 - Some integrals could stop the program for minutes. F9 now gives up and says "Could not check".
 
@@ -69,6 +84,21 @@ Until it is on the releases page, the newest version to download is 0.9.3. There
 - In graph mode, commands for the document are refused: "That is for the document. Press Escape to
   go back to it first." Before, Undo could take the open graph's line away without a word. While you
   draw, Undo and Redo are the drawing's.
+
+### Graph mode
+
+- At a jump, each side has its own limit, and S says "no slope, the curve jumps here". Before, one
+  side could be said to go up to infinity.
+- 1/(x - 1.1) has an asymptote at 1.1. Before, some asymptotes were called a sharp corner, and those of
+  curves such as 1/(3x - 1)^2 could be missed.
+- Where a curve is vertical, as the cube root of x at 0, the slope and the tangent line say so. At a
+  corner there is no second derivative.
+- The limit of sin(1/x) at 0 "does not settle on a number". Before, a number was given.
+- ln x, cos x and x + sin x no longer have a slant asymptote. x + |x| has one corner, and no longer a
+  crossing at every step.
+- Tangent and secant lines have the letters of their graph: A = -8y + 1204 for A = 1200 - 4y^2.
+- After moving freely with the arrows, J and K go on from where you are.
+- When several points of interest are at one place, they are named, not counted.
 
 ### Tables
 
@@ -88,6 +118,9 @@ Until it is on the releases page, the newest version to download is 0.9.3. There
 - Headings and lists change every selected line, and say how many: "3 lines: bullet". Before, only
   the line with the cursor changed.
 - Escape in the box of Shift+Enter or F11 leaves the document as it was. Before, an empty line stayed.
+- Words typed over a selection are a step of their own for Undo. Before, Undo could take both away.
+- Replace all takes small and capital letters as the same, as Find does, and leaves equations alone.
+- After a mistake in the boxes for equations, graphs and tables, you are back in the field.
 - A command that found nothing to change no longer leaves an empty step for Undo.
 - Two selected lines are no longer made into one equation: "Select inside one line."
 - In the Help menu, U is the user guide and C checks for updates. Before, both had the letter U.
@@ -98,6 +131,8 @@ Until it is on the releases page, the newest version to download is 0.9.3. There
   as one with a hat over a letter or with words in it, lost a part. It now opens as LaTeX, and the
   box says so. Ctrl+Shift+E twice gives the same equation back, too.
 - LaTeX and typed maths can be mixed on one line: \frac{1}{2}x^2 + sqrt(x).
+- Ctrl+E on a line with one equation opens it from anywhere on the line.
+- Limits from one side keep their side: lim x->2- is read "from the left", and F9 uses it.
 - Read right now: f(x)/g(x), E(X)/E(Y), e^f(x), x_max - 1, Delta x as one letter, and F = m * a * x, which
   became "max".
 - sin x (x + 1) is sin x times the brackets. Before, graphs and F9 took the sine of all of it.

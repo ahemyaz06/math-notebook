@@ -461,3 +461,54 @@ fn where_two_sides_meet_is_told_when_it_is_a_few_places() {
     }
     assert!(wrong.is_empty(), "{} of {} wrong:\n{}", wrong.len(), cases.len(), wrong.join("\n"));
 }
+
+/// Found by the testers of 25 December 2026; every answer worked out by hand.
+#[test]
+fn what_the_testers_found() {
+    let right: &[&[&str]] = &[
+        // the y' taken out on the left: y'(3y^2 - 6x) is a product, not y' at some place
+        &["3x^2 + 3y^2 y' = 6y + 6x y'", "y'(3y^2 - 6x) = 6y - 3x^2"],
+        &["(x + 2)y' = 3", "y'(x + 2) = 3", "y' = 3/(x + 2)"],
+        // (x + 3)^2 + C = x^2 + 6x + 9 + C, and the 9 goes into C
+        &["int 2(x + 3) dx", "= (x + 3)^2 + C", "= x^2 + 6x + C"],
+        &["int sin(x)cos(x) dx", "= sin(x)^2/2 + C", "= -cos(x)^2/2 + C"],
+        // dV/dt = 3 * 4 * 5 = 60, with the numbers before the formula
+        &["V = s^3", "s = 2", "ds/dt = 5", "dV/dt = 3s^2 ds/dt", "dV/dt = 60"],
+        // int_0^2 x^2 dx = 8/3
+        &["int_0^2 x^2 dx", "= [x^3/3]_0^2"],
+        &["int_0^2 x^2 dx", "= [x^3/3]_0^2", "= 8/3"],
+        &["int_1^3 (2x + 1) dx", "= [x^2 + x]_1^3", "= 12 - 2", "= 10"],
+    ];
+    let wrong: &[&[&str]] = &[
+        &["3x^2 + 3y^2 y' = 6y + 6x y'", "y'(3y^2 + 6x) = 6y - 3x^2"],
+        &["int 2(x + 3) dx", "= (x + 3)^2 + C", "= x^2 + 5x + C"],
+        // no integral: here C is a letter like any other
+        &["(x + 3)^2 + C", "= x^2 + 6x + C"],
+        &["V = s^3", "s = 2", "ds/dt = 5", "dV/dt = 3s^2 ds/dt", "dV/dt = 61"],
+        &["int_0^2 x^2 dx", "= [x^3]_0^2"],
+        &["int_0^2 x^2 dx", "= [x^3/3]_0^2", "= 7/3"],
+    ];
+    let mut bad = Vec::new();
+    for (lines, want) in right.iter().map(|l| (l, "same")).chain(wrong.iter().map(|l| (l, "different"))) {
+        let (verdict, words) = verdict_after(lines);
+        if verdict != want {
+            bad.push(format!("{lines:?}: {want} expected, {verdict}: {words}"));
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+#[test]
+fn the_numbers_said_are_the_right_ones() {
+    let said = |lines: &[&str]| verdict_after(lines).1;
+    let rate = said(&["V = s^3", "dV/dt = 3s^2 ds/dt", "s = 2", "ds/dt = 5", "dV/dt = 50"]);
+    assert!(rate.contains("60") && rate.contains("50") && !rate.contains("is 0"), "{rate}");
+    // the slopes of the two lines are compared, so they are called slopes
+    let slopes = said(&["int 2x cos(x^2) dx", "= -sin(x^2) + C"]);
+    assert!(slopes.contains("slope"), "{slopes}");
+    let none = said(&["lim_(x->0) 1/x", "= DNE"]);
+    assert!(none.contains("does not exist") && !none.contains("D ="), "{none}");
+    assert_eq!(nb_maths::graph::format_number(15.0 * 6.1f64.powi(4)), "20768.8");
+    assert_eq!(nb_maths::graph::format_number(0.1 + 0.2), "0.3");
+    assert_eq!(nb_maths::graph::format_number(-1234567.0), "-1234570");
+}
